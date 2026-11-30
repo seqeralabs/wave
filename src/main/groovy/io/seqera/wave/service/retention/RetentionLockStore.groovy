@@ -70,22 +70,12 @@ class RetentionLockStore extends AbstractStateStore<String> {
     /**
      * @return {@code true} when this replica acquired the lease and should run the purge
      */
-    boolean acquire(String owner) {
-        return putIfAbsent(KEY, owner)
-    }
-
     /**
-     * Release the lease at the end of a pass. Without this the lease would still be held when
-     * the next tick fires, since it expires exactly one interval after it was taken.
-     *
-     * Only the owner may release: if this pass overran the lease and another replica has since
-     * taken it, releasing would hand a third replica the lock while two passes are still running.
+     * @return {@code true} when this replica took the lease and should run the pass. The lease is
+     *      never released: a pass stops at half the interval, so it expires before the next tick.
      */
-    void release(String owner) {
-        if( get(KEY) == owner )
-            remove(KEY)
-        else
-            log.warn "Data retention lease is no longer owned by '${owner}' - leaving it to its current holder"
+    boolean acquire() {
+        return putIfAbsent(KEY, 'held')
     }
 
     static private final String KEY = 'retention'

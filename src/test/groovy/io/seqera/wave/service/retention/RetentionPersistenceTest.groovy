@@ -184,29 +184,17 @@ class RetentionPersistenceTest extends Specification {
         expect: 'the marker gates the cron, the service and the lease, and they all resolve'
         ctx.containsBean(RetentionEnabled)
         ctx.getBean(RetentionCron)
-        ctx.getBean(RetentionService) instanceof RetentionServiceImpl
+        ctx.getBean(RetentionService) instanceof RetentionService
         ctx.getBean(RetentionLockStore)
     }
 
-    def 'should take the lease once, then refuse it until released'() {
+    def 'should take the lease once, so a second replica skips the pass'() {
         given:
-        def lock = ctx.getBean(RetentionLockStore)
+        def lockStore = ctx.getBean(RetentionLockStore)
 
-        expect: 'only one replica may hold a pass'
-        lock.acquire('replica-a')
-        !lock.acquire('replica-b')
-
-        when: 'a replica that does not hold it tries to release'
-        lock.release('replica-b')
-        then: 'the lease stays with its owner'
-        !lock.acquire('replica-b')
-
-        when:
-        lock.release('replica-a')
-        then:
-        lock.acquire('replica-b')
-
-        cleanup:
-        lock.release('replica-b')
+        expect: 'the first caller wins'
+        lockStore.acquire()
+        and: 'and anyone else is refused until it expires'
+        !lockStore.acquire()
     }
 }

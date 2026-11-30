@@ -32,8 +32,8 @@ import jakarta.annotation.PostConstruct
  * No retention period lives here: a period is set per organisation in Platform. This configures
  * only the cleanup pass itself.
  *
- * Values are validated even when retention is disabled, so a typo in a deployment that means
- * to switch it on later fails at startup rather than on the day it is turned on.
+ * Micronaut rejects a duration that does not parse; the batch size is checked here because a
+ * non-positive one would make the pass do nothing rather than fail.
  *
  * @author Munish Chouhan <munish.chouhan@seqera.io>
  */
@@ -63,18 +63,11 @@ class RetentionConfig {
 
     @PostConstruct
     private void init() {
-        validate('wave.retention.interval', interval)
-        validate('wave.retention.policy-max-age', policyMaxAge)
         if( batchSize <= 0 )
             throw new IllegalArgumentException("Config setting 'wave.retention.batch-size' must be greater than zero - offending value: ${batchSize}")
         if( enabled )
             log.info "Data retention enabled - ${this}"
         else
             log.debug "Data retention disabled - no record is removed"
-    }
-
-    static private void validate(String name, Duration value) {
-        if( value==null || value.toMillis() <= 0 )
-            throw new IllegalArgumentException("Config setting '${name}' must be a duration greater than zero - offending value: ${value}")
     }
 }

@@ -20,7 +20,6 @@ package io.seqera.wave.cron
 
 import spock.lang.Specification
 
-import io.seqera.wave.configuration.RetentionConfig
 import io.seqera.wave.service.retention.RetentionLockStore
 import io.seqera.wave.service.retention.RetentionService
 /**
@@ -30,14 +29,12 @@ class RetentionCronTest extends Specification {
 
     private RetentionCron cron(RetentionService svc, RetentionLockStore lock) {
         def result = new RetentionCron()
-        result.@config = new RetentionConfig()
         result.@retentionService = svc
         result.@lockStore = lock
-        result.@owner = 'host/1'
         return result
     }
 
-    def 'should purge when it wins the lease and release it afterwards'() {
+    def 'should purge when it wins the lease'() {
         given:
         def svc = Mock(RetentionService)
         def lock = Mock(RetentionLockStore)
@@ -46,9 +43,8 @@ class RetentionCronTest extends Specification {
         cron(svc, lock).purge()
 
         then:
-        1 * lock.acquire('host/1') >> true
+        1 * lock.acquire() >> true
         1 * svc.purge() >> 5
-        1 * lock.release('host/1')
     }
 
     def 'should skip the pass when another replica holds the lease'() {
@@ -60,14 +56,12 @@ class RetentionCronTest extends Specification {
         cron(svc, lock).purge()
 
         then:
-        1 * lock.acquire('host/1') >> false
+        1 * lock.acquire() >> false
         and: 'the pass does not run'
         0 * svc.purge()
-        and: 'and it must not release a lease it never took'
-        0 * lock.release(_)
     }
 
-    def 'should release the lease and stay alive when a pass fails'() {
+    def 'should stay alive when a pass fails'() {
         given:
         def svc = Mock(RetentionService)
         def lock = Mock(RetentionLockStore)
@@ -76,12 +70,10 @@ class RetentionCronTest extends Specification {
         cron(svc, lock).purge()
 
         then:
-        1 * lock.acquire('host/1') >> true
+        1 * lock.acquire() >> true
         1 * svc.purge() >> { throw new RuntimeException('Database is down') }
-        and: 'a failed pass does not kill the scheduler'
+        and: 'a failed pass does not kill the scheduler - the lease expires before the next tick'
         noExceptionThrown()
-        and: 'and does not wedge the lease until its TTL'
-        1 * lock.release('host/1')
     }
 
 }
