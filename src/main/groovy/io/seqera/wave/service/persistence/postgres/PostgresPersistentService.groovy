@@ -46,7 +46,6 @@ import io.seqera.wave.service.persistence.postgres.data.RequestRow
 import io.seqera.wave.service.persistence.postgres.data.RetentionRepository
 import io.seqera.wave.service.persistence.postgres.data.ScanRepository
 import io.seqera.wave.service.persistence.postgres.data.ScanRow
-import io.seqera.wave.tower.RecordOwner
 import jakarta.inject.Inject
 import jakarta.inject.Named
 
@@ -257,7 +256,6 @@ class PostgresPersistentService implements PersistenceService {
             case RecordType.REQUEST: return requestRepository
             case RecordType.MIRROR: return mirrorRepository
             case RecordType.SCAN: return scanRepository
-            default: throw new IllegalArgumentException("Unknown record type: ${type}")
         }
     }
 
