@@ -164,7 +164,7 @@ class LocalPersistenceService implements PersistenceService {
     }
 
     @Override
-    List<String> findOrgKeys(RecordType type, int limit) {
+    List<String> findOrgKeys(RecordType type) {
         return List.<String>of()
     }
 

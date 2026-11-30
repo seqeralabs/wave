@@ -386,6 +386,11 @@ Wave can delete build, container request, mirror and scan records once they pass
 
 **The period is not set here.** An organization administrator sets it in Seqera Platform, and Wave is told it on the workspace listing it already calls while serving a request. There is no deployment-wide period: a record that belongs to no organization, or to one that has set no period, is never deleted, at any age. That covers anonymous requests, community images, personal workspaces and any Wave not paired with a Platform.
 
+It also covers two cases worth knowing before you turn it on:
+
+- **Records written before this release are never deleted.** The organization is recorded when the request is served, and there is no backfill, so an existing backlog stays where it is. Retention applies to what Wave stores from now on.
+- **A record whose organization could not be resolved is never deleted.** If Seqera Platform does not answer within the lookup budget while a request is being served, that record is stored without an organization, permanently.
+
 :::warning
 Deletion is permanent. Records and objects removed by retention cannot be recovered, and Wave keeps no copy of them elsewhere. Shortening an organization's period deletes data already held.
 :::
@@ -403,7 +408,7 @@ Deletion is permanent. Records and objects removed by retention cannot be recove
 : How long a period Wave has been told stays usable (default: `24h`). A run reaching an organization whose period was last seen longer ago than this skips it rather than deleting on a stale value, so an organization that has just extended its retention does not lose records to the period it replaced.
 
 :::note
-Wave only learns an organization's period while its members are using Wave. An organization whose members have not made a request within `wave.retention.policy-max-age` is skipped until one does.
+Wave only learns an organization's period while its members are using Wave, and only from requests made under one of its workspaces - a request against a personal workspace refreshes nothing. An organization none of whose members has made such a request within `wave.retention.policy-max-age` is skipped until one does.
 :::
 
 :::note
