@@ -199,16 +199,28 @@ class ViewController {
     static final private String PLATFORM_UNREACHABLE =
             'Seqera Platform could not be reached to check access. Try again shortly.'
 
+    /**
+     * How soon after sign-in a refusal is taken to mean signing in again will not help. Platform
+     * still holds a session, so it reissues without prompting and the browser loops.
+     */
+    static final private long JUST_SIGNED_IN_MILLIS = 30_000
+
     protected HttpResponse<?> guard(RecordOwner owner, String visibility, String sessionId, String returnTo) {
         if( !AccessRules.isPrivate(owner, visibility) )
             return null
         final session = authService.session(sessionId)
+        // read before decide(), which drops the token when Platform rejects it
+        final issuedAt = session?.issuedAtFor(owner?.towerEndpoint)
         final decision = decide(owner, visibility, sessionId, session)
         if( decision == RecordAccessService.Decision.ALLOW )
             return null
 
+        // a token refused moments after it was issued will be refused again, so signing in once
+        // more only bounces the viewer: a misconfigured client loops here rather than recovering
+        final looping = decision == RecordAccessService.Decision.REJECTED &&
+                issuedAt != null && System.currentTimeMillis() - issuedAt < JUST_SIGNED_IN_MILLIS
         // an expired token signs in again, so both decisions offer it before anything is refused
-        final signIn = decision in [RecordAccessService.Decision.REJECTED, RecordAccessService.Decision.UNAUTHORIZED]
+        final signIn = !looping && decision in [RecordAccessService.Decision.REJECTED, RecordAccessService.Decision.UNAUTHORIZED]
                 ? authService.startSignIn(owner.towerEndpoint, returnTo)
                 : null
         // a first visit sent to sign in is not a refusal, but a token Platform refused is: a
@@ -217,6 +229,10 @@ class ViewController {
             refused(owner, decision)
         if( signIn )
             return HttpResponse.seeOther(URI.create(signIn.url)).cookie(authService.stateCookie(signIn))
+        if( looping )
+            return authError(HttpStatus.UNAUTHORIZED,
+                    'Seqera Platform refused the token it has just issued. Signing in again will not help.',
+                    returnTo)
 
         switch (decision) {
             case RecordAccessService.Decision.FORBIDDEN:

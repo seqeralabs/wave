@@ -134,6 +134,43 @@ class ViewGuardTest extends Specification {
         Decision.UNAVAILABLE  || 1d
     }
 
+    def 'should refuse rather than loop when Platform rejects a token it has just issued' () {
+        given: 'a session whose token for this Platform was issued moments ago'
+        def stored = new ViewSession().withToken(OWNER.towerEndpoint, 'tok')
+        def auth = Mock(ViewAuthService) {
+            session(_) >> stored
+            startSignIn(_, _) >> new SignInRedirect('https://platform.io/authorize?state=abc', 'hashed', 'abc')
+        }
+
+        when:
+        def resp = controller(Decision.REJECTED, auth).guard(OWNER, 'private', 'sess-1', RETURN_TO)
+
+        then: 'the browser is not sent back to a Platform that will reissue and be refused again'
+        resp.status() == HttpStatus.UNAUTHORIZED
+        0 * auth.startSignIn(_, _)
+        and:
+        ((resp.body() as ModelAndView).model.get() as Map).error_message ==
+                'Seqera Platform refused the token it has just issued. Signing in again will not help.'
+    }
+
+    def 'should sign in again when the rejected token is older than the sign-in window' () {
+        given: 'a token issued well before this request'
+        def stored = new ViewSession().withToken(OWNER.towerEndpoint, 'tok')
+        stored.issuedAt[OWNER.towerEndpoint] = System.currentTimeMillis() - 600_000
+        def auth = Mock(ViewAuthService) {
+            session(_) >> stored
+            startSignIn(_, _) >> new SignInRedirect('https://platform.io/authorize?state=abc', 'hashed', 'abc')
+            stateCookie(_) >> { SignInRedirect r ->
+                Cookie.of(ViewAuthService.stateCookieName(r.state), r.stateHash).path('/view/auth').httpOnly(true).maxAge(300) }
+        }
+
+        when:
+        def resp = controller(Decision.REJECTED, auth).guard(OWNER, 'private', 'sess-1', RETURN_TO)
+
+        then: 'an ordinary expiry still sends the viewer to sign in'
+        resp.status() == HttpStatus.SEE_OTHER
+    }
+
     def 'should show the 403 page to a viewer outside the workspace' () {
         expect:
         controller(Decision.FORBIDDEN, signsIn()).guard(OWNER, 'private', 'sess-1', RETURN_TO).status() == HttpStatus.FORBIDDEN

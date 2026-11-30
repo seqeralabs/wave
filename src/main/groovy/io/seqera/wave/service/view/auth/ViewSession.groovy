@@ -43,15 +43,24 @@ class ViewSession implements MoshiSerializable {
      */
     Map<String,String> tokens = new HashMap<>()
 
+    /** When each token was issued, so a refusal moments after sign-in is not met with another one */
+    Map<String,Long> issuedAt = new HashMap<>()
+
     String tokenFor(String towerEndpoint) {
         final key = PairingEndpoint.normalise(towerEndpoint)
         return key ? tokens?.get(key) : null
+    }
+
+    Long issuedAtFor(String towerEndpoint) {
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        return key ? issuedAt?.get(key) : null
     }
 
     /** The store has no local tier, so this instance is this request's own: both mutate in place */
     ViewSession without(String towerEndpoint) {
         final key = PairingEndpoint.normalise(towerEndpoint)
         tokens?.remove(key)
+        issuedAt?.remove(key)
         return this
     }
 
@@ -59,7 +68,10 @@ class ViewSession implements MoshiSerializable {
         final key = PairingEndpoint.normalise(towerEndpoint)
         if( tokens == null )
             tokens = new HashMap<>()
+        if( issuedAt == null )
+            issuedAt = new HashMap<>()
         tokens.put(key, token)
+        issuedAt.put(key, System.currentTimeMillis())
         return this
     }
 
