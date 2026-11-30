@@ -94,6 +94,28 @@ class RecordAccessService {
         return AccessRules.memberOf(towerClient.listWorkspaces(endpoint, auth, userId), workspaceId)
     }
 
+    /**
+     * The organisation owning the workspace the request names, to be recorded on its records.
+     *
+     * Unlike the access checks this never refuses: the organisation is stored, not gated on, so a
+     * Platform that cannot be reached leaves it null rather than failing the request.
+     *
+     * @return null when the request names no workspace, or the listing does not say
+     */
+    Long orgIdOf(PlatformId identity) {
+        if( identity?.workspaceId == null )
+            return null
+        try {
+            return towerClient
+                    .listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId)
+                    ?.orgIdOf(identity.workspaceId)
+        }
+        catch( Exception e ) {
+            log.debug "Access check - org id unavailable for '$identity.towerEndpoint' - cause: ${e.message ?: e}"
+            return null
+        }
+    }
+
     /** Any failure to get an answer from Platform - an empty reply included - becomes a refusal */
     private static Decision askPlatform(String endpoint, Supplier<Decision> question) {
         try {

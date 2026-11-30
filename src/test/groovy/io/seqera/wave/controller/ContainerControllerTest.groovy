@@ -988,11 +988,35 @@ class ContainerControllerTest extends Specification {
         }
     }
 
+    def 'should attach the organisation owning the request workspace' () {
+        given:
+        def access = Mock(RecordAccessService)
+        def controller = new ContainerController(accessService: access)
+
+        when: 'an authenticated request'
+        def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
+        then:
+        1 * access.orgIdOf(_) >> 300L
+        result.orgId == 300L
+
+        when: 'Platform does not say'
+        def unknown = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
+        then: 'the request still proceeds, with no organisation on the record'
+        1 * access.orgIdOf(_) >> null
+        unknown.orgId == null
+
+        when: 'an anonymous request'
+        def anon = controller.resolveOrg(PlatformId.NULL)
+        then: 'Platform is never asked'
+        0 * access.orgIdOf(_)
+        anon.orgId == null
+    }
+
     def 'should reject multi-platform singularity request when freeze is not enabled' () {
         given:
         def controller = new ContainerController(freezeService: Mock(FreezeService), buildService: Mock(ContainerBuildService),
                 multiPlatformBuildService: Mock(MultiPlatformBuildService), inclusionService: Mock(ContainerInclusionService), addressResolver: Mock(HttpClientAddressResolver),
-                validationService: validationService, buildConfig: buildConfig)
+                validationService: validationService, buildConfig: buildConfig, accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(format: 'sif', containerFile: encode('FROM foo'), containerPlatform: 'linux/amd64,linux/arm64', buildRepository: 'docker.io/foo')

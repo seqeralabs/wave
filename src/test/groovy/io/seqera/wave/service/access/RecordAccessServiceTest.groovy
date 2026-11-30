@@ -130,4 +130,22 @@ class RecordAccessServiceTest extends Specification {
         svc(null).memberOf(who(10L)) == Decision.UNAVAILABLE
     }
 
+    def 'should resolve the organisation of the workspace a request names' () {
+        given:
+        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+
+        expect: 'the organisation owning that workspace'
+        svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(10L)) == 100L
+        svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(20L)) == 200L
+
+        and: 'a personal workspace belongs to no organisation'
+        svc(null).orgIdOf(who(null)) == null
+
+        and: 'a workspace the listing does not mention'
+        svc(null, listing([[100L, 10L, ['maintain']]])).orgIdOf(who(99L)) == null
+
+        and: 'unlike the access checks, an unreachable Platform is not a refusal - the id is simply unknown'
+        svc(null).orgIdOf(who(10L)) == null
+    }
+
 }

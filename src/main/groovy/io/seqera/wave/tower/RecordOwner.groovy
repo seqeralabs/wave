@@ -54,6 +54,9 @@ class RecordOwner implements MoshiSerializable {
     /** Null when the request named no workspace, which means the user's personal workspace */
     Long workspaceId
 
+    /** The organisation retention is applied to; null for a personal workspace, or when Platform could not be reached */
+    Long orgId
+
     /**
      * The tenant this record belongs to: the workspace when there is one, otherwise the user.
      *
@@ -83,7 +86,8 @@ class RecordOwner implements MoshiSerializable {
         new RecordOwner(
                 towerEndpoint: identity.towerEndpoint,
                 userId: identity.userId,
-                workspaceId: identity.workspaceId )
+                workspaceId: identity.workspaceId,
+                orgId: identity.orgId )
     }
 
 }

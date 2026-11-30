@@ -314,6 +314,9 @@ class ContainerController {
                 throw new UnsupportedBuildServiceException()
         }
 
+        // resolved once the request is known to be valid, so a rejected one costs no Platform call
+        identity = resolveOrg(identity)
+
         final ip = addressResolver.resolve(httpRequest)
         // check the rate limit before continuing
         if( rateLimiterService )
@@ -386,6 +389,19 @@ class ContainerController {
                 && RecordOwner.of(identity) != null
                 && !buildConfig.isCommunityRepo(buildRepository)
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
+    }
+
+    /**
+     * Attach the organisation owning the workspace the request names.
+     *
+     * The organisation can only be resolved while the caller's token is in hand, so it is settled
+     * here and stored on the record. Platform being unreachable leaves it null - a blip must not
+     * fail the request.
+     */
+    protected PlatformId resolveOrg(PlatformId identity) {
+        if( RecordOwner.of(identity) == null )
+            return identity
+        return identity.withOrgId(accessService.orgIdOf(identity))
     }
 
     /** A private request must belong to the workspace it names, or a caller could compute another workspace's private build id */
