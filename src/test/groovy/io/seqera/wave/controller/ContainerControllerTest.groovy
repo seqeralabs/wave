@@ -877,7 +877,7 @@ class ContainerControllerTest extends Specification {
         and:
         response.status.code == 200
         and:
-        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v4'
+        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v5'
         build.buildTemplate == BuildTemplate.CONDA_MICROMAMBA_V2_FAST
         build.containerFile.contains("RUN --mount=type=bind,from=${buildConfig.condasplitImage},source=/,target=/opt/wave-tools \\\n")
         build.containerFile.contains('COPY --link --from=build /layers/NN/ /\n')
@@ -929,7 +929,7 @@ class ContainerControllerTest extends Specification {
         and:
         response.status.code == 200
         and:
-        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v4'
+        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v5'
         build.buildTemplate == BuildTemplate.CONDA_PIXI_V1_FAST
         build.containerFile.contains("RUN --mount=type=bind,from=${buildConfig.condasplitImage},source=/,target=/opt/wave-tools \\\n")
         build.containerFile.contains('COPY --link --from=build /layers/NN/ /\n')
