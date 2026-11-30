@@ -1025,7 +1025,7 @@ class ContainerControllerTest extends Specification {
         controller.handleRequest(null, req, identity, false)
 
         then: 'the organisation is resolved once, on the way through'
-        1 * access.workspacesOf(_) >> listingFor(10L, 300L)
+        1 * access.orgIdOf(_) >> 300L
         and:
         1 * tokenService.computeToken(_) >> new TokenData('token-123', Instant.now().plusSeconds(100))
         1 * persistence.saveContainerRequestAsync(_) >> { WaveContainerRecord it -> stored = it; null }
@@ -1042,20 +1042,21 @@ class ContainerControllerTest extends Specification {
 
         when: 'an authenticated request'
         def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
-        then:
-        1 * access.workspacesOf(_) >> listingFor(10L, 300L)
+        then: 'the organisation comes from the store, and with retention off no listing is fetched'
+        1 * access.orgIdOf(_) >> 300L
+        0 * access.workspacesOf(_)
         result.orgId == 300L
 
         when: 'Platform does not say'
         def unknown = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
         then: 'the request still proceeds, with no organisation on the record'
-        1 * access.workspacesOf(_) >> null
+        1 * access.orgIdOf(_) >> null
         unknown.orgId == null
 
         when: 'a request naming no workspace'
         def anon = controller.resolveOrg(PlatformId.NULL)
-        then: 'Platform is never asked - a personal workspace has no organisation to learn'
-        0 * access.workspacesOf(_)
+        then: 'the lookup declines it and nothing reaches the record'
+        1 * access.orgIdOf(_) >> null
         anon.orgId == null
     }
 
