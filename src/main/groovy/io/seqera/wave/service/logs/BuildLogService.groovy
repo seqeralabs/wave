@@ -44,6 +44,6 @@ interface BuildLogService {
 
     StreamedFile fetchCondaLockStream(String buildId)
 
-    // missing objects are ignored; a failure throws so the caller can count the orphan it leaves
+    // missing objects are ignored; a failure throws, and the caller logs the orphan it leaves
     void deleteArtifacts(String buildId)
 }

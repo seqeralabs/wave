@@ -112,17 +112,18 @@ class RetentionService {
     protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts) {
         long count = 0
         int skipped = 0
-        for( String orgKey : persistenceService.findOrgKeys(type, config.batchSize) ) {
+        for( String orgKey : persistenceService.findOrgKeys(type) ) {
             if( !Instant.now(clock).isBefore(deadline) ) {
                 log.warn "Retention ran out of time on ${type} records - the organisations behind this point go on the next run"
                 break
             }
             final period = policyStore.periodOf(orgKey)
-            if( period == null || !cutoffOf(period) ) {
+            final before = period != null ? cutoffOf(period) : null
+            if( before == null ) {
                 skipped++
                 continue
             }
-            count += purge0(type, orgKey, period, deadline, artifacts)
+            count += purge0(type, orgKey, period, before, deadline, artifacts)
         }
         if( skipped )
             log.debug "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
@@ -152,8 +153,7 @@ class RetentionService {
      * or the deadline is reached. Draining within the pass is what keeps retention converging: one
      * batch per run caps removals at a rate a busy type can outrun.
      */
-    protected long purge0(RecordType type, String orgKey, Duration period, Instant deadline, @Nullable Consumer<String> artifacts) {
-        final before = cutoffOf(period)
+    protected long purge0(RecordType type, String orgKey, Duration period, Instant before, Instant deadline, @Nullable Consumer<String> artifacts) {
         long total = 0
         while( Instant.now(clock) < deadline ) {
             final ids = persistenceService.findIdsOlderThan(type, orgKey, before, config.batchSize)

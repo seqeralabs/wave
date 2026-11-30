@@ -123,7 +123,7 @@ class RetentionPersistenceTest extends Specification {
         persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 10) == ['bd-owned']
 
         and: 'and the organisations holding records are reported without it'
-        persistenceService.findOrgKeys(RecordType.BUILD, 10) == [ORG]
+        persistenceService.findOrgKeys(RecordType.BUILD) == [ORG]
     }
 
     def 'should select each organisation separately'() {
@@ -136,7 +136,7 @@ class RetentionPersistenceTest extends Specification {
         persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 10) == ['bd-a']
         persistenceService.findIdsOlderThan(RecordType.BUILD, other, daysAgo(90), 10) == ['bd-b']
         and:
-        persistenceService.findOrgKeys(RecordType.BUILD, 10).toSorted() == [ORG, other].toSorted()
+        persistenceService.findOrgKeys(RecordType.BUILD).toSorted() == [ORG, other].toSorted()
     }
 
     def 'should return an empty list when nothing is old enough'() {

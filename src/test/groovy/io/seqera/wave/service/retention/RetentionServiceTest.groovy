@@ -27,6 +27,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 import io.seqera.wave.configuration.RetentionConfig
+import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.service.logs.BuildLogService
 import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.RecordType
@@ -50,7 +51,7 @@ class RetentionServiceTest extends Specification {
     /** The pass asks which organisations hold records before it selects any */
     private PersistenceService persistenceMock(Map opts = [:]) {
         def mock = Mock(PersistenceService)
-        mock.findOrgKeys(_, _) >> (opts.orgs ?: [ORG])
+        mock.findOrgKeys(_) >> (opts.orgs ?: [ORG])
         return mock
     }
 
@@ -78,6 +79,44 @@ class RetentionServiceTest extends Specification {
         @Override Clock withZone(ZoneId zone) { this }
         @Override Instant instant() { time }
         void advance(Duration amount) { time = time.plus(amount) }
+    }
+
+    def 'should record an organisation that has no period, without failing the request'() {
+        given: 'a store backed by a real local state provider'
+        def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24))
+        and: 'a listing where the organisation has set no retention period'
+        def rows = new ListWorkspacesResponse(orgsAndWorkspaces: [
+                new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L) ])
+
+        when: 'the submit path records it, twice, as a repeated submit would'
+        store.save('https://api.tower.nf', rows)
+        store.save('https://api.tower.nf', rows)
+
+        then: 'no exception reaches the request, and nothing is cached for that organisation'
+        noExceptionThrown()
+        store.periodOf('https://api.tower.nf:42') == null
+    }
+
+    def 'should handle an organisation that clears a period it had set'() {
+        given:
+        def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24))
+        def withPeriod = new ListWorkspacesResponse(orgsAndWorkspaces: [
+                new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L, waveRetentionSeconds: 60L) ])
+        def cleared = new ListWorkspacesResponse(orgsAndWorkspaces: [
+                new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L) ])
+
+        when: 'the organisation sets a period and a submit records it'
+        store.save('https://api.tower.nf', withPeriod)
+        then:
+        store.periodOf('https://api.tower.nf:42') == Duration.ofSeconds(60)
+
+        when: 'the organisation clears it and the next submit records that'
+        store.save('https://api.tower.nf', cleared)
+        then: 'the request does not fail, and the period is gone'
+        noExceptionThrown()
+        store.periodOf('https://api.tower.nf:42') == null
     }
 
     def 'should skip an organisation whose period is longer than time itself, without abandoning the pass'() {

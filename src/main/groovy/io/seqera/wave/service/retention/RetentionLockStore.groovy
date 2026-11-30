@@ -59,17 +59,13 @@ class RetentionLockStore extends AbstractStateStore<String> {
     }
 
     /**
-     * Bounds the lease when a replica dies mid-pass; the happy path releases it explicitly,
-     * so the TTL never has to line up with the schedule.
+     * The lease is only ever freed by this TTL, so it has to expire before the next tick.
      */
     @Override
     protected Duration getDuration() {
         return config.interval
     }
 
-    /**
-     * @return {@code true} when this replica acquired the lease and should run the purge
-     */
     /**
      * @return {@code true} when this replica took the lease and should run the pass. The lease is
      *      never released: a pass stops at half the interval, so it expires before the next tick.
