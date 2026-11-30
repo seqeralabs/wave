@@ -36,33 +36,44 @@ class RetentionConfigTest extends Specification {
         def config = ctx.getBean(RetentionConfig)
         then: 'retention is off, so Wave behaves as it does today'
         !config.enabled
-        and: 'the periods still carry their defaults, used once it is switched on'
-        config.build == Duration.ofDays(90)
-        config.request == Duration.ofDays(90)
-        config.mirror == Duration.ofDays(90)
-        config.scan == Duration.ofDays(5)
+        and: 'only the pass mechanics are configured - a period belongs to an organisation'
+        config.interval == Duration.ofHours(1)
+        config.policyMaxAge == Duration.ofHours(24)
+        config.batchSize == 1000
 
         cleanup:
         ctx.close()
     }
 
-    def 'should read the configured periods'() {
+    def 'should read the configured pass settings'() {
         given:
         def ctx = ApplicationContext.run([
-                'wave.retention.enabled': true,
-                'wave.retention.build'  : '30d',
-                'wave.retention.request': '10d',
-                'wave.retention.mirror' : '2h',
-                'wave.retention.scan'   : '1d' ])
+                'wave.retention.enabled'       : true,
+                'wave.retention.interval'      : '15m',
+                'wave.retention.policy-max-age': '2h',
+                'wave.retention.batch-size'    : 50 ])
 
         when:
         def config = ctx.getBean(RetentionConfig)
         then:
         config.enabled
-        config.build == Duration.ofDays(30)
-        config.request == Duration.ofDays(10)
-        config.mirror == Duration.ofHours(2)
-        config.scan == Duration.ofDays(1)
+        config.interval == Duration.ofMinutes(15)
+        config.policyMaxAge == Duration.ofHours(2)
+        config.batchSize == 50
+
+        cleanup:
+        ctx.close()
+    }
+
+    def 'should not carry any retention period of its own'() {
+        given:
+        def ctx = ApplicationContext.run()
+
+        when: 'reading a period that used to be configured here'
+        ctx.getBean(RetentionConfig).build
+
+        then: 'there is none - the period comes from the organisation'
+        thrown(MissingPropertyException)
 
         cleanup:
         ctx.close()
@@ -80,12 +91,9 @@ class RetentionConfigTest extends Specification {
         ctx?.close()
 
         where:
-        SETTING                   | VALUE
-        'wave.retention.build'    | '-1d'
-        'wave.retention.request'  | '0s'
-        'wave.retention.mirror'   | '-5h'
-        'wave.retention.scan'     | '0d'
-        'wave.retention.interval' | '-1m'
+        SETTING                         | VALUE
+        'wave.retention.interval'       | '-1m'
+        'wave.retention.policy-max-age' | '0s'
     }
 
     def 'should reject a non positive batch size'() {

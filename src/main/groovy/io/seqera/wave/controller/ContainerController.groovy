@@ -80,6 +80,7 @@ import io.seqera.service.pairing.PairingService
 import io.seqera.service.pairing.socket.PairingChannel
 import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.WaveContainerRecord
+import io.seqera.wave.service.retention.RetentionPolicyStore
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.service.request.ContainerRequestService
 import io.seqera.wave.service.request.ContainerStatusService
@@ -211,6 +212,10 @@ class ContainerController {
     @Inject
     private RecordAccessService accessService
 
+    @Nullable
+    @Inject
+    private RetentionPolicyStore retentionPolicyStore
+
     @Inject
     @Nullable
     private ContainerScanService scanService
@@ -320,7 +325,7 @@ class ContainerController {
             rateLimiterService.acquirePull(new AcquireRequest(identity.userEmail, ip))
         // after the shape checks and the rate limit; a request refused later - in makeRequestData
         // or in checkWorkspaceAccess - still costs this lookup, because both need the identity
-        identity = identity.withOrgId(accessService.orgIdOf(identity))
+        identity = resolveOrg(identity)
         // create request data
         final data = makeRequestData(req, identity, ip)
         final token = containerService.computeToken(data)
@@ -389,6 +394,22 @@ class ContainerController {
                 && RecordOwner.of(identity) != null
                 && !buildConfig.isCommunityRepo(buildRepository)
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
+    }
+
+    /**
+     * Attach the organisation owning the workspace the request names, and record the retention
+     * period Platform reports for every organisation the caller belongs to.
+     *
+     * The organisation can only be resolved while the caller's token is in hand, so it is settled
+     * here and stored on the record. Platform being unreachable leaves it null - a blip must not
+     * fail the request, and a record without an organisation is simply never removed.
+     */
+    protected PlatformId resolveOrg(PlatformId identity) {
+        final workspaces = accessService.workspacesOf(identity)
+        if( workspaces == null )
+            return identity
+        retentionPolicyStore?.save(identity.towerEndpoint, workspaces)
+        return identity.withOrgId(workspaces.orgIdOf(identity.workspaceId))
     }
 
     /**

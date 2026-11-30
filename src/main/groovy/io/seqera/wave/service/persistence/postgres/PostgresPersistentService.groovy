@@ -46,6 +46,8 @@ import io.seqera.wave.service.persistence.postgres.data.RequestRow
 import io.seqera.wave.service.persistence.postgres.data.RetentionRepository
 import io.seqera.wave.service.persistence.postgres.data.ScanRepository
 import io.seqera.wave.service.persistence.postgres.data.ScanRow
+import io.seqera.wave.service.retention.RetentionPolicyStore
+import io.seqera.wave.tower.RecordOwner
 import jakarta.inject.Inject
 import jakarta.inject.Named
 
@@ -106,7 +108,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveBuildAsync(WaveBuildRecord data) {
         log.trace "Saving build record=$data"
         final json = Mapper.toJson(data)
-        final row = new BuildRow(id:data.buildId, data:json, createdAt: Instant.now())
+        final row = new BuildRow(id:data.buildId, data:json, createdAt: Instant.now(), orgKey: orgKeyOf(data.owner))
         CompletableFuture.runAsync(safeRun(()->
                 buildRepository.save(row),
                 "Unable to save build record=$data"))
@@ -153,7 +155,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveContainerRequestAsync(WaveContainerRecord data) {
         log.trace "Saving container request data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new RequestRow(id: data.id, data:json, createdAt: Instant.now())
+        final entity = new RequestRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: orgKeyOf(data.owner))
         CompletableFuture.runAsync(safeRun(()->
                 requestRepository.save(entity),
                 "Unable to save container request data=$data"))
@@ -190,7 +192,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveScanRecordAsync(WaveScanRecord data) {
         log.trace "Saving scan record data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new ScanRow(id: data.id, data:json, createdAt: Instant.now())
+        final entity = new ScanRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: orgKeyOf(data.owner))
         CompletableFuture.runAsync(safeRun(()->
                 scanRepository.save(entity),
                 "Unable to save scan record data=${data}"))
@@ -244,10 +246,15 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveMirrorResultAsync(MirrorResult data) {
         log.trace "Saving mirror result data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new MirrorRow(id: data.mirrorId, data:json, createdAt: Instant.now())
+        final entity = new MirrorRow(id: data.mirrorId, data:json, createdAt: Instant.now(), orgKey: orgKeyOf(data.owner))
         CompletableFuture.runAsync(safeRun(()->
                 mirrorRepository.save(entity),
                 "Unable to save mirror result data=${data}"))
+    }
+
+    /** Promoted out of the JSONB document so retention can select and index on it */
+    static protected String orgKeyOf(RecordOwner owner) {
+        return owner?.orgId != null ? RetentionPolicyStore.key(owner.towerEndpoint, owner.orgId) : null
     }
 
     private RetentionRepository<?> retentionRepo(RecordType type) {
@@ -261,8 +268,13 @@ class PostgresPersistentService implements PersistenceService {
     }
 
     @Override
-    List<String> findIdsOlderThan(RecordType type, Instant before, int limit) {
-        retentionRepo(type).findIdByCreatedAtLessThanOrderByCreatedAt(before, Pageable.from(0, limit))
+    List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit) {
+        retentionRepo(type).findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(orgKey, before, Pageable.from(0, limit))
+    }
+
+    @Override
+    List<String> findOrgKeys(RecordType type, int limit) {
+        retentionRepo(type).findDistinctOrgKeyByOrgKeyIsNotNull(Pageable.from(0, limit))
     }
 
     @Override
