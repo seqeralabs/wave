@@ -20,6 +20,9 @@ package io.seqera.wave.service.retention
 
 import java.time.Duration
 
+import com.github.benmanes.caffeine.cache.Cache
+import com.github.benmanes.caffeine.cache.Caffeine
+
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Requires
@@ -67,6 +70,16 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
     }
 
     /**
+     * What this replica last wrote for each organisation, so a repeated value costs nothing.
+     * Shorter than {@code policy-max-age}, so the Redis entry is still refreshed well inside
+     * its own lifetime, and a changed period is picked up on the next submit either way.
+     */
+    private final Cache<String,Long> recentlyWritten = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofHours(1))
+            .maximumSize(10_000)
+            .build()
+
+    /**
      * Record what the listing said for every organisation the caller belongs to, not only the one
      * the request names: any member keeps the whole organisation covered.
      *
@@ -79,10 +92,16 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
                 continue
             // keyed exactly as the records are, so the pass can look up what it reads off a row
             final k = new RecordOwner(towerEndpoint: towerEndpoint, orgId: it.orgId).orgKey()
+            // most submits carry a listing straight from its 60s cache, so the value is usually
+            // the one already stored; writing it again would cost a Redis round trip per org per
+            // submit for an entry good for policy-max-age
+            if( recentlyWritten.getIfPresent(k) == it.waveRetentionSeconds )
+                continue
             if( it.waveRetentionSeconds != null )
                 put(k, it.waveRetentionSeconds)
             else
                 remove(k)
+            recentlyWritten.put(k, it.waveRetentionSeconds)
         }
     }
 

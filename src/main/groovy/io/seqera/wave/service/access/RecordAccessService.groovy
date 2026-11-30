@@ -114,6 +114,29 @@ class RecordAccessService {
     }
 
     /**
+     * The organisation owning the workspace the request names.
+     *
+     * A workspace never moves to another organisation, so the answer is kept: the first caller to
+     * resolve one spares every later caller a Platform round trip, whatever their token, and a
+     * workspace already known still resolves while Platform is unreachable.
+     *
+     * @return the organisation id, or null when the request names no workspace, the listing has no
+     *      row for it, or Platform could not be asked
+     */
+    Long orgIdOf(PlatformId identity) {
+        if( identity?.userId == null || identity.workspaceId == null )
+            return null
+        final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
+        final known = orgIdStore.get(key)
+        if( known != null )
+            return known
+        final resolved = workspacesOf(identity)?.orgIdOf(identity.workspaceId)
+        if( resolved != null )
+            orgIdStore.put(key, resolved)
+        return resolved
+    }
+
+    /**
      * The organisations and workspaces the caller belongs to, to record who owns their records.
      *
      * Unlike the access checks this never refuses: what it returns is stored, not gated on, so a
@@ -130,19 +153,6 @@ class RecordAccessService {
     ListWorkspacesResponse workspacesOf(PlatformId identity) {
         if( identity?.userId == null )
             return null
-        // a workspace never moves to another organisation, so once any member has resolved it no
-        // one needs to ask Platform again - including while Platform is unreachable
-        final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
-        final known = orgIdStore.get(key)
-        if( known != null )
-            return known
-        final resolved = lookupOrgId(identity)
-        if( resolved != null )
-            orgIdStore.put(key, resolved)
-        return resolved
-    }
-
-    private Long lookupOrgId(PlatformId identity) {
         try {
             return CompletableFuture
                     .supplyAsync(() -> towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId), ioExecutor)

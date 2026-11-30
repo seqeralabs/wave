@@ -1052,10 +1052,10 @@ class ContainerControllerTest extends Specification {
         1 * access.workspacesOf(_) >> null
         unknown.orgId == null
 
-        when: 'an anonymous request'
+        when: 'a request naming no workspace'
         def anon = controller.resolveOrg(PlatformId.NULL)
-        then: 'the lookup declines it, and no organisation reaches the record'
-        1 * access.workspacesOf(_) >> null
+        then: 'Platform is never asked - a personal workspace has no organisation to learn'
+        0 * access.workspacesOf(_)
         anon.orgId == null
     }
 
