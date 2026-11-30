@@ -41,6 +41,12 @@ class PlatformId {
     final String accessToken
     final String towerEndpoint
     final String workflowId
+    /** The organisation owning the workspace the request names; resolved from Platform, never sent by a client */
+    final Long orgId
+
+    PlatformId withOrgId(Long orgId) {
+        return new PlatformId(user, workspaceId, accessToken, towerEndpoint, workflowId, orgId)
+    }
 
     boolean asBoolean() {
         user!=null || workspaceId!=null || accessToken || towerEndpoint || workflowId
@@ -79,6 +85,7 @@ class PlatformId {
                 ", accessToken=" + StringUtils.redact(accessToken) +
                 ", towerEndpoint=" + towerEndpoint +
                 ", workflowId=" + workflowId +
+                ", orgId=" + orgId +
                 ')';
     }
 

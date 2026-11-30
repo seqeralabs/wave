@@ -318,6 +318,9 @@ class ContainerController {
         // check the rate limit before continuing
         if( rateLimiterService )
             rateLimiterService.acquirePull(new AcquireRequest(identity.userEmail, ip))
+        // after the shape checks and the rate limit; a request refused later - in makeRequestData
+        // or in checkWorkspaceAccess - still costs this lookup, because both need the identity
+        identity = identity.withOrgId(accessService.orgIdOf(identity))
         // create request data
         final data = makeRequestData(req, identity, ip)
         final token = containerService.computeToken(data)
@@ -387,6 +390,7 @@ class ContainerController {
                 && !buildConfig.isCommunityRepo(buildRepository)
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
     }
+
 
     /** A private request must belong to the workspace it names, or a caller could compute another workspace's private build id */
     protected void checkWorkspaceAccess(PlatformId identity, String visibility) {

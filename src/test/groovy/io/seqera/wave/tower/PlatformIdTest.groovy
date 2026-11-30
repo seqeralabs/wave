@@ -93,6 +93,19 @@ class PlatformIdTest extends Specification {
         id3.hashCode() == id1.hashCode()
     }
 
+    def 'should not change the stable hash when the organisation is attached' () {
+        given: 'build ids are derived from this hash, so attaching a resolved value must not move it'
+        def id = PlatformId.of(new User(id: 1, email: 'p@foo.com'), new SubmitContainerTokenRequest(
+                towerEndpoint: 'http://foo.com',
+                towerAccessToken: 'token-123',
+                towerWorkspaceId: 100 ))
+
+        expect:
+        id.withOrgId(300L).stableHash() == id.stableHash()
+        and: 'and two organisations are indistinguishable to it'
+        id.withOrgId(300L).stableHash() == id.withOrgId(400L).stableHash()
+    }
+
     def 'should return stable hash' () {
         given:
         def id1 = PlatformId.of(new User(id:1, email: 'p@foo.com'), Mock(SubmitContainerTokenRequest))
