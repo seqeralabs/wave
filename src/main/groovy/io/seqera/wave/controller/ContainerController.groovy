@@ -318,9 +318,9 @@ class ContainerController {
         // check the rate limit before continuing
         if( rateLimiterService )
             rateLimiterService.acquirePull(new AcquireRequest(identity.userEmail, ip))
-        // after the shape checks and the rate limit, so those rejections cost no Platform call;
-        // a private request refused later in checkWorkspaceAccess still does
-        identity = resolveOrg(identity)
+        // after the shape checks and the rate limit; a request refused later - in makeRequestData
+        // or in checkWorkspaceAccess - still costs this lookup, because both need the identity
+        identity = identity.withOrgId(accessService.orgIdOf(identity))
         // create request data
         final data = makeRequestData(req, identity, ip)
         final token = containerService.computeToken(data)
@@ -389,19 +389,6 @@ class ContainerController {
                 && RecordOwner.of(identity) != null
                 && !buildConfig.isCommunityRepo(buildRepository)
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
-    }
-
-    /**
-     * Attach the organisation owning the workspace the request names.
-     *
-     * The organisation can only be resolved while the caller's token is in hand, so it is settled
-     * here and stored on the record. Platform being unreachable leaves it null - a blip must not
-     * fail the request.
-     */
-    protected PlatformId resolveOrg(PlatformId identity) {
-        if( RecordOwner.of(identity) == null )
-            return identity
-        return identity.withOrgId(accessService.orgIdOf(identity))
     }
 
 

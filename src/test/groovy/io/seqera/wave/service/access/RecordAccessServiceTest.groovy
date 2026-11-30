@@ -62,9 +62,6 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         def result = new RecordAccessService(towerClient: client)
         result.@ioExecutor = Executors.newCachedThreadPool()
-        result.@orgLookupTimeout = Duration.ofSeconds(5)
-        result.@orgLookupBackOff = Duration.ofMinutes(1)
-        result.init()
         return result
     }
 
@@ -139,21 +136,6 @@ class RecordAccessServiceTest extends Specification {
         svc(null).memberOf(who(10L)) == Decision.UNAVAILABLE
     }
 
-    def 'should not ask Platform again for a caller whose org lookup just failed' () {
-        given:
-        def service = svc(null)   // the listing is unreachable
-        def identity = new PlatformId(new User(id: 7), 10L, 'tok', EP)
-
-        when: 'the first lookup fails'
-        def first = service.orgIdOf(identity)
-        then:
-        first == null
-
-        when: 'a second submit from the same caller follows'
-        def second = service.orgIdOf(identity)
-        then: 'it short-circuits rather than waiting on Platform again'
-        second == null
-    }
 
     def 'should resolve the organisation of the workspace a request names' () {
         given:
@@ -163,8 +145,10 @@ class RecordAccessServiceTest extends Specification {
         svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(10L)) == 100L
         svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(20L)) == 200L
 
-        and: 'a personal workspace belongs to no organisation'
+        and: 'a personal workspace belongs to no organisation, and Platform is never asked'
         svc(null).orgIdOf(who(null)) == null
+        and: 'nor is an anonymous identity'
+        svc(null).orgIdOf(null) == null
 
         and: 'a workspace the listing does not mention'
         svc(null, listing([[100L, 10L, ['maintain']]])).orgIdOf(who(99L)) == null

@@ -24,18 +24,14 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.function.Supplier
 
-import com.github.benmanes.caffeine.cache.Cache
-import com.github.benmanes.caffeine.cache.Caffeine
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
-import io.micronaut.context.annotation.Value
 import io.micronaut.http.HttpStatus
 import io.micronaut.scheduling.TaskExecutors
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.client.TowerClient
-import jakarta.annotation.PostConstruct
 import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
@@ -75,23 +71,8 @@ class RecordAccessService {
     @Inject
     private ExecutorService ioExecutor
 
-    /** How long a submit may wait for the organisation before giving up on it */
-    @Value('${wave.access-check.org-lookup.timeout:2s}')
-    private Duration orgLookupTimeout
-
-    /** How long a failed lookup is remembered, so an outage costs one wait per caller */
-    @Value('${wave.access-check.org-lookup.back-off:1m}')
-    private Duration orgLookupBackOff
-
-    private Cache<String,Boolean> recentFailures
-
-    @PostConstruct
-    protected void init() {
-        recentFailures = Caffeine.newBuilder()
-                .expireAfterWrite(orgLookupBackOff)
-                .maximumSize(10_000)
-                .build()
-    }
+    /** How long a submit waits for the organisation before giving up on it */
+    static final protected Duration ORG_LOOKUP_TIMEOUT = Duration.ofSeconds(2)
 
     /** The read path: may the bearer of this token read the record? */
     Decision check(RecordOwner owner, String visibility, String token) {
@@ -136,30 +117,23 @@ class RecordAccessService {
      * {@code wave.pairing.channel.max-attempts} times with exponential backoff, which is right for
      * a value a request depends on and wrong for a best-effort one: a submit whose user info and
      * credentials are already cached would otherwise start stalling for minutes the moment
-     * Platform goes down. So the wait is bounded here, and a failure is remembered briefly so an
-     * outage costs one wait per caller rather than one per submit.
+     * Platform goes down. The wait is bounded here instead, so an outage costs one short wait.
      *
      * @return the organisation id, or null when the request names no workspace, the listing has no
      *      row for it, or Platform could not be asked
      */
     Long orgIdOf(PlatformId identity) {
-        if( identity?.workspaceId == null )
+        if( identity?.userId == null || identity.workspaceId == null )
             return null
-        final key = "${identity.towerEndpoint}:${identity.userId}".toString()
-        if( recentFailures.getIfPresent(key) != null ) {
-            log.debug "Org lookup skipped for '${identity.towerEndpoint}' - it failed within the last ${orgLookupBackOff}"
-            return null
-        }
         try {
             return CompletableFuture
                     .supplyAsync(() -> towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId), ioExecutor)
-                    .get(orgLookupTimeout.toMillis(), TimeUnit.MILLISECONDS)
+                    .get(ORG_LOOKUP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
                     ?.orgIdOf(identity.workspaceId)
         }
         catch( Exception e ) {
             // the record is stored without an organisation, permanently: retention will never
             // select it, and nothing downstream can tell that apart from a personal workspace
-            recentFailures.put(key, Boolean.TRUE)
             log.warn "Org lookup failed for workspace '${identity.workspaceId}' at '${identity.towerEndpoint}', the record is stored without an organisation - cause: ${e}"
             return null
         }
