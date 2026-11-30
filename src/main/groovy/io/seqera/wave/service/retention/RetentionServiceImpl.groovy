@@ -19,6 +19,7 @@
 package io.seqera.wave.service.retention
 
 import java.time.Clock
+import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
 import java.util.function.Consumer
@@ -113,7 +114,7 @@ class RetentionServiceImpl implements RetentionService {
                 break
             }
             final period = policyStore.periodOf(orgKey)
-            if( period == null ) {
+            if( period == null || !cutoffOf(period) ) {
                 skipped++
                 continue
             }
@@ -122,6 +123,23 @@ class RetentionServiceImpl implements RetentionService {
         if( skipped )
             log.debug "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
         return count
+    }
+
+    /**
+     * The instant a record of that age would have been created, or null when the period is so long
+     * that the instant does not exist.
+     *
+     * A period set beyond the range of {@link Instant} means the organisation keeps its data for
+     * longer than there is time to measure, which is "keep everything" - so nothing is selected.
+     * Without this one organisation's value would abort the pass for every other organisation.
+     */
+    protected Instant cutoffOf(Duration period) {
+        try {
+            return Instant.now(clock).minus(period)
+        }
+        catch( ArithmeticException | DateTimeException e ) {
+            return null
+        }
     }
 
     /**
@@ -140,7 +158,7 @@ class RetentionServiceImpl implements RetentionService {
      * batch per run caps removals at a rate a busy type can outrun.
      */
     protected long purge0(RecordType type, String orgKey, Duration period, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
-        final before = Instant.now(clock).minus(period)
+        final before = cutoffOf(period)
         long total = 0
         long orphaned = 0
         int kept = 0

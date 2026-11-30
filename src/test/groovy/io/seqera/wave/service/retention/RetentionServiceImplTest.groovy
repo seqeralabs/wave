@@ -80,6 +80,31 @@ class RetentionServiceImplTest extends Specification {
         void advance(Duration amount) { time = time.plus(amount) }
     }
 
+    def 'should skip an organisation whose period is longer than time itself, without abandoning the pass'() {
+        given: 'one organisation with an absurd period and one with a usable one'
+        def forever = 'https://api.tower.nf:999'
+        def persistence = persistenceMock(orgs: [forever, ORG])
+        def svc = service(
+                config: config(),
+                persistenceService: persistence,
+                buildLogService: Mock(BuildLogService),
+                scanService: Mock(ContainerScanService),
+                policyStore: policyStore(periods: [(forever): Duration.ofSeconds(Long.MAX_VALUE), (ORG): Duration.ofDays(30)]) )
+
+        when:
+        def count = svc.purge()
+
+        then: 'the unusable one is never selected - keeping everything is what such a period means'
+        0 * persistence.findIdsOlderThan(_, forever, _, _)
+
+        and: 'and the pass carries on to the organisation behind it, rather than aborting'
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, _) >> ['bd-1']
+        1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1']) >> 1
+        _ * persistence.findIdsOlderThan(_, _, _, _) >> []
+        and:
+        count == 1
+    }
+
     def 'should purge each organisation on its own period'() {
         given: 'two organisations with different periods, and one with none'
         def other = 'https://api.tower.nf:200'
