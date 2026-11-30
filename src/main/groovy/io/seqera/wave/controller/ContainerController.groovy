@@ -405,15 +405,14 @@ class ContainerController {
      * fail the request, and a record without an organisation is simply never removed.
      */
     protected PlatformId resolveOrg(PlatformId identity) {
-        // a personal workspace belongs to no organisation, so there is nothing here worth a
-        // Platform call: members who submit under a workspace keep their period fresh instead
-        if( identity?.workspaceId == null )
-            return identity
-        final workspaces = accessService.workspacesOf(identity)
-        if( workspaces == null )
-            return identity
-        retentionPolicyStore?.save(identity.towerEndpoint, workspaces)
-        return identity.withOrgId(workspaces.orgIdOf(identity.workspaceId))
+        // the organisation comes from the store once any member has resolved this workspace, so
+        // most submits ask Platform nothing at all
+        final orgId = accessService.orgIdOf(identity)
+        // the listing is fetched only to refresh retention periods, and only when this replica's
+        // copy has aged out: with retention off, or a period already fresh, there is no call
+        if( orgId != null && retentionPolicyStore && !retentionPolicyStore.isFresh(identity.towerEndpoint, orgId) )
+            retentionPolicyStore.save(identity.towerEndpoint, accessService.workspacesOf(identity))
+        return identity.withOrgId(orgId)
     }
 
     /**

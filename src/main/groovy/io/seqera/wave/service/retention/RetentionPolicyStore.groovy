@@ -110,6 +110,15 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
 
     static private final Long NO_PERIOD = 0L
 
+    /**
+     * @return true when this replica wrote this organisation's period recently enough that
+     *      fetching the listing again would tell it nothing new
+     */
+    boolean isFresh(String towerEndpoint, Long orgId) {
+        final k = new RecordOwner(towerEndpoint: towerEndpoint, orgId: orgId).orgKey()
+        return k != null && recentlyWritten.getIfPresent(k) != null
+    }
+
     /** @return the period, or null when the organisation has none or has not been seen recently */
     Duration periodOf(String orgKey) {
         final seconds = get(orgKey)
