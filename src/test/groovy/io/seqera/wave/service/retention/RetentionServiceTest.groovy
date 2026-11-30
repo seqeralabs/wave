@@ -27,6 +27,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 import io.seqera.wave.configuration.RetentionConfig
+import io.seqera.wave.configuration.ScanConfig
 import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.service.logs.BuildLogService
 import io.seqera.wave.service.persistence.PersistenceService
@@ -128,6 +129,22 @@ class RetentionServiceTest extends Specification {
         then: 'the request does not fail, and the period is gone'
         noExceptionThrown()
         store.periodOf('https://api.tower.nf:42') == null
+    }
+
+    def 'should not let a scan record outlive the status that reports it'() {
+        given: 'a scan state kept for 5 days'
+        def svc = service(config: config(), persistenceService: persistenceMock(), buildLogService: Mock(BuildLogService), scanService: Mock(ContainerScanService))
+        svc.@scanConfig = new ScanConfig(statusDuration: Duration.ofDays(5))
+
+        expect: 'a shorter organisation period is raised to it for scans only'
+        svc.floorFor(RecordType.SCAN, Duration.ofMinutes(1)) == Duration.ofDays(5)
+        svc.floorFor(RecordType.BUILD, Duration.ofMinutes(1)) == Duration.ofMinutes(1)
+
+        and: 'a longer one is left alone'
+        svc.floorFor(RecordType.SCAN, Duration.ofDays(30)) == Duration.ofDays(30)
+
+        and: 'and an organisation with no period is still skipped'
+        svc.floorFor(RecordType.SCAN, null) == null
     }
 
     def 'should skip an organisation whose period is longer than time itself, without abandoning the pass'() {
