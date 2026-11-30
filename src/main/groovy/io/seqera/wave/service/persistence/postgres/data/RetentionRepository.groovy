@@ -35,8 +35,9 @@ interface RetentionRepository<E> extends GenericRepository<E, String> {
     // oldest first, so a bounded pass always makes progress from the far end
     List<String> findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(String orgKey, Instant createdAt, Pageable pageable)
 
-    // a row with no organisation never matches, so it is never a candidate for removal
-    List<String> findDistinctOrgKeyByOrgKeyIsNotNull(Pageable pageable)
+    // ordered, so a pass that cannot reach every organisation still covers them over successive runs
+    // rather than returning an arbitrary page; a row with no organisation never matches
+    List<String> findDistinctOrgKeyByOrgKeyIsNotNullOrderByOrgKey(Pageable pageable)
 
     long deleteByIdIn(Collection<String> ids)
 

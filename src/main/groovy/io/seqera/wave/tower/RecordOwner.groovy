@@ -71,6 +71,15 @@ class RecordOwner implements MoshiSerializable {
     }
 
     /**
+     * @return The organisation this record belongs to, keyed by Platform: an organisation id is
+     *      only unique within one Platform, and several may pair with one Wave. Null when the
+     *      record has no organisation, which means retention never selects it.
+     */
+    String orgKey() {
+        return orgId != null ? "${normalisePlatformEndpoint(towerEndpoint)}:${orgId}" : null
+    }
+
+    /**
      * @return The tenant to hash into a private build id, or {@code null} when the build is
      *      public or anonymous - in which case the id is unchanged from before this existed.
      */
