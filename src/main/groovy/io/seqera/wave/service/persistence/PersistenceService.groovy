@@ -179,14 +179,13 @@ interface PersistenceService {
     List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit)
 
     /**
-     * The organisations holding records of the given type, so a pass only asks Platform about
+     * The organisations holding records of the given type, so a pass only looks up periods for
      * organisations it actually has data for.
      *
      * @param type The kind of record to scan
-     * @param limit Max number of organisations to return
      * @return The organisation keys, or an empty list
      */
-    List<String> findOrgKeys(RecordType type, int limit)
+    List<String> findOrgKeys(RecordType type)
 
     /**
      * Delete the records of the given type matching the given ids.

@@ -25,7 +25,7 @@ import io.micronaut.data.repository.GenericRepository
 /**
  * The age-based queries data retention needs, shared by every record table.
  *
- * All four tables have the same shape, so both methods are derived from their names and the
+ * All four tables have the same shape, so all three are derived from their names and the
  * table comes from the entity type - a literal {@code @Query} could not be shared this way.
  *
  * @author Munish Chouhan <munish.chouhan@seqera.io>
@@ -35,9 +35,9 @@ interface RetentionRepository<E> extends GenericRepository<E, String> {
     // oldest first, so a bounded pass always makes progress from the far end
     List<String> findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(String orgKey, Instant createdAt, Pageable pageable)
 
-    // ordered, so a pass that cannot reach every organisation still covers them over successive runs
-    // rather than returning an arbitrary page; a row with no organisation never matches
-    List<String> findDistinctOrgKeyByOrgKeyIsNotNullOrderByOrgKey(Pageable pageable)
+    // every organisation holding records of this type, not a page of them: a fixed page would
+    // never reach the ones sorting last. A row with no organisation never matches.
+    List<String> findDistinctOrgKeyByOrgKeyIsNotNull()
 
     long deleteByIdIn(Collection<String> ids)
 

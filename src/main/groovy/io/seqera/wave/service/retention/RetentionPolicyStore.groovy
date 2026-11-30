@@ -95,15 +95,20 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
             // most submits carry a listing straight from its 60s cache, so the value is usually
             // the one already stored; writing it again would cost a Redis round trip per org per
             // submit for an entry good for policy-max-age
-            if( recentlyWritten.getIfPresent(k) == it.waveRetentionSeconds )
+            // Caffeine stores no nulls, so "no period" is held as zero - a real period is always
+            // positive, so the two cannot be confused
+            final seconds = it.waveRetentionSeconds != null ? it.waveRetentionSeconds : NO_PERIOD
+            if( recentlyWritten.getIfPresent(k) == seconds )
                 continue
-            if( it.waveRetentionSeconds != null )
-                put(k, it.waveRetentionSeconds)
+            if( seconds != NO_PERIOD )
+                put(k, seconds)
             else
                 remove(k)
-            recentlyWritten.put(k, it.waveRetentionSeconds)
+            recentlyWritten.put(k, seconds)
         }
     }
+
+    static private final Long NO_PERIOD = 0L
 
     /** @return the period, or null when the organisation has none or has not been seen recently */
     Duration periodOf(String orgKey) {

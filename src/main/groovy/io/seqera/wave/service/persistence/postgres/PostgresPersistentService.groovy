@@ -265,8 +265,8 @@ class PostgresPersistentService implements PersistenceService {
     }
 
     @Override
-    List<String> findOrgKeys(RecordType type, int limit) {
-        retentionRepo(type).findDistinctOrgKeyByOrgKeyIsNotNullOrderByOrgKey(Pageable.from(0, limit))
+    List<String> findOrgKeys(RecordType type) {
+        retentionRepo(type).findDistinctOrgKeyByOrgKeyIsNotNull()
     }
 
     @Override

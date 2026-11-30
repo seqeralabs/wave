@@ -19,7 +19,7 @@
 package io.seqera.wave.service.persistence
 
 /**
- * The kinds of record Wave persists, each retained on its own period
+ * The kinds of record Wave persists; one organisation period applies to all of them
  *
  * @author Munish Chouhan <munish.chouhan@seqera.io>
  */
