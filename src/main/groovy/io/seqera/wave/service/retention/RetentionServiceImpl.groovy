@@ -65,7 +65,6 @@ class RetentionServiceImpl implements RetentionService {
     @Inject
     private ContainerScanService scanService
 
-    @Nullable
     @Inject
     private RetentionPolicyStore policyStore
 
@@ -106,10 +105,6 @@ class RetentionServiceImpl implements RetentionService {
      * recently may since have been raised, and a deletion cannot be undone.
      */
     protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
-        if( !policyStore ) {
-            log.debug "Retention skipped ${type} records - no organisation period is available"
-            return 0
-        }
         long count = 0
         int skipped = 0
         for( String orgKey : persistenceService.findOrgKeys(type, config.batchSize) ) {
@@ -145,10 +140,6 @@ class RetentionServiceImpl implements RetentionService {
      * batch per run caps removals at a rate a busy type can outrun.
      */
     protected long purge0(RecordType type, String orgKey, Duration period, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
-        if( !Instant.now(clock).isBefore(deadline) ) {
-            log.warn "Retention skipped ${type} records - the pass ran out of time before reaching them"
-            return 0
-        }
         final before = Instant.now(clock).minus(period)
         long total = 0
         long orphaned = 0

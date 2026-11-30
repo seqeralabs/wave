@@ -47,6 +47,7 @@ import io.seqera.wave.api.Visibility
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.exception.HttpResponseException
 import io.seqera.wave.service.access.RecordAccessService
+import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.service.soci.SociPushService
 import io.seqera.wave.core.ContainerPlatform
@@ -994,6 +995,11 @@ class ContainerControllerTest extends Specification {
         }
     }
 
+    private static ListWorkspacesResponse listingFor(Long workspaceId, Long orgId) {
+        new ListWorkspacesResponse(orgsAndWorkspaces: [
+                new ListWorkspacesResponse.OrgAndWorkspace(orgId: orgId, workspaceId: workspaceId) ])
+    }
+
     def 'should stamp the organisation on the record the submit path stores' () {
         given: 'a controller wired as the submit path runs it'
         def access = Mock(RecordAccessService)
@@ -1019,7 +1025,7 @@ class ContainerControllerTest extends Specification {
         controller.handleRequest(null, req, identity, false)
 
         then: 'the organisation is resolved once, on the way through'
-        1 * access.orgIdOf(_) >> 300L
+        1 * access.workspacesOf(_) >> listingFor(10L, 300L)
         and:
         1 * tokenService.computeToken(_) >> new TokenData('token-123', Instant.now().plusSeconds(100))
         1 * persistence.saveContainerRequestAsync(_) >> { WaveContainerRecord it -> stored = it; null }
@@ -1029,6 +1035,29 @@ class ContainerControllerTest extends Specification {
         stored.owner.userId == 100L
     }
 
+    def 'should attach the organisation owning the request workspace' () {
+        given:
+        def access = Mock(RecordAccessService)
+        def controller = new ContainerController(accessService: access)
+
+        when: 'an authenticated request'
+        def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
+        then:
+        1 * access.workspacesOf(_) >> listingFor(10L, 300L)
+        result.orgId == 300L
+
+        when: 'Platform does not say'
+        def unknown = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
+        then: 'the request still proceeds, with no organisation on the record'
+        1 * access.workspacesOf(_) >> null
+        unknown.orgId == null
+
+        when: 'an anonymous request'
+        def anon = controller.resolveOrg(PlatformId.NULL)
+        then: 'the lookup declines it, and no organisation reaches the record'
+        1 * access.workspacesOf(_) >> null
+        anon.orgId == null
+    }
 
     def 'should reject multi-platform singularity request when freeze is not enabled' () {
         given:
