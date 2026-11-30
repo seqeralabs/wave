@@ -29,6 +29,7 @@ import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Requires
 import io.micronaut.core.annotation.Nullable
 import io.seqera.wave.configuration.RetentionConfig
+import io.seqera.wave.configuration.ScanConfig
 import io.seqera.wave.configuration.RetentionEnabled
 import io.seqera.wave.service.logs.BuildLogService
 import io.seqera.wave.service.persistence.PersistenceService
@@ -65,6 +66,10 @@ class RetentionService {
     @Inject
     private ContainerScanService scanService
 
+    @Nullable
+    @Inject
+    private ScanConfig scanConfig
+
     @Inject
     private RetentionPolicyStore policyStore
 
@@ -92,12 +97,17 @@ class RetentionService {
         long count = 0
         // a type whose artifact service is absent is left alone: dropping the row would strand its
         // objects in the bucket with nothing left to name them
+        // shuffled for the same reason as the organisations: a fixed order starves whatever is last
+        final work = new ArrayList<Closure>()
         if( buildLogService )
-            count += purgeType(RecordType.BUILD, deadline, id -> buildLogService.deleteArtifacts(id))
-        count += purgeType(RecordType.REQUEST, deadline, null)
-        count += purgeType(RecordType.MIRROR, deadline, null)
+            work << { -> purgeType(RecordType.BUILD, deadline, id -> buildLogService.deleteArtifacts(id)) }
+        work << { -> purgeType(RecordType.REQUEST, deadline, null) }
+        work << { -> purgeType(RecordType.MIRROR, deadline, null) }
         if( scanService )
-            count += purgeType(RecordType.SCAN, deadline, id -> scanService.deleteReports(id))
+            work << { -> purgeType(RecordType.SCAN, deadline, id -> scanService.deleteReports(id)) }
+        Collections.shuffle(work)
+        for( Closure it : work )
+            count += (long) it.call()
         return count
     }
 
@@ -112,12 +122,16 @@ class RetentionService {
     protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts) {
         long count = 0
         int skipped = 0
-        for( String orgKey : persistenceService.findOrgKeys(type) ) {
+        // shuffled: walked in a fixed order, the organisations in front would spend the whole
+        // budget every run and the ones behind would never be reached at all
+        final orgKeys = new ArrayList<String>(persistenceService.findOrgKeys(type))
+        Collections.shuffle(orgKeys)
+        for( String orgKey : orgKeys ) {
             if( !Instant.now(clock).isBefore(deadline) ) {
                 log.warn "Retention ran out of time on ${type} records - the organisations behind this point go on the next run"
                 break
             }
-            final period = policyStore.periodOf(orgKey)
+            final period = floorFor(type, policyStore.periodOf(orgKey))
             final before = period != null ? cutoffOf(period) : null
             if( before == null ) {
                 skipped++
@@ -128,6 +142,18 @@ class RetentionService {
         if( skipped )
             log.debug "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
         return count
+    }
+
+    /**
+     * A scan record must not outlive the Redis entry that reports its state, or the API answers
+     * "succeeded" for a report that has been deleted and suppresses the re-scan that would rebuild
+     * it. Other types have nothing outside the row that depends on them.
+     */
+    protected Duration floorFor(RecordType type, Duration period) {
+        if( period == null || type != RecordType.SCAN )
+            return period
+        final floor = scanConfig?.statusDuration
+        return floor != null && floor > period ? floor : period
     }
 
     /**
