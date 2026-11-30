@@ -65,7 +65,7 @@ class RecordAccessServiceTest extends Specification {
     private RecordAccessService svc(GetUserInfoResponse who, ListWorkspacesResponse wsp=null) {
         def client = Mock(TowerClient)
         client.userInfoForAccess(_, _) >> { if( who==null ) throw new RuntimeException('unreachable'); return who }
-        // the access check reads the listing as presented; recording an owner uses the refreshing path
+        // the read path takes the token as presented; membership and the org lookup take the stored one
         client.listWorkspacesForAccess(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         def result = new RecordAccessService(towerClient: client)

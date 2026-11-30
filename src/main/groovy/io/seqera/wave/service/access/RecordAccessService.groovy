@@ -37,7 +37,6 @@ import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 
-
 /**
  * Decides who may read a Wave record, and who may submit one into a workspace.
  * It asks Platform for the facts and leaves the deciding to {@link AccessRules}.
@@ -111,10 +110,6 @@ class RecordAccessService {
         // the read path judges the token as presented, so it takes no newer one from the store
         final ws = towerClient.listWorkspacesForAccess(owner.towerEndpoint, auth, userId)
         return AccessRules.memberOf(ws, owner.workspaceId)
-    }
-
-    private Decision member(String endpoint, JwtAuth auth, Long userId, Long workspaceId) {
-        return AccessRules.memberOf(towerClient.listWorkspacesForAccess(endpoint, auth, userId), workspaceId)
     }
 
     /**
