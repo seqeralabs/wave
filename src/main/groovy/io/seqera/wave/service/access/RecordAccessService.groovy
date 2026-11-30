@@ -36,6 +36,8 @@ import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
 
+import static io.seqera.wave.util.ContainerHelper.normalisePlatformEndpoint
+
 /**
  * Decides who may read a Wave record, and who may submit one into a workspace.
  * It asks Platform for the facts and leaves the deciding to {@link AccessRules}.
@@ -67,6 +69,9 @@ class RecordAccessService {
     @Inject
     private TowerClient towerClient
 
+    @Inject
+    private OrgIdStore orgIdStore
+
     @Named(TaskExecutors.BLOCKING)
     @Inject
     private ExecutorService ioExecutor
@@ -90,7 +95,10 @@ class RecordAccessService {
         if( identity?.workspaceId == null )
             return Decision.ALLOW
         final auth = JwtAuth.of(identity)
-        return askPlatform(identity.towerEndpoint, () -> member(identity.towerEndpoint, auth, identity.userId, identity.workspaceId))
+        // the refreshing path, so this shares the entry the organisation lookup already filled -
+        // one listing per submit - and so a caller Wave just authenticated is not then refused
+        return askPlatform(identity.towerEndpoint, () -> AccessRules.memberOf(
+                towerClient.listWorkspaces(identity.towerEndpoint, auth, identity.userId), identity.workspaceId))
     }
 
     /** The token must belong to a Platform user; the kind of workspace then says which rule applies */
@@ -125,6 +133,19 @@ class RecordAccessService {
     Long orgIdOf(PlatformId identity) {
         if( identity?.userId == null || identity.workspaceId == null )
             return null
+        // a workspace never moves to another organisation, so once any member has resolved it no
+        // one needs to ask Platform again - including while Platform is unreachable
+        final key = "${normalisePlatformEndpoint(identity.towerEndpoint)}:${identity.workspaceId}".toString()
+        final known = orgIdStore.get(key)
+        if( known != null )
+            return known
+        final resolved = lookupOrgId(identity)
+        if( resolved != null )
+            orgIdStore.put(key, resolved)
+        return resolved
+    }
+
+    private Long lookupOrgId(PlatformId identity) {
         try {
             return CompletableFuture
                     .supplyAsync(() -> towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId), ioExecutor)

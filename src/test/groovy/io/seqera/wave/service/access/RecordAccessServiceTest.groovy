@@ -62,6 +62,7 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         def result = new RecordAccessService(towerClient: client)
         result.@ioExecutor = Executors.newCachedThreadPool()
+        result.@orgIdStore = Mock(OrgIdStore)
         return result
     }
 
