@@ -21,7 +21,6 @@ package io.seqera.wave.service.access
 import java.time.Duration
 
 import groovy.transform.CompileStatic
-import io.micronaut.context.annotation.Value
 import io.seqera.data.store.state.AbstractStateStore
 import io.seqera.data.store.state.impl.StateProvider
 import io.seqera.serde.moshi.MoshiEncodeStrategy
@@ -38,8 +37,9 @@ import jakarta.inject.Singleton
 @CompileStatic
 class OrgIdStore extends AbstractStateStore<Long> {
 
-    @Value('${wave.access-check.org-id.duration:24h}')
-    private Duration duration
+    // a workspace never changes organisation, so this only bounds how long a stale answer could
+    // survive a workspace being deleted and its id reused
+    static final private Duration DURATION = Duration.ofHours(24)
 
     OrgIdStore(StateProvider<String, String> provider) {
         super(provider, new MoshiEncodeStrategy<Long>() {})
@@ -52,7 +52,7 @@ class OrgIdStore extends AbstractStateStore<Long> {
 
     @Override
     protected Duration getDuration() {
-        return duration
+        return DURATION
     }
 
 }

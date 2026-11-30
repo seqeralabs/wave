@@ -138,6 +138,63 @@ class RecordAccessServiceTest extends Specification {
     }
 
 
+    def 'should ask Platform once per workspace, then answer from the store' () {
+        given:
+        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+        def client = Mock(TowerClient)
+        def service = new RecordAccessService(towerClient: client)
+        service.@ioExecutor = Executors.newCachedThreadPool()
+        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+
+        when: 'two callers resolve the same workspace'
+        def first = service.orgIdOf(who(10L))
+        def second = service.orgIdOf(who(10L))
+
+        then: 'only the first asks Platform'
+        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
+        and:
+        first == 100L
+        second == 100L
+    }
+
+    def 'should not store an organisation it could not resolve' () {
+        given:
+        def who = new PlatformId(new User(id: 7), 99L, 'tok', EP)
+        def client = Mock(TowerClient)
+        def store = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        def service = new RecordAccessService(towerClient: client)
+        service.@ioExecutor = Executors.newCachedThreadPool()
+        service.@orgIdStore = store
+
+        when: 'the listing has no row for the workspace'
+        def result = service.orgIdOf(who)
+
+        then:
+        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
+        result == null
+        and: 'nothing is stored, so a later call can still resolve it'
+        store.get('https://platform.io/api:99') == null
+    }
+
+    def 'should give up on a listing that outlasts the budget' () {
+        given:
+        def who = new PlatformId(new User(id: 7), 10L, 'tok', EP)
+        def client = Mock(TowerClient)
+        client.listWorkspaces(_, _, _) >> { sleep(RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 3); return listing([[100L, 10L, ['maintain']]]) }
+        def service = new RecordAccessService(towerClient: client)
+        service.@ioExecutor = Executors.newCachedThreadPool()
+        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+
+        when: 'Platform answers later than the submit is willing to wait'
+        def started = System.currentTimeMillis()
+        def result = service.orgIdOf(who)
+        def waited = System.currentTimeMillis() - started
+
+        then: 'the record is written without an organisation rather than the submit hanging'
+        result == null
+        waited < RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 2
+    }
+
     def 'should resolve the organisation of the workspace a request names' () {
         given:
         def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
