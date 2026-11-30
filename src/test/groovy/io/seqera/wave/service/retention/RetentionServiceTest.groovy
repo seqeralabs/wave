@@ -81,6 +81,17 @@ class RetentionServiceTest extends Specification {
         void advance(Duration amount) { time = time.plus(amount) }
     }
 
+    def 'should hold the lease past the pass but release it before the next tick'() {
+        given:
+        def store = new RetentionLockStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(interval: Duration.ofHours(1))
+
+        expect: 'it outlasts the pass, which stops at half the interval'
+        store.getDuration() > Duration.ofMinutes(30)
+        and: 'and is gone before the next tick, since nothing else ever frees it'
+        store.getDuration() < Duration.ofHours(1)
+    }
+
     def 'should record an organisation that has no period, without failing the request'() {
         given: 'a store backed by a real local state provider'
         def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
