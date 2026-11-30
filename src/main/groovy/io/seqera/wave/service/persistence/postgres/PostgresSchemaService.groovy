@@ -44,8 +44,7 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_build (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL,
-                org_key TEXT
+                data JSONB NOT NULL
             );
 
             ALTER TABLE wave_build ADD COLUMN IF NOT EXISTS org_key TEXT;
@@ -64,8 +63,7 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_request (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL,
-                org_key TEXT
+                data JSONB NOT NULL
             );
 
             ALTER TABLE wave_request ADD COLUMN IF NOT EXISTS org_key TEXT;
@@ -84,8 +82,7 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_mirror (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL,
-                org_key TEXT
+                data JSONB NOT NULL
             );
 
             ALTER TABLE wave_mirror ADD COLUMN IF NOT EXISTS org_key TEXT;
@@ -104,8 +101,7 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_scan (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL,
-                org_key TEXT
+                data JSONB NOT NULL
             );
 
             ALTER TABLE wave_scan ADD COLUMN IF NOT EXISTS org_key TEXT;

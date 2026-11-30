@@ -28,11 +28,11 @@ import io.seqera.data.store.state.impl.StateProvider
 import io.seqera.serde.moshi.MoshiEncodeStrategy
 import io.seqera.wave.configuration.RetentionConfig
 import io.seqera.wave.configuration.RetentionEnabled
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.client.ListWorkspacesResponse
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 
-import static io.seqera.wave.util.ContainerHelper.normalisePlatformEndpoint
 /**
  * Holds the retention period each organisation has set in Platform.
  *
@@ -66,9 +66,9 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
         return config.policyMaxAge
     }
 
-    /** An organisation id is only unique within one Platform, and several may pair with one Wave */
+    /** Keyed exactly as the records are, so the pass can look up what it reads off a row */
     static String key(String towerEndpoint, Long orgId) {
-        return "${normalisePlatformEndpoint(towerEndpoint)}:${orgId}"
+        return new RecordOwner(towerEndpoint: towerEndpoint, orgId: orgId).orgKey()
     }
 
     /**

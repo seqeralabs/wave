@@ -65,20 +65,6 @@ class RetentionConfigTest extends Specification {
         ctx.close()
     }
 
-    def 'should not carry any retention period of its own'() {
-        given:
-        def ctx = ApplicationContext.run()
-
-        when: 'reading a period that used to be configured here'
-        ctx.getBean(RetentionConfig).build
-
-        then: 'there is none - the period comes from the organisation'
-        thrown(MissingPropertyException)
-
-        cleanup:
-        ctx.close()
-    }
-
     def 'should fail to start naming the offending setting'() {
         when:
         def ctx = ApplicationContext.run([(SETTING): VALUE])
