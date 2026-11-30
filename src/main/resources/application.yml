@@ -115,8 +115,28 @@ wave:
     s5cmdImage: public.cr.seqera.io/wave/s5cmd:v2.3.0
 ---
 jackson:
-  serialization:
-    writeDatesAsTimestamps: false
+  # Micronaut 5 builds its mapper on Jackson 3, whose defaults would change Wave's wire format and
+  # reject payloads Micronaut 4 accepted; these keys restore the Jackson 2 behaviour.
+  # JacksonConfigurationTest checks each one takes effect.
+  date-time-features:
+    write-dates-as-timestamps: false
+    adjust-dates-to-context-time-zone: false
+    # a Duration is written as seconds (90.005000000), not ISO-8601 (PT1M30.005S)
+    write-durations-as-timestamps: true
+  mapper-features:
+    # declaration order, not alphabetical
+    sort-properties-alphabetically: false
+    use-getters-as-setters: true
+    allow-final-fields-as-mutators: true
+    detect-parameter-names: false
+    fix-field-name-upper-case-prefix: false
+  deserialization-features:
+    fail-on-null-for-primitives: false
+    fail-on-trailing-tokens: false
+  # enums by name(), not toString()
+  enum-features:
+    read-enums-using-to-string: false
+    write-enums-using-to-string: false
 ---
 logger:
   levels:

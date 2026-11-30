@@ -11,7 +11,7 @@ buildscript {
 plugins {
     id 'io.seqera.wave.java-library-conventions'
     id 'io.seqera.wave.groovy-application-conventions'
-    id "io.micronaut.minimal.application" version "4.6.2"
+    id "io.micronaut.minimal.application" version "5.0.2"
     id "com.google.cloud.tools.jib" version "3.5.4"
     id 'jacoco'
 }
@@ -124,6 +124,10 @@ dependencies {
     implementation 'software.amazon.awssdk:sts'
     runtimeOnly 'io.netty:netty-tcnative-boringssl-static:2.0.86.Final'
     runtimeOnly 'javax.xml.bind:jaxb-api:2.3.1'
+    // Micronaut 5 brings Groovy 5: replaces the groovy-4.0 Spock of java-library-conventions,
+    // which wave-api and wave-utils keep
+    testImplementation 'org.spockframework:spock-core:2.5-groovy-5.0'
+    testImplementation 'org.spockframework:spock-junit4:2.5-groovy-5.0'
     testImplementation platform('org.testcontainers:testcontainers-bom:2.0.5')
     testImplementation 'org.testcontainers:testcontainers'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
@@ -203,9 +207,13 @@ jib {
     allowInsecureRegistries= findProperty("jibRepo")?.toString()?.indexOf('localhost') != -1
 }
 
+// Groovy 5 makes a Path or File true only when the file exists; Wave and the libseqera
+// libraries test them for null. The flag restores the Groovy 4 truth; it is also set in launch.sh.
+def groovyNullTruthForFiles = '-Dgroovy.truth.file.exists.enabled=false'
+
 run{
     def envs = findProperty('micronautEnvs')
-    def args = ["-Dmicronaut.environments=$envs","-Djdk.tracePinnedThreads=short", "--add-opens","java.base/java.lang=ALL-UNNAMED"]
+    def args = ["-Dmicronaut.environments=$envs","-Djdk.tracePinnedThreads=short", "--add-opens","java.base/java.lang=ALL-UNNAMED", groovyNullTruthForFiles]
     if( environment['JVM_OPTS'] ) args.add(environment['JVM_OPTS'])
     jvmArgs args
     systemProperties 'DOCKER_USER': project.findProperty('DOCKER_USER') ?: environment['DOCKER_USER'],
@@ -225,6 +233,7 @@ test {
     environment 'QUAY_PAT', project.findProperty('QUAY_PAT') ?: environment['QUAY_PAT']
 
     systemProperty 'logback.configurationFile', 'src/test/resources/logback-test.xml'
+    jvmArgs groovyNullTruthForFiles
 
 }
 
