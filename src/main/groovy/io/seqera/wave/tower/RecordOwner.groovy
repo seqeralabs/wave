@@ -54,7 +54,7 @@ class RecordOwner implements MoshiSerializable {
     /** Null when the request named no workspace, which means the user's personal workspace */
     Long workspaceId
 
-    /** The organisation retention is applied to; null for a personal workspace, or when Platform could not be reached */
+    /** The organisation owning the workspace. Null for a personal workspace, on records written before this field existed, and when the lookup did not resolve it */
     Long orgId
 
     /**

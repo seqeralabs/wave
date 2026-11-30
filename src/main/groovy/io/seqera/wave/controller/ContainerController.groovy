@@ -314,13 +314,13 @@ class ContainerController {
                 throw new UnsupportedBuildServiceException()
         }
 
-        // resolved once the request is known to be valid, so a rejected one costs no Platform call
-        identity = resolveOrg(identity)
-
         final ip = addressResolver.resolve(httpRequest)
         // check the rate limit before continuing
         if( rateLimiterService )
             rateLimiterService.acquirePull(new AcquireRequest(identity.userEmail, ip))
+        // after the shape checks and the rate limit, so those rejections cost no Platform call;
+        // a private request refused later in checkWorkspaceAccess still does
+        identity = resolveOrg(identity)
         // create request data
         final data = makeRequestData(req, identity, ip)
         final token = containerService.computeToken(data)
@@ -403,6 +403,7 @@ class ContainerController {
             return identity
         return identity.withOrgId(accessService.orgIdOf(identity))
     }
+
 
     /** A private request must belong to the workspace it names, or a caller could compute another workspace's private build id */
     protected void checkWorkspaceAccess(PlatformId identity, String visibility) {

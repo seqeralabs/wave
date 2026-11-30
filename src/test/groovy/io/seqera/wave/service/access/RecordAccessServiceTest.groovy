@@ -19,6 +19,8 @@
 package io.seqera.wave.service.access
 
 import spock.lang.Specification
+import java.time.Duration
+import java.util.concurrent.Executors
 
 import java.util.concurrent.ExecutionException
 
@@ -55,8 +57,15 @@ class RecordAccessServiceTest extends Specification {
     private RecordAccessService svc(GetUserInfoResponse who, ListWorkspacesResponse wsp=null) {
         def client = Mock(TowerClient)
         client.userInfoForAccess(_, _) >> { if( who==null ) throw new RuntimeException('unreachable'); return who }
+        // the access check reads the listing as presented; recording an owner uses the refreshing path
+        client.listWorkspacesForAccess(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
-        return new RecordAccessService(towerClient: client)
+        def result = new RecordAccessService(towerClient: client)
+        result.@ioExecutor = Executors.newCachedThreadPool()
+        result.@orgLookupTimeout = Duration.ofSeconds(5)
+        result.@orgLookupBackOff = Duration.ofMinutes(1)
+        result.init()
+        return result
     }
 
     def 'should allow a public record without a token' () {
@@ -128,6 +137,22 @@ class RecordAccessServiceTest extends Specification {
         svc(null, listing([[100L, 99L, ['owner']]])).memberOf(who(10L)) == Decision.FORBIDDEN
         and: 'workspace listing unreachable'
         svc(null).memberOf(who(10L)) == Decision.UNAVAILABLE
+    }
+
+    def 'should not ask Platform again for a caller whose org lookup just failed' () {
+        given:
+        def service = svc(null)   // the listing is unreachable
+        def identity = new PlatformId(new User(id: 7), 10L, 'tok', EP)
+
+        when: 'the first lookup fails'
+        def first = service.orgIdOf(identity)
+        then:
+        first == null
+
+        when: 'a second submit from the same caller follows'
+        def second = service.orgIdOf(identity)
+        then: 'it short-circuits rather than waiting on Platform again'
+        second == null
     }
 
     def 'should resolve the organisation of the workspace a request names' () {

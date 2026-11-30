@@ -74,6 +74,36 @@ class RecordOwnerSerdeTest extends Specification {
         record.owner.workspaceId == 200L
     }
 
+    def 'should round-trip the organisation through the data column' () {
+        given:
+        def owner = new RecordOwner(
+                towerEndpoint: 'https://api.cloud.seqera.io',
+                userId: 100L,
+                workspaceId: 200L,
+                orgId: 300L )
+
+        when:
+        def json = Mapper.toJson(new WaveBuildRecord(buildId: 'bd-1_1', startTime: Instant.now(), owner: owner))
+        def record = Mapper.fromJson(WaveBuildRecord, json)
+
+        then:
+        record.owner == owner
+        record.owner.orgId == 300L
+    }
+
+    def 'should load an owner written before the organisation existed' () {
+        given: 'a record stored before orgId was added to the owner'
+        def json = '{"buildId":"bd-1_1","owner":{"towerEndpoint":"https://api.cloud.seqera.io","userId":100,"workspaceId":200}}'
+
+        when:
+        def record = Mapper.fromJson(WaveBuildRecord, json)
+
+        then: 'it loads, and the organisation is simply unknown'
+        record.owner.userId == 100L
+        record.owner.workspaceId == 200L
+        record.owner.orgId == null
+    }
+
     def 'should round-trip the scan owner through the Redis state store' () {
         given:
         // the same encode strategy as ScanStateStore

@@ -54,6 +54,17 @@ class RecordOwnerTest extends Specification {
         owner.towerEndpoint == 'https://api.cloud.seqera.io'
     }
 
+    def 'should take the organisation from the identity' () {
+        given:
+        def identity = new PlatformId(new User(id: 100), 200L, 'token', 'https://api.cloud.seqera.io')
+
+        expect: 'an identity that was never resolved has none'
+        RecordOwner.of(identity).orgId == null
+
+        and:
+        RecordOwner.of(identity.withOrgId(300L)).orgId == 300L
+    }
+
     def 'should keep the endpoint exactly as the request carried it' () {
         given:
         // the submit path only admits the spelling Platform paired with, and that is the

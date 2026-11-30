@@ -988,6 +988,41 @@ class ContainerControllerTest extends Specification {
         }
     }
 
+    def 'should stamp the organisation on the record the submit path stores' () {
+        given: 'a controller wired as the submit path runs it'
+        def access = Mock(RecordAccessService)
+        def persistence = Mock(PersistenceService)
+        def tokenService = Mock(ContainerRequestService)
+        def controller = new ContainerController(
+                accessService: access,
+                persistenceService: persistence,
+                containerService: tokenService,
+                addressResolver: Mock(HttpClientAddressResolver),
+                validationService: validationService,
+                inclusionService: Mock(ContainerInclusionService),
+                registryProxyService: Mock(RegistryProxyService) { getImageDigestOrUnavailable(_, _, _) >> 'sha256:12345' },
+                buildConfig: buildConfig,
+                allowAnonymous: true,
+                serverUrl: 'http://foo.com' )
+        and:
+        def identity = new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com')
+        def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest')
+        WaveContainerRecord stored = null
+
+        when:
+        controller.handleRequest(null, req, identity, false)
+
+        then: 'the organisation is resolved once, on the way through'
+        1 * access.orgIdOf(_) >> 300L
+        and:
+        1 * tokenService.computeToken(_) >> new TokenData('token-123', Instant.now().plusSeconds(100))
+        1 * persistence.saveContainerRequestAsync(_) >> { WaveContainerRecord it -> stored = it; null }
+
+        and: 'it reaches the stored record, not just the identity'
+        stored.owner.orgId == 300L
+        stored.owner.userId == 100L
+    }
+
     def 'should attach the organisation owning the request workspace' () {
         given:
         def access = Mock(RecordAccessService)
