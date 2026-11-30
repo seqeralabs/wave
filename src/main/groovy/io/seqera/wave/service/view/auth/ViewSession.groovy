@@ -48,16 +48,19 @@ class ViewSession implements MoshiSerializable {
         return key ? tokens?.get(key) : null
     }
 
+    /** The store has no local tier, so this instance is this request's own: both mutate in place */
     ViewSession without(String towerEndpoint) {
-        final copy = new HashMap<String,String>(tokens ?: [:])
-        copy.remove(PairingEndpoint.normalise(towerEndpoint))
-        return new ViewSession(tokens: copy)
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        tokens?.remove(key)
+        return this
     }
 
     ViewSession withToken(String towerEndpoint, String token) {
-        final copy = new HashMap<String,String>(tokens ?: [:])
-        copy.put(PairingEndpoint.normalise(towerEndpoint), token)
-        return new ViewSession(tokens: copy)
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        if( tokens == null )
+            tokens = new HashMap<>()
+        tokens.put(key, token)
+        return this
     }
 
 }
