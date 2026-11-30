@@ -167,14 +167,26 @@ interface PersistenceService {
     List<WaveScanRecord> allScans(String scanId)
 
     /**
-     * Find the ids of the oldest records of the given type created before the given instant.
+     * Find the ids of the oldest records of the given type and organisation created before the
+     * given instant.
      *
      * @param type The kind of record to select
+     * @param orgKey The organisation whose records to select
      * @param before Records created strictly before this instant are selected
      * @param limit Max number of ids to return, to bound a single retention pass
      * @return The matching record ids, oldest first, or an empty list
      */
-    List<String> findIdsOlderThan(RecordType type, Instant before, int limit)
+    List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit)
+
+    /**
+     * The organisations holding records of the given type, so a pass only asks Platform about
+     * organisations it actually has data for.
+     *
+     * @param type The kind of record to scan
+     * @param limit Max number of organisations to return
+     * @return The organisation keys, or an empty list
+     */
+    List<String> findOrgKeys(RecordType type, int limit)
 
     /**
      * Delete the records of the given type matching the given ids.

@@ -77,18 +77,20 @@ class RetentionPersistenceTest extends Specification {
         schemaService.deleteAll()
     }
 
+    static final String ORG = 'https://api.tower.nf:100'
+
     private static Instant daysAgo(int days) {
         Instant.now().minus(days, ChronoUnit.DAYS)
     }
 
     def 'should find and delete build records older than the given instant'() {
         given:
-        buildRepository.save(new BuildRow(id: 'bd-old_1', data: '{}', createdAt: daysAgo(100)))
-        buildRepository.save(new BuildRow(id: 'bd-older_1', data: '{}', createdAt: daysAgo(200)))
-        buildRepository.save(new BuildRow(id: 'bd-new_1', data: '{}', createdAt: daysAgo(1)))
+        buildRepository.save(new BuildRow(id: 'bd-old_1', data: '{}', createdAt: daysAgo(100), orgKey: ORG))
+        buildRepository.save(new BuildRow(id: 'bd-older_1', data: '{}', createdAt: daysAgo(200), orgKey: ORG))
+        buildRepository.save(new BuildRow(id: 'bd-new_1', data: '{}', createdAt: daysAgo(1), orgKey: ORG))
 
         when:
-        def ids = persistenceService.findIdsOlderThan(RecordType.BUILD, daysAgo(90), 10)
+        def ids = persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 10)
         then: 'only the aged records are selected, oldest first'
         ids == ['bd-older_1', 'bd-old_1']
 
@@ -104,35 +106,60 @@ class RetentionPersistenceTest extends Specification {
 
     def 'should bound the selection by the given limit'() {
         given:
-        (1..5).each { buildRepository.save(new BuildRow(id: "bd-$it", data: '{}', createdAt: daysAgo(100 + it))) }
+        (1..5).each { buildRepository.save(new BuildRow(id: "bd-$it", data: '{}', createdAt: daysAgo(100 + it), orgKey: ORG)) }
 
         when:
-        def ids = persistenceService.findIdsOlderThan(RecordType.BUILD, daysAgo(90), 2)
+        def ids = persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 2)
         then: 'the oldest two are taken first'
         ids == ['bd-5', 'bd-4']
     }
 
+    def 'should never select a record that belongs to no organisation'() {
+        given: 'two aged records, one with an organisation and one without'
+        buildRepository.save(new BuildRow(id: 'bd-owned', data: '{}', createdAt: daysAgo(100), orgKey: ORG))
+        buildRepository.save(new BuildRow(id: 'bd-orphan', data: '{}', createdAt: daysAgo(100), orgKey: null))
+
+        expect: 'only the owned one is a candidate, at any age'
+        persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 10) == ['bd-owned']
+
+        and: 'and the organisations holding records are reported without it'
+        persistenceService.findOrgKeys(RecordType.BUILD, 10) == [ORG]
+    }
+
+    def 'should select each organisation separately'() {
+        given:
+        def other = 'https://api.tower.nf:200'
+        buildRepository.save(new BuildRow(id: 'bd-a', data: '{}', createdAt: daysAgo(100), orgKey: ORG))
+        buildRepository.save(new BuildRow(id: 'bd-b', data: '{}', createdAt: daysAgo(100), orgKey: other))
+
+        expect: 'one organisation never reaches the records of another'
+        persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 10) == ['bd-a']
+        persistenceService.findIdsOlderThan(RecordType.BUILD, other, daysAgo(90), 10) == ['bd-b']
+        and:
+        persistenceService.findOrgKeys(RecordType.BUILD, 10).toSorted() == [ORG, other].toSorted()
+    }
+
     def 'should return an empty list when nothing is old enough'() {
         given:
-        buildRepository.save(new BuildRow(id: 'bd-new_1', data: '{}', createdAt: daysAgo(1)))
+        buildRepository.save(new BuildRow(id: 'bd-new_1', data: '{}', createdAt: daysAgo(1), orgKey: ORG))
 
         expect:
-        persistenceService.findIdsOlderThan(RecordType.BUILD, daysAgo(90), 10) == []
+        persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 10) == []
     }
 
     def 'should apply the same queries to request, mirror and scan records'() {
         given:
-        requestRepository.save(new RequestRow(id: 'rq-old', data: '{}', createdAt: daysAgo(100)))
-        requestRepository.save(new RequestRow(id: 'rq-new', data: '{}', createdAt: daysAgo(1)))
-        mirrorRepository.save(new MirrorRow(id: 'mr-old', data: '{}', createdAt: daysAgo(100)))
-        mirrorRepository.save(new MirrorRow(id: 'mr-new', data: '{}', createdAt: daysAgo(1)))
-        scanRepository.save(new ScanRow(id: 'sc-old', data: '{}', createdAt: daysAgo(10)))
-        scanRepository.save(new ScanRow(id: 'sc-new', data: '{}', createdAt: daysAgo(1)))
+        requestRepository.save(new RequestRow(id: 'rq-old', data: '{}', createdAt: daysAgo(100), orgKey: ORG))
+        requestRepository.save(new RequestRow(id: 'rq-new', data: '{}', createdAt: daysAgo(1), orgKey: ORG))
+        mirrorRepository.save(new MirrorRow(id: 'mr-old', data: '{}', createdAt: daysAgo(100), orgKey: ORG))
+        mirrorRepository.save(new MirrorRow(id: 'mr-new', data: '{}', createdAt: daysAgo(1), orgKey: ORG))
+        scanRepository.save(new ScanRow(id: 'sc-old', data: '{}', createdAt: daysAgo(10), orgKey: ORG))
+        scanRepository.save(new ScanRow(id: 'sc-new', data: '{}', createdAt: daysAgo(1), orgKey: ORG))
 
         when: 'each type is purged on its own period'
-        def requestIds = persistenceService.findIdsOlderThan(RecordType.REQUEST, daysAgo(90), 10)
-        def mirrorIds = persistenceService.findIdsOlderThan(RecordType.MIRROR, daysAgo(90), 10)
-        def scanIds = persistenceService.findIdsOlderThan(RecordType.SCAN, daysAgo(5), 10)
+        def requestIds = persistenceService.findIdsOlderThan(RecordType.REQUEST, ORG, daysAgo(90), 10)
+        def mirrorIds = persistenceService.findIdsOlderThan(RecordType.MIRROR, ORG, daysAgo(90), 10)
+        def scanIds = persistenceService.findIdsOlderThan(RecordType.SCAN, ORG, daysAgo(5), 10)
         then:
         requestIds == ['rq-old']
         mirrorIds == ['mr-old']

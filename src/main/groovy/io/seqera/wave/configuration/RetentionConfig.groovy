@@ -29,7 +29,10 @@ import jakarta.annotation.PostConstruct
 /**
  * Model the data retention config options
  *
- * Periods are validated even when retention is disabled, so a typo in a deployment that means
+ * No retention period lives here: a period is set per organisation in Platform. This configures
+ * only the cleanup pass itself.
+ *
+ * Values are validated even when retention is disabled, so a typo in a deployment that means
  * to switch it on later fails at startup rather than on the day it is turned on.
  *
  * @author Munish Chouhan <munish.chouhan@seqera.io>
@@ -43,20 +46,16 @@ class RetentionConfig {
     @Value('${wave.retention.enabled:false}')
     boolean enabled
 
-    @Value('${wave.retention.build:90d}')
-    Duration build
-
-    @Value('${wave.retention.request:90d}')
-    Duration request
-
-    @Value('${wave.retention.mirror:90d}')
-    Duration mirror
-
-    @Value('${wave.retention.scan:5d}')
-    Duration scan
-
     @Value('${wave.retention.interval:1h}')
     Duration interval
+
+    /**
+     * How long a cached organisation period stays usable. A pass reaching an organisation whose
+     * period was cached longer ago than this skips it rather than deleting on what Wave last saw:
+     * an organisation that has just extended its retention must not lose records to the old value.
+     */
+    @Value('${wave.retention.policy-max-age:24h}')
+    Duration policyMaxAge
 
     // bounds the work a single batch does against the database and the object storage
     @Value('${wave.retention.batch-size:1000}')
@@ -64,11 +63,8 @@ class RetentionConfig {
 
     @PostConstruct
     private void init() {
-        validate('wave.retention.build', build)
-        validate('wave.retention.request', request)
-        validate('wave.retention.mirror', mirror)
-        validate('wave.retention.scan', scan)
         validate('wave.retention.interval', interval)
+        validate('wave.retention.policy-max-age', policyMaxAge)
         if( batchSize <= 0 )
             throw new IllegalArgumentException("Config setting 'wave.retention.batch-size' must be greater than zero - offending value: ${batchSize}")
         if( enabled )
