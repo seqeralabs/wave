@@ -37,10 +37,6 @@ import io.seqera.wave.tower.client.TowerClient
 import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
-
-import static io.seqera.wave.util.ContainerHelper.normalisePlatformEndpoint
-
-
 /**
  * Decides who may read a Wave record, and who may submit one into a workspace.
  * It asks Platform for the facts and leaves the deciding to {@link AccessRules}.
@@ -129,7 +125,7 @@ class RecordAccessService {
     Long orgIdOf(PlatformId identity) {
         if( identity?.userId == null || identity.workspaceId == null )
             return null
-        final key = "${normalisePlatformEndpoint(identity.towerEndpoint)}:${identity.workspaceId}".toString()
+        final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
         final known = orgIdStore.get(key)
         if( known != null )
             return known

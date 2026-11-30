@@ -76,7 +76,7 @@ class RecordOwner implements MoshiSerializable {
      *      record has no organisation, which means retention never selects it.
      */
     String orgKey() {
-        return orgId != null ? "${normalisePlatformEndpoint(towerEndpoint)}:${orgId}" : null
+        return orgId != null ? "${PairingEndpoint.normalise(towerEndpoint)}:${orgId}" : null
     }
 
     /**
