@@ -22,6 +22,7 @@ import groovy.transform.CompileStatic
 import groovy.transform.EqualsAndHashCode
 import groovy.transform.ToString
 import io.seqera.serde.moshi.MoshiSerializable
+import io.seqera.service.pairing.PairingEndpoint
 
 /**
  * A viewer's signed-in state, one token per Platform endpoint.
@@ -35,22 +36,43 @@ import io.seqera.serde.moshi.MoshiSerializable
 @CompileStatic
 class ViewSession implements MoshiSerializable {
 
+    /**
+     * Keyed by the canonical endpoint, not the spelling a record carried: the owner keeps the
+     * spelling the request used, so two records of one Platform can name it differently and must
+     * still share the token this session holds.
+     */
     Map<String,String> tokens = new HashMap<>()
 
+    /** When each token was issued, so a refusal moments after sign-in is not met with another one */
+    Map<String,Long> issuedAt = new HashMap<>()
+
     String tokenFor(String towerEndpoint) {
-        return towerEndpoint ? tokens?.get(towerEndpoint) : null
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        return key ? tokens?.get(key) : null
     }
 
+    Long issuedAtFor(String towerEndpoint) {
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        return key ? issuedAt?.get(key) : null
+    }
+
+    /** The store has no local tier, so this instance is this request's own: both mutate in place */
     ViewSession without(String towerEndpoint) {
-        final copy = new HashMap<String,String>(tokens ?: [:])
-        copy.remove(towerEndpoint)
-        return new ViewSession(tokens: copy)
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        tokens?.remove(key)
+        issuedAt?.remove(key)
+        return this
     }
 
     ViewSession withToken(String towerEndpoint, String token) {
-        final copy = new HashMap<String,String>(tokens ?: [:])
-        copy.put(towerEndpoint, token)
-        return new ViewSession(tokens: copy)
+        final key = PairingEndpoint.normalise(towerEndpoint)
+        if( tokens == null )
+            tokens = new HashMap<>()
+        if( issuedAt == null )
+            issuedAt = new HashMap<>()
+        tokens.put(key, token)
+        issuedAt.put(key, System.currentTimeMillis())
+        return this
     }
 
 }

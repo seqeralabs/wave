@@ -79,6 +79,7 @@ import io.seqera.wave.service.scan.ContainerScanService
 import io.seqera.wave.service.scan.ScanId
 import io.seqera.wave.api.ScanMode
 import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.User
 import io.seqera.wave.tower.auth.JwtAuthStore
 import jakarta.inject.Inject
@@ -94,6 +95,9 @@ class ContainerControllerTest extends Specification {
     @Inject
     @Client("/")
     HttpClient client
+
+    @Inject
+    PersistenceService persistenceService
 
     @Inject
     BuildConfig buildConfig
@@ -245,7 +249,7 @@ class ContainerControllerTest extends Specification {
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:22.04', containerPlatform: 'linux/amd64', scanMode: ScanMode.required)
         controller.makeRequestData(req, PlatformId.NULL, "")
         then:
-        1 * scanService.getScanId('docker.io/library/ubuntu:22.04', _, ScanMode.required, _) >> 'sc-12345_1'
+        1 * scanService.getScanId('docker.io/library/ubuntu:22.04', _, ScanMode.required, _, _) >> 'sc-12345_1'
     }
 
     def 'should create request data with freeze mode' () {
@@ -429,7 +433,7 @@ class ContainerControllerTest extends Specification {
         def dockerAuth = Mock(ContainerInspectServiceImpl)
         // the scan id follows the target image, which embeds the container id
         def scanService = Mock(ContainerScanService) {
-            getScanId(_, _, _, _) >> { String img, String d, ScanMode m, String f -> ScanId.of(img).toString() }
+            getScanId(_, _, _, _, _) >> { String img, String d, ScanMode m, String f, String t -> ScanId.of(img, d, t).toString() }
         }
         // this spec is about ids, not membership: allow every workspace it names
         def access = Mock(RecordAccessService) { memberOf(_) >> RecordAccessService.Decision.ALLOW }
@@ -475,6 +479,8 @@ class ContainerControllerTest extends Specification {
 
         and: 'two spellings of one Platform are one tenant'
         id('private', new PlatformId(new User(id: 1), 10L, 'tok', 'HTTPS://API.cloud.seqera.io:443/')).buildId == ws10.buildId
+        id('private', new PlatformId(new User(id: 1), 10L, 'tok', 'https://api.cloud.seqera.io/')).buildId == ws10.buildId
+        id('private', new PlatformId(new User(id: 1), 10L, 'tok', 'https://api.cloud.seqera.io:443')).buildId == ws10.buildId
     }
 
     static final String COMMUNITY_REPO = 'public.cr.seqera.io/wave'
@@ -1363,5 +1369,35 @@ class ContainerControllerTest extends Specification {
         def build2 = controller.makeBuildRequest(request2, PlatformId.NULL,"")
         then:
         build1.containerId == build2.containerId
+    }
+
+    def 'should not return the owner in the container record response' () {
+        given:
+        def identity = new PlatformId(new User(id: 100), 200L, 'tok', 'https://api.cloud.seqera.io')
+        def req = new SubmitContainerTokenRequest(
+                towerEndpoint: 'https://api.cloud.seqera.io',
+                towerWorkspaceId: 200,
+                containerPlatform: ContainerPlatform.of('amd64'),
+                timestamp: Instant.now().toString() )
+        def data = ContainerRequest.of(
+                requestId: 'wave-owner123',
+                identity: identity,
+                containerImage: 'hello-world' )
+        def record = new WaveContainerRecord(req, data, 'wave.io/foo:latest', '1.2.3.4', Instant.now())
+        and:
+        persistenceService.saveContainerRequestAsync(record)
+
+        when: 'the record is read back over HTTP, as a client sees it'
+        def res = client.toBlocking().exchange(HttpRequest.GET("/v1alpha2/container/${record.id}"), String)
+
+        then:
+        res.status.code == 200
+        and: 'the owner object is absent from the response'
+        !res.body().contains('"owner"')
+        and: 'the record keeps its own endpoint and workspace, which this endpoint has always returned'
+        res.body().contains('"towerEndpoint"')
+        res.body().contains('"workspaceId"')
+        and: 'while the stored record still carries the owner'
+        persistenceService.loadContainerRequest(record.id).owner == RecordOwner.of(identity)
     }
 }

@@ -28,6 +28,7 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.http.HttpStatus
 import io.micronaut.scheduling.TaskExecutors
+import io.seqera.service.pairing.PairingEndpoint
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
@@ -35,8 +36,6 @@ import io.seqera.wave.tower.client.TowerClient
 import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
-
-import static io.seqera.wave.util.ContainerHelper.normalisePlatformEndpoint
 
 /**
  * Decides who may read a Wave record, and who may submit one into a workspace.
@@ -106,13 +105,11 @@ class RecordAccessService {
         final userId = towerClient.userInfoForAccess(owner.towerEndpoint, auth).user?.id
         if( userId == null )
             return Decision.UNAUTHORIZED
-        return owner.workspaceId == null
-                ? AccessRules.ownedBy(owner, userId)
-                : member(owner.towerEndpoint, auth, userId, owner.workspaceId)
-    }
-
-    private Decision member(String endpoint, JwtAuth auth, Long userId, Long workspaceId) {
-        return AccessRules.memberOf(towerClient.listWorkspacesForAccess(endpoint, auth, userId), workspaceId)
+        if( owner.workspaceId == null )
+            return AccessRules.ownedBy(owner, userId)
+        // the read path judges the token as presented, so it takes no newer one from the store
+        final ws = towerClient.listWorkspacesForAccess(owner.towerEndpoint, auth, userId)
+        return AccessRules.memberOf(ws, owner.workspaceId)
     }
 
     /**
@@ -135,7 +132,7 @@ class RecordAccessService {
             return null
         // a workspace never moves to another organisation, so once any member has resolved it no
         // one needs to ask Platform again - including while Platform is unreachable
-        final key = "${normalisePlatformEndpoint(identity.towerEndpoint)}:${identity.workspaceId}".toString()
+        final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
         final known = orgIdStore.get(key)
         if( known != null )
             return known
