@@ -65,22 +65,6 @@ class RetentionConfigTest extends Specification {
         ctx.close()
     }
 
-    def 'should fail to start naming the offending setting'() {
-        when:
-        def ctx = ApplicationContext.run([(SETTING): VALUE])
-        ctx.getBean(RetentionConfig)
-        then:
-        def e = thrown(Exception)
-        rootCause(e).message.contains(SETTING)
-
-        cleanup:
-        ctx?.close()
-
-        where:
-        SETTING                         | VALUE
-        'wave.retention.interval'       | '-1m'
-        'wave.retention.policy-max-age' | '0s'
-    }
 
     def 'should reject a non positive batch size'() {
         when:

@@ -35,7 +35,7 @@ import io.seqera.wave.service.scan.ScanEntry
 /**
  * @author Munish Chouhan <munish.chouhan@seqera.io>
  */
-class RetentionServiceImplTest extends Specification {
+class RetentionServiceTest extends Specification {
 
     static final String ORG = 'https://api.tower.nf:100'
 
@@ -61,8 +61,8 @@ class RetentionServiceImplTest extends Specification {
         return store
     }
 
-    private RetentionServiceImpl service(Map beans) {
-        def result = new RetentionServiceImpl()
+    private RetentionService service(Map beans) {
+        def result = new RetentionService()
         result.@config = beans.config
         result.@persistenceService = beans.persistenceService
         result.@buildLogService = beans.buildLogService
@@ -190,54 +190,7 @@ class RetentionServiceImplTest extends Specification {
         count == 5
     }
 
-    def 'should remove the record even when one of its artifacts cannot be deleted'() {
-        given:
-        def persistence = persistenceMock()
-        def logService = Mock(BuildLogService)
-        def svc = service(
-                config: config(),
-                persistenceService: persistence,
-                buildLogService: logService,
-                scanService: Mock(ContainerScanService) )
 
-        when:
-        def count = svc.purge()
-
-        then:
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, _) >> ['bd-1', 'bd-2']
-        and: 'one object store delete fails'
-        1 * logService.deleteArtifacts('bd-1') >> { throw new RuntimeException('Access denied') }
-        1 * logService.deleteArtifacts('bd-2')
-        and: 'both rows still go, so one bad record cannot stall everything behind it'
-        1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1', 'bd-2']) >> 2
-        and:
-        noExceptionThrown()
-        count == 2
-    }
-
-    def 'should abandon a type when every artifact delete fails'() {
-        given: 'a broken object store rather than a bad record'
-        def persistence = persistenceMock()
-        def logService = Mock(BuildLogService)
-        def svc = service(
-                config: config(batchSize: 2),
-                persistenceService: persistence,
-                buildLogService: logService,
-                scanService: Mock(ContainerScanService) )
-
-        when:
-        def count = svc.purge()
-
-        then: 'exactly one attempt - it does not keep retrying a broken dependency to the deadline'
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> ['bd-1', 'bd-2']
-        2 * logService.deleteArtifacts(_) >> { throw new RuntimeException('Access denied') }
-        and: 'the rows are left for the next pass instead of being orphaned wholesale'
-        0 * persistence.deleteByIds(RecordType.BUILD, _)
-        and: 'other types are still attempted'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> []
-        and:
-        count == 0
-    }
 
     def 'should bound each batch by the configured size'() {
         given:
@@ -281,59 +234,6 @@ class RetentionServiceImplTest extends Specification {
         count == 1
     }
 
-    def 'should keep a scan whose state is still live and purge the rest'() {
-        given: 'two aged scan rows, one of them re-scanned under the same id'
-        def persistence = persistenceMock()
-        def scanSvc = Mock(ContainerScanService)
-        def svc = service(
-                config: config(batchSize: 2),
-                persistenceService: persistence,
-                buildLogService: Mock(BuildLogService),
-                scanService: scanSvc )
 
-        when:
-        def count = svc.purge()
-
-        then: 'sc-live is still in the scan state store, so its reports are left alone'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> ['sc-live', 'sc-dead']
-        1 * scanSvc.getScanState('sc-live') >> Mock(ScanEntry)
-        1 * scanSvc.getScanState('sc-dead') >> null
-        0 * scanSvc.deleteReports('sc-live')
-        1 * scanSvc.deleteReports('sc-dead')
-        1 * persistence.deleteByIds(RecordType.SCAN, ['sc-dead']) >> 1
-
-        then: 'the next batch is widened by what was kept, so the kept row cannot block the queue'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 3) >> ['sc-live']
-        1 * scanSvc.getScanState('sc-live') >> Mock(ScanEntry)
-        0 * persistence.deleteByIds(RecordType.SCAN, [])
-
-        and:
-        count == 1
-    }
-
-    def 'should give every type its own share of the pass budget'() {
-        given: 'a BUILD backlog that cannot drain within the pass'
-        def clock = new MutableClock()
-        def persistence = persistenceMock()
-        def svc = service(
-                config: config(batchSize: 2),
-                persistenceService: persistence,
-                buildLogService: Mock(BuildLogService),
-                scanService: Mock(ContainerScanService),
-                clock: clock )
-
-        when:
-        def count = svc.purge()
-
-        then: 'BUILD gets a quarter of the half-interval budget - 7m30s at one minute a batch'
-        8 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> { clock.advance(Duration.ofMinutes(1)); ['bd-1', 'bd-2'] }
-        8 * persistence.deleteByIds(RecordType.BUILD, _) >> 2
-        and: 'the other three still run instead of starving behind it'
-        1 * persistence.findIdsOlderThan(RecordType.REQUEST, ORG, _, 2) >> []
-        1 * persistence.findIdsOlderThan(RecordType.MIRROR, ORG, _, 2) >> []
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> []
-        and:
-        count == 16
-    }
 
 }

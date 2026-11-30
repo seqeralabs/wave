@@ -66,9 +66,4 @@ class ListWorkspacesResponse implements MoshiSerializable {
         return orgsAndWorkspaces?.find { it.workspaceId == workspaceId }?.orgId
     }
 
-    /** @return true when the caller owns that organisation; member and collaborator do not count */
-    boolean ownsOrg(Long orgId) {
-        return orgId != null && orgsAndWorkspaces?.any { it.orgId == orgId && it.roles?.contains('owner') }
-    }
-
 }

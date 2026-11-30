@@ -66,11 +66,6 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
         return config.policyMaxAge
     }
 
-    /** Keyed exactly as the records are, so the pass can look up what it reads off a row */
-    static String key(String towerEndpoint, Long orgId) {
-        return new RecordOwner(towerEndpoint: towerEndpoint, orgId: orgId).orgKey()
-    }
-
     /**
      * Record what the listing said for every organisation the caller belongs to, not only the one
      * the request names: any member keeps the whole organisation covered.
@@ -82,7 +77,8 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
         for( ListWorkspacesResponse.OrgAndWorkspace it : workspaces?.orgsAndWorkspaces ?: [] ) {
             if( it.orgId == null )
                 continue
-            final k = key(towerEndpoint, it.orgId)
+            // keyed exactly as the records are, so the pass can look up what it reads off a row
+            final k = new RecordOwner(towerEndpoint: towerEndpoint, orgId: it.orgId).orgKey()
             if( it.waveRetentionSeconds != null )
                 put(k, it.waveRetentionSeconds)
             else
