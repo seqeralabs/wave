@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 import groovy.json.JsonSlurper
 import io.micronaut.http.HttpRequest
+import io.micronaut.http.HttpStatus
 import io.micronaut.http.MediaType
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
@@ -82,7 +83,7 @@ class SpillwayRegistryControllerTest extends Specification implements DockerRegi
 
         then:
         def e = thrown(HttpClientResponseException)
-        e.message == "Client '/': Too Many Requests"
+        e.status == HttpStatus.TOO_MANY_REQUESTS
         def b = new JsonSlurper().parseText( e.response.body.get() as String)
         b.errors.size()
         b.errors.first().code == 'TOOMANYREQUESTS'
