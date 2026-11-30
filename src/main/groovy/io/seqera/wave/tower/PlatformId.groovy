@@ -41,16 +41,9 @@ class PlatformId {
     final String accessToken
     final String towerEndpoint
     final String workflowId
-
-    /**
-     * The organisation owning {@code workspaceId}, learned from the workspace listing after the
-     * request is authenticated, so it is null until the submit check has run. Recorded on the
-     * record's owner for accounting; it is deliberately absent from {@link #stableHash()}, which
-     * decides build and container ids.
-     */
+    /** The organisation owning the workspace the request names; resolved from Platform, never sent by a client */
     final Long orgId
 
-    /** @return a copy carrying the organisation the workspace listing reported */
     PlatformId withOrgId(Long orgId) {
         return new PlatformId(user, workspaceId, accessToken, towerEndpoint, workflowId, orgId)
     }
@@ -92,6 +85,7 @@ class PlatformId {
                 ", accessToken=" + StringUtils.redact(accessToken) +
                 ", towerEndpoint=" + towerEndpoint +
                 ", workflowId=" + workflowId +
+                ", orgId=" + orgId +
                 ')';
     }
 

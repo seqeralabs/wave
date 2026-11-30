@@ -54,4 +54,14 @@ class ListWorkspacesResponse implements MoshiSerializable {
         return workspaceId != null && orgsAndWorkspaces?.any { it.workspaceId == workspaceId }
     }
 
+    /**
+     * @return The organisation owning that workspace, or null when the request named no workspace
+     *      - a personal workspace belongs to no organisation.
+     */
+    Long orgIdOf(Long workspaceId) {
+        if( workspaceId == null )
+            return null
+        return orgsAndWorkspaces?.find { it.workspaceId == workspaceId }?.orgId
+    }
+
 }

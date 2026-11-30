@@ -53,7 +53,7 @@ class BuildConfigTest extends Specification {
         def ctx = ApplicationContext.run()
 
         expect:
-        ctx.getBean(BuildConfig).condasplitImage == 'public.cr.seqera.io/wave/condasplit:v4'
+        ctx.getBean(BuildConfig).condasplitImage == 'public.cr.seqera.io/wave/condasplit:v5'
 
         cleanup:
         ctx.close()

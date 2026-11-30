@@ -133,7 +133,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should create request data' () {
         given:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', containerPlatform: 'linux/amd64')
@@ -168,7 +168,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should reject soci with digest-pinned ephemeral image' () {
         given:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, sociConfig: new SociConfig())
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, sociConfig: new SociConfig(), accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu@sha256:a5d8a12d24a5d8a12d24a5d8a12d24a5d8a12d24a5d8a12d24a5d8a12d24a5d8', soci: true)
@@ -180,7 +180,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should reject soci with singularity format' () {
         given:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, sociConfig: new SociConfig())
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, sociConfig: new SociConfig(), accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(containerFile: 'FROM ubuntu', format: 'sif', freeze: true, soci: true)
@@ -192,7 +192,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should set soci only when enabled' () {
         when:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, sociConfig: CONFIG)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, sociConfig: CONFIG, accessService: Mock(RecordAccessService))
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', containerPlatform: 'linux/amd64', soci: SOCI)
         def data = controller.makeRequestData(req, PlatformId.NULL, "")
         then:
@@ -207,7 +207,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should reject soci when not enabled' () {
         given:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, accessService: Mock(RecordAccessService))
 
         when:
         controller.makeRequestData(new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', soci: true), PlatformId.NULL, "")
@@ -218,7 +218,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should reject pull request when container pull is disabled' () {
         given:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, ephemeralToken: false)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, ephemeralToken: false, accessService: Mock(RecordAccessService))
 
         when: 'a plain container image (pull/augment) request is rejected'
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', containerPlatform: 'linux/amd64')
@@ -230,7 +230,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should allow pull request when container pull is enabled' () {
         given:
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, ephemeralToken: true)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, ephemeralToken: true, accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', containerPlatform: 'linux/amd64')
@@ -243,7 +243,7 @@ class ContainerControllerTest extends Specification {
     def 'should request the scan id for the normalised image' () {
         given: 'the failure cleanup deletes the entry under the normalised name, so the write must use it too'
         def scanService = Mock(ContainerScanService)
-        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, scanService: scanService)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, scanService: scanService, accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:22.04', containerPlatform: 'linux/amd64', scanMode: ScanMode.required)
@@ -257,7 +257,7 @@ class ContainerControllerTest extends Specification {
         def freeze = Mock(FreezeService)
         def containerImage = 'ubuntu:latest'
         and:
-        def controller = Spy(new ContainerController(freezeService: freeze, inclusionService: Mock(ContainerInclusionService), buildService: Mock(ContainerBuildService)))
+        def controller = Spy(new ContainerController(freezeService: freeze, inclusionService: Mock(ContainerInclusionService), buildService: Mock(ContainerBuildService), accessService: Mock(RecordAccessService)))
         and:
         def target = 'docker.io/repo/ubuntu:latest'
         def build = Mock(BuildRequest) { getTargetImage() >> target }
@@ -289,7 +289,7 @@ class ContainerControllerTest extends Specification {
         given:
         def builder = Mock(ContainerBuildService)
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(buildService: builder, inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService), validationService: validationService)
+        def controller = new ContainerController(buildService: builder, inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService), validationService: validationService, accessService: Mock(RecordAccessService))
         def DOCKER = 'FROM foo'
         def user = new PlatformId(new User(id: 100))
         def cfg = new ContainerConfig()
@@ -318,7 +318,7 @@ class ContainerControllerTest extends Specification {
         def builder = Mock(ContainerBuildService)
         def dockerAuth = Mock(ContainerInspectServiceImpl)
         def persistenceService = Mock(PersistenceService)
-        def controller = new ContainerController(buildService: builder, inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig: buildConfig, persistenceService:persistenceService, inclusionService: Mock(ContainerInclusionService), validationService: validationService)
+        def controller = new ContainerController(buildService: builder, inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig: buildConfig, persistenceService:persistenceService, inclusionService: Mock(ContainerInclusionService), validationService: validationService, accessService: Mock(RecordAccessService))
         def DOCKER = 'FROM foo'
         def user = new PlatformId(new User(id: 100))
         def cfg = new ContainerConfig()
@@ -345,7 +345,7 @@ class ContainerControllerTest extends Specification {
         given:
         def builder = Mock(ContainerBuildService)
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(buildService: builder, inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig:buildConfig, inclusionService: Mock(ContainerInclusionService), validationService: validationService)
+        def controller = new ContainerController(buildService: builder, inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig:buildConfig, inclusionService: Mock(ContainerInclusionService), validationService: validationService, accessService: Mock(RecordAccessService))
         def DOCKER = 'FROM foo'
         def user = new PlatformId(new User(id: 100))
         def cfg = new ContainerConfig()
@@ -373,7 +373,7 @@ class ContainerControllerTest extends Specification {
         given:
         def mirrorService = applicationContext.getBean(ContainerMirrorService)
         def inspectService = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(mirrorService: mirrorService, inspectService: inspectService, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService))
+        def controller = new ContainerController(mirrorService: mirrorService, inspectService: inspectService, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService), accessService: Mock(RecordAccessService))
         def user = new PlatformId(new User(id: 100))
         def req = new SubmitContainerTokenRequest(
                 containerImage: SOURCE,
@@ -408,7 +408,7 @@ class ContainerControllerTest extends Specification {
         def mirrorService = Mock(ContainerMirrorService)
         def inspectService = Mock(ContainerInspectServiceImpl)
         def sociPush = Mock(SociPushService)
-        def controller = new ContainerController(mirrorService: mirrorService, inspectService: inspectService, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService), sociPushService: sociPush, sociConfig: new SociConfig())
+        def controller = new ContainerController(mirrorService: mirrorService, inspectService: inspectService, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService), sociPushService: sociPush, sociConfig: new SociConfig(), accessService: Mock(RecordAccessService))
         def user = new PlatformId(new User(id: 100))
         def req = new SubmitContainerTokenRequest(containerImage: 'docker.io/source/image:latest', containerPlatform: 'arm64', buildRepository: 'quay.io', mirror: true, soci: true)
 
@@ -489,7 +489,7 @@ class ContainerControllerTest extends Specification {
             new PlatformId(new User(id: 100), 200L, 'tok', 'https://api.cloud.seqera.io')
 
     private ContainerController visibilityController() {
-        new ContainerController(buildConfig: new BuildConfig(defaultPublicRepository: COMMUNITY_REPO))
+        new ContainerController(buildConfig: new BuildConfig(defaultPublicRepository: COMMUNITY_REPO), accessService: Mock(RecordAccessService))
     }
 
     @Unroll
@@ -547,63 +547,6 @@ class ContainerControllerTest extends Specification {
         noExceptionThrown()
     }
 
-    def 'should record the organisation of the workspace on a private build' () {
-        given:
-        def access = Mock(RecordAccessService) {
-            memberOf(_) >> RecordAccessService.Decision.ALLOW
-            orgIdOf(_) >> { PlatformId pid -> pid.workspaceId == 10L ? 300L : null }
-        }
-        def controller = new ContainerController(
-                inspectService: Mock(ContainerInspectServiceImpl), buildConfig: buildConfig,
-                validationService: validationService, accessService: access )
-        def build = { String vis, Long wsp -> controller.makeBuildRequest(
-                new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), visibility: vis),
-                new PlatformId(new User(id: 1), wsp, 'tok', 'https://api.cloud.seqera.io'), '') }
-
-        expect: 'the org the listing reported reaches the record owner'
-        build('private', 10L).identity.orgId == 300L
-
-        and: 'a personal workspace has none'
-        build('private', null).identity.orgId == null
-
-        and: 'a public request never asks, so it records none'
-        build(null, 10L).identity.orgId == null
-    }
-
-    def 'should carry the organisation onto the container record of a build and a mirror' () {
-        given:
-        def access = Mock(RecordAccessService) {
-            memberOf(_) >> RecordAccessService.Decision.ALLOW
-            orgIdOf(_) >> 300L
-        }
-        def builder = Mock(ContainerBuildService)
-        def controller = new ContainerController(
-                buildService: builder, mirrorService: Mock(ContainerMirrorService),
-                inspectService: Mock(ContainerInspectServiceImpl), registryProxyService: proxyRegistry,
-                buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService),
-                validationService: validationService, accessService: access,
-                persistenceService: Mock(PersistenceService) )
-        def who = new PlatformId(new User(id: 1), 10L, 'tok', 'https://api.cloud.seqera.io')
-
-        when: 'a private build request'
-        def built = controller.makeRequestData(
-                new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), containerPlatform: 'linux/amd64', visibility: 'private'), who, '')
-
-        then: 'no digest for the target, so the build runs rather than hitting the cache'
-        1 * proxyRegistry.getImageDigestOrUnavailable(_, _) >> null
-        1 * builder.buildImage(_) >> new BuildTrack('1', 'wave/build:abc', false, true)
-        and: 'the request the record is built from carries it, not only the build record'
-        built.identity.orgId == 300L
-
-        when: 'a private mirror request'
-        def mirrored = controller.makeRequestData(
-                new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', mirror: true,
-                        containerPlatform: 'linux/amd64', buildRepository: 'quay.io/foo', visibility: 'private'), who, '')
-
-        then: 'source and target digests match, so the cached branch is taken'
-        mirrored.identity.orgId == 300L
-    }
-
     def 'should fail closed when the workspace listing is unavailable' () {
         given:
         def access = Mock(RecordAccessService) { memberOf(_) >> RecordAccessService.Decision.UNAVAILABLE }
@@ -622,7 +565,7 @@ class ContainerControllerTest extends Specification {
     def 'should create build request' () {
         given:
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, validationService: validationService)
+        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, validationService: validationService, accessService: Mock(RecordAccessService))
 
         when:
         def submit = new SubmitContainerTokenRequest(containerFile: encode('FROM foo'))
@@ -666,7 +609,7 @@ class ContainerControllerTest extends Specification {
     def 'should return a bad request exception when field is not encoded' () {
         given:
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig)
+        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, accessService: Mock(RecordAccessService))
         def request = new SubmitContainerTokenRequest(containerFile: 'FROM some:container', containerPlatform: 'linux/amd64')
 
         // validate containerFile
@@ -748,7 +691,7 @@ class ContainerControllerTest extends Specification {
         def validation = new ValidationServiceImpl()
         def pairing = Mock(PairingService)
         def channel = Mock(PairingChannel)
-        def controller = new ContainerController(validationService: validation, pairingService: pairing, pairingChannel: channel)
+        def controller = new ContainerController(validationService: validation, pairingService: pairing, pairingChannel: channel, accessService: Mock(RecordAccessService))
         def err
 
         when:
@@ -786,7 +729,7 @@ class ContainerControllerTest extends Specification {
         def pairing = Mock(PairingService)
         def channel = Mock(PairingChannel)
         def buildConfig = new BuildConfig(maxDataLayerSize: 1000)
-        def controller = new ContainerController(validationService: validation, pairingService: pairing, pairingChannel: channel, buildConfig: buildConfig)
+        def controller = new ContainerController(validationService: validation, pairingService: pairing, pairingChannel: channel, buildConfig: buildConfig, accessService: Mock(RecordAccessService))
 
         when: 'layer within limit'
         def smallLayer = new ContainerLayer(location: 'data:' + 'A' * 500)
@@ -808,7 +751,7 @@ class ContainerControllerTest extends Specification {
         given:
         def pairing = Mock(PairingService)
         def channel = Mock(PairingChannel)
-        def controller = new ContainerController(validationService: validationService, pairingService: pairing, pairingChannel: channel)
+        def controller = new ContainerController(validationService: validationService, pairingService: pairing, pairingChannel: channel, accessService: Mock(RecordAccessService))
         def err
 
         when:
@@ -883,7 +826,7 @@ class ContainerControllerTest extends Specification {
         def persistence = Mock(PersistenceService)
         def controller = new ContainerController(freezeService:  freeze, buildService: builder, inspectService: dockerAuth,
                 registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService),
-                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com')
+                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com', accessService: Mock(RecordAccessService))
 
         when:'packages with conda'
         def CHANNELS = ['conda-forge', 'defaults']
@@ -921,7 +864,7 @@ class ContainerControllerTest extends Specification {
         def persistence = Mock(PersistenceService)
         def controller = new ContainerController(freezeService:  freeze, buildService: builder, inspectService: dockerAuth,
                 registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService),
-                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com')
+                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com', accessService: Mock(RecordAccessService))
         and:
         def packagesSpec = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['https://foo.com/lock.yml'], channels: ['conda-forge'])
         def req = new SubmitContainerTokenRequest(packages: packagesSpec, buildTemplate: BuildTemplate.CONDA_MICROMAMBA_V2_FAST, freeze: true, buildRepository: 'docker.io/foo', towerAccessToken: '123')
@@ -940,7 +883,7 @@ class ContainerControllerTest extends Specification {
         and:
         response.status.code == 200
         and:
-        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v4'
+        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v5'
         build.buildTemplate == BuildTemplate.CONDA_MICROMAMBA_V2_FAST
         build.containerFile.contains("RUN --mount=type=bind,from=${buildConfig.condasplitImage},source=/,target=/opt/wave-tools \\\n")
         build.containerFile.contains('COPY --link --from=build /layers/NN/ /\n')
@@ -948,7 +891,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should reject `conda/micromamba:v2-fast` template with singularity format' () {
         given:
-        def controller = new ContainerController(inspectService: Mock(ContainerInspectServiceImpl), buildConfig: buildConfig, validationService: validationService)
+        def controller = new ContainerController(inspectService: Mock(ContainerInspectServiceImpl), buildConfig: buildConfig, validationService: validationService, accessService: Mock(RecordAccessService))
         and:
         def packagesSpec = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['bwa=0.7.15'], channels: ['bioconda'])
         def req = new SubmitContainerTokenRequest(format: 'sif', packages: packagesSpec, buildTemplate: BuildTemplate.CONDA_MICROMAMBA_V2_FAST, freeze: true, buildRepository: 'docker.io/foo', towerAccessToken: '123')
@@ -973,7 +916,7 @@ class ContainerControllerTest extends Specification {
         def persistence = Mock(PersistenceService)
         def controller = new ContainerController(freezeService:  freeze, buildService: builder, inspectService: dockerAuth,
                 registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService),
-                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com')
+                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com', accessService: Mock(RecordAccessService))
         and:
         def packagesSpec = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['bwa=0.7.15', 'salmon=1.1.1'], channels: ['conda-forge', 'bioconda'])
         def req = new SubmitContainerTokenRequest(packages: packagesSpec, buildTemplate: BuildTemplate.CONDA_PIXI_V1_FAST, freeze: true, buildRepository: 'docker.io/foo', towerAccessToken: '123')
@@ -992,7 +935,7 @@ class ContainerControllerTest extends Specification {
         and:
         response.status.code == 200
         and:
-        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v4'
+        buildConfig.condasplitImage == 'public.cr.seqera.io/wave/condasplit:v5'
         build.buildTemplate == BuildTemplate.CONDA_PIXI_V1_FAST
         build.containerFile.contains("RUN --mount=type=bind,from=${buildConfig.condasplitImage},source=/,target=/opt/wave-tools \\\n")
         build.containerFile.contains('COPY --link --from=build /layers/NN/ /\n')
@@ -1000,7 +943,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should reject `conda/pixi:v1-fast` template with singularity format' () {
         given:
-        def controller = new ContainerController(inspectService: Mock(ContainerInspectServiceImpl), buildConfig: buildConfig, validationService: validationService)
+        def controller = new ContainerController(inspectService: Mock(ContainerInspectServiceImpl), buildConfig: buildConfig, validationService: validationService, accessService: Mock(RecordAccessService))
         and:
         def packagesSpec = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['bwa=0.7.15'], channels: ['bioconda'])
         def req = new SubmitContainerTokenRequest(format: 'sif', packages: packagesSpec, buildTemplate: BuildTemplate.CONDA_PIXI_V1_FAST, freeze: true, buildRepository: 'docker.io/foo', towerAccessToken: '123')
@@ -1026,7 +969,7 @@ class ContainerControllerTest extends Specification {
         def persistence = Mock(PersistenceService)
         def controller = new ContainerController(freezeService:  freeze, buildService: builder, multiPlatformBuildService: multiBuilder,
                 inspectService: dockerAuth, registryProxyService: proxyRegistry, buildConfig: buildConfig, inclusionService: Mock(ContainerInclusionService),
-                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com')
+                addressResolver: addressResolver, containerService: tokenService, persistenceService: persistence, validationService: validationService, serverUrl: 'http://wave.com', accessService: Mock(RecordAccessService))
 
         when:
         def packagesSpec = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['bwa=0.7.15'], channels: ['conda-forge','bioconda'])
@@ -1051,11 +994,47 @@ class ContainerControllerTest extends Specification {
         }
     }
 
+    def 'should stamp the organisation on the record the submit path stores' () {
+        given: 'a controller wired as the submit path runs it'
+        def access = Mock(RecordAccessService)
+        def persistence = Mock(PersistenceService)
+        def tokenService = Mock(ContainerRequestService)
+        def controller = new ContainerController(
+                accessService: access,
+                persistenceService: persistence,
+                containerService: tokenService,
+                addressResolver: Mock(HttpClientAddressResolver),
+                validationService: validationService,
+                inclusionService: Mock(ContainerInclusionService),
+                registryProxyService: Mock(RegistryProxyService) { getImageDigestOrUnavailable(_, _, _) >> 'sha256:12345' },
+                buildConfig: buildConfig,
+                allowAnonymous: true,
+                serverUrl: 'http://foo.com' )
+        and:
+        def identity = new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com')
+        def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest')
+        WaveContainerRecord stored = null
+
+        when:
+        controller.handleRequest(null, req, identity, false)
+
+        then: 'the organisation is resolved once, on the way through'
+        1 * access.orgIdOf(_) >> 300L
+        and:
+        1 * tokenService.computeToken(_) >> new TokenData('token-123', Instant.now().plusSeconds(100))
+        1 * persistence.saveContainerRequestAsync(_) >> { WaveContainerRecord it -> stored = it; null }
+
+        and: 'it reaches the stored record, not just the identity'
+        stored.owner.orgId == 300L
+        stored.owner.userId == 100L
+    }
+
+
     def 'should reject multi-platform singularity request when freeze is not enabled' () {
         given:
         def controller = new ContainerController(freezeService: Mock(FreezeService), buildService: Mock(ContainerBuildService),
                 multiPlatformBuildService: Mock(MultiPlatformBuildService), inclusionService: Mock(ContainerInclusionService), addressResolver: Mock(HttpClientAddressResolver),
-                validationService: validationService, buildConfig: buildConfig)
+                validationService: validationService, buildConfig: buildConfig, accessService: Mock(RecordAccessService))
 
         when:
         def req = new SubmitContainerTokenRequest(format: 'sif', containerFile: encode('FROM foo'), containerPlatform: 'linux/amd64,linux/arm64', buildRepository: 'docker.io/foo')
@@ -1082,7 +1061,7 @@ class ContainerControllerTest extends Specification {
                 containerService: tokenService,
                 persistenceService: Mock(PersistenceService),
                 validationService: validationService,
-                serverUrl: 'http://wave.com')
+                serverUrl: 'http://wave.com', accessService: Mock(RecordAccessService))
         def lockContent = '''\
                 version: 6
                 environments:
@@ -1134,7 +1113,7 @@ class ContainerControllerTest extends Specification {
                 containerService: tokenService,
                 persistenceService: Mock(PersistenceService),
                 validationService: validationService,
-                serverUrl: 'http://wave.com')
+                serverUrl: 'http://wave.com', accessService: Mock(RecordAccessService))
         def lockUrl = 'https://example.com/pixi.lock'
         def req = new SubmitContainerTokenRequest(
                 packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: [lockUrl]),
@@ -1166,7 +1145,7 @@ class ContainerControllerTest extends Specification {
 
     def 'should throw BadRequestException when more than one artifact (container image, container file or packages) is provided in the request' () {
         given:
-        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), allowAnonymous: false)
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), allowAnonymous: false, accessService: Mock(RecordAccessService))
 
         when: 'container access token is not provided'
         def req = new SubmitContainerTokenRequest(packages: new PackagesSpec())
@@ -1222,7 +1201,7 @@ class ContainerControllerTest extends Specification {
     def 'should normalise community repo' () {
         given:
         def config = new BuildConfig(defaultPublicRepository: PUBLIC, reservedWords: ['build','library'] as Set)
-        def controller = new ContainerController(buildConfig: config)
+        def controller = new ContainerController(buildConfig: config, accessService: Mock(RecordAccessService))
         expect:
         controller.targetRepo(REPO, STRATEGY) == EXPECTED
         
@@ -1251,7 +1230,7 @@ class ContainerControllerTest extends Specification {
     def 'should not allow reserved words' () {
         given:
         def config = new BuildConfig(defaultPublicRepository: 'foo.com',  reservedWords: ['build','library'] as Set)
-        def controller = new ContainerController(buildConfig: config)
+        def controller = new ContainerController(buildConfig: config, accessService: Mock(RecordAccessService))
 
         when:
         controller.targetRepo('foo.com/library', null)
@@ -1344,7 +1323,7 @@ class ContainerControllerTest extends Specification {
         }
         def validation = new ValidationServiceImpl(buildConfig:config)
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: config, validationService: validation)
+        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: config, validationService: validation, accessService: Mock(RecordAccessService))
 
         when:
         def buildRequest = controller.makeBuildRequest(req, PlatformId.NULL, "127.0.0.1")
@@ -1365,7 +1344,7 @@ class ContainerControllerTest extends Specification {
     def 'should create different container id for different request and freeze enabled' () {
         given:
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, validationService: validationService)
+        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, validationService: validationService, accessService: Mock(RecordAccessService))
         and:
         def request1 = new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), freeze: true, containerConfig: new ContainerConfig(env: ["FOO=one"]))
         def request2 = new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), freeze: true, containerConfig: new ContainerConfig(env: ["FOO=two"]))
@@ -1380,7 +1359,7 @@ class ContainerControllerTest extends Specification {
     def 'should create same container id for different request and freeze disabled' () {
         given:
         def dockerAuth = Mock(ContainerInspectServiceImpl)
-        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, validationService: validationService)
+        def controller = new ContainerController(inspectService: dockerAuth, buildConfig: buildConfig, validationService: validationService, accessService: Mock(RecordAccessService))
         and:
         def request1 = new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), freeze: false, containerConfig: new ContainerConfig(env: ["FOO=one"]))
         def request2 = new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), freeze: false, containerConfig: new ContainerConfig(env: ["FOO=two"]))

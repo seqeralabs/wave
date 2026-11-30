@@ -18,17 +18,25 @@
 
 package io.seqera.wave.service.access
 
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.function.Supplier
 
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.http.HttpStatus
+import io.micronaut.scheduling.TaskExecutors
+import io.seqera.service.pairing.PairingEndpoint
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.client.TowerClient
 import jakarta.inject.Inject
+import jakarta.inject.Named
 import jakarta.inject.Singleton
+
 
 /**
  * Decides who may read a Wave record, and who may submit one into a workspace.
@@ -61,6 +69,16 @@ class RecordAccessService {
     @Inject
     private TowerClient towerClient
 
+    @Inject
+    private OrgIdStore orgIdStore
+
+    @Named(TaskExecutors.BLOCKING)
+    @Inject
+    private ExecutorService ioExecutor
+
+    /** How long a submit waits for the organisation before giving up on it */
+    static final protected Duration ORG_LOOKUP_TIMEOUT = Duration.ofSeconds(2)
+
     /** The read path: may the bearer of this token read the record? */
     Decision check(RecordOwner owner, String visibility, String token) {
         if( !AccessRules.isPrivate(owner, visibility) )
@@ -77,30 +95,10 @@ class RecordAccessService {
         if( identity?.workspaceId == null )
             return Decision.ALLOW
         final auth = JwtAuth.of(identity)
-        return askPlatform(identity.towerEndpoint, () -> member(identity.towerEndpoint, auth, identity.userId, identity.workspaceId))
-    }
-
-    /**
-     * The organisation owning the workspace the request names, for the record's owner.
-     *
-     * Reads the same listing the membership check just fetched, which is cached for the access
-     * check's ttl, so it costs no further Platform call.
-     *
-     * @return null when the request names no workspace, or the listing does not say
-     */
-    Long orgIdOf(PlatformId identity) {
-        if( identity?.workspaceId == null )
-            return null
-        try {
-            final ws = towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId)
-            return ws?.orgsAndWorkspaces?.find { it.workspaceId == identity.workspaceId }?.orgId
-        }
-        catch( Exception e ) {
-            // membership has already been granted on this listing, and the org id is recorded for
-            // accounting only, so failing to read it must not fail the request
-            log.debug "Access check - org id unavailable for '$identity.towerEndpoint' - cause: ${e.message}"
-            return null
-        }
+        // the refreshing path, so this shares the entry the organisation lookup already filled -
+        // one listing per submit - and so a caller Wave just authenticated is not then refused
+        return askPlatform(identity.towerEndpoint, () -> AccessRules.memberOf(
+                towerClient.listWorkspaces(identity.towerEndpoint, auth, identity.userId), identity.workspaceId))
     }
 
     /** The token must belong to a Platform user; the kind of workspace then says which rule applies */
@@ -116,7 +114,52 @@ class RecordAccessService {
     }
 
     private Decision member(String endpoint, JwtAuth auth, Long userId, Long workspaceId) {
-        return AccessRules.memberOf(towerClient.listWorkspaces(endpoint, auth, userId), workspaceId)
+        return AccessRules.memberOf(towerClient.listWorkspacesForAccess(endpoint, auth, userId), workspaceId)
+    }
+
+    /**
+     * The organisation owning the workspace the request names, to be recorded on its records.
+     *
+     * Unlike the access checks this never refuses: the organisation is stored, not gated on, so a
+     * Platform that cannot answer leaves it null rather than failing the request.
+     *
+     * It also gets its own budget. The connector retries a timeout up to
+     * {@code wave.pairing.channel.max-attempts} times with exponential backoff, which is right for
+     * a value a request depends on and wrong for a best-effort one: a submit whose user info and
+     * credentials are already cached would otherwise start stalling for minutes the moment
+     * Platform goes down. The wait is bounded here instead, so an outage costs one short wait.
+     *
+     * @return the organisation id, or null when the request names no workspace, the listing has no
+     *      row for it, or Platform could not be asked
+     */
+    Long orgIdOf(PlatformId identity) {
+        if( identity?.userId == null || identity.workspaceId == null )
+            return null
+        // a workspace never moves to another organisation, so once any member has resolved it no
+        // one needs to ask Platform again - including while Platform is unreachable
+        final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
+        final known = orgIdStore.get(key)
+        if( known != null )
+            return known
+        final resolved = lookupOrgId(identity)
+        if( resolved != null )
+            orgIdStore.put(key, resolved)
+        return resolved
+    }
+
+    private Long lookupOrgId(PlatformId identity) {
+        try {
+            return CompletableFuture
+                    .supplyAsync(() -> towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId), ioExecutor)
+                    .get(ORG_LOOKUP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+                    ?.orgIdOf(identity.workspaceId)
+        }
+        catch( Exception e ) {
+            // the record is stored without an organisation, permanently: retention will never
+            // select it, and nothing downstream can tell that apart from a personal workspace
+            log.warn "Org lookup failed for workspace '${identity.workspaceId}' at '${identity.towerEndpoint}', the record is stored without an organisation - cause: ${e}"
+            return null
+        }
     }
 
     /** Any failure to get an answer from Platform - an empty reply included - becomes a refusal */

@@ -318,6 +318,9 @@ class ContainerController {
         // check the rate limit before continuing
         if( rateLimiterService )
             rateLimiterService.acquirePull(new AcquireRequest(identity.userEmail, ip))
+        // after the shape checks and the rate limit; a request refused later - in makeRequestData
+        // or in checkWorkspaceAccess - still costs this lookup, because both need the identity
+        identity = identity.withOrgId(accessService.orgIdOf(identity))
         // create request data
         final data = makeRequestData(req, identity, ip)
         final token = containerService.computeToken(data)
@@ -388,20 +391,18 @@ class ContainerController {
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
     }
 
+
     /**
      * A private request must belong to the workspace it names, so one tenant cannot stamp a
      * record onto another's.
-     *
-     * @return the identity with the workspace's organisation attached, for the record's owner
      */
-    protected PlatformId checkWorkspaceAccess(PlatformId identity, String visibility) {
+    protected void checkWorkspaceAccess(PlatformId identity, String visibility) {
         // a public record's owner gates nothing
         if( !Visibility.isPrivate(visibility) )
-            return identity
+            return
         final decision = accessService.memberOf(identity)
         if( decision != RecordAccessService.Decision.ALLOW )
             throw new HttpResponseException(decision.status, AccessRules.refusal(decision, identity))
-        return identity.withOrgId(accessService.orgIdOf(identity))
     }
 
     BuildRequest makeBuildRequest(SubmitContainerTokenRequest req, PlatformId identity, String ip) {
@@ -442,7 +443,7 @@ class ContainerController {
         // create a unique digest to identify the build req
         // resolved before the id: a private build hashes its tenant, so the two cannot disagree
         final visibility = resolveVisibility(req, identity, buildRepository)
-        identity = checkWorkspaceAccess(identity, visibility)
+        checkWorkspaceAccess(identity, visibility)
         final tenant = RecordOwner.tenantOf(identity, visibility)
         final containerId = makeContainerId(containerSpec, condaContent, platform, buildRepository, req.buildContext, containerConfig, tenant)
         final targetImage = makeTargetImage(format, buildRepository, containerId, condaContent, nameStrategy)
@@ -661,7 +662,7 @@ class ContainerController {
             // no build or mirror on this path, so there is no target repository to check
             // resolved before the id: a private scan hashes its tenant, so the two cannot disagree
             visibility = resolveVisibility(req, identity, null)
-            identity = checkWorkspaceAccess(identity, visibility)
+            checkWorkspaceAccess(identity, visibility)
             // the normalised name, so the write and the failure cleanup agree on the key (#1298)
             scanId = scanService?.getScanId(targetImage, digest, req.scanMode, req.format,
                     RecordOwner.tenantOf(identity, visibility))
@@ -722,7 +723,7 @@ class ContainerController {
         final offset = DataTimeUtils.offsetId(request.timestamp)
         // resolved before the id: a private scan hashes its tenant, so the two cannot disagree
         final visibility = resolveVisibility(request, identity, request.buildRepository)
-        identity = checkWorkspaceAccess(identity, visibility)
+        checkWorkspaceAccess(identity, visibility)
         final scanId = scanService?.getScanId(targetImage, digest, request.scanMode, request.format,
                 RecordOwner.tenantOf(identity, visibility))
 

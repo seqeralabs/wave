@@ -107,7 +107,7 @@ dependencies {
     implementation 'io.micronaut.cache:micronaut-cache-core'
     implementation 'io.micronaut.cache:micronaut-cache-caffeine'
     // swagger ui via webjars (served at /webjars/swagger-ui/*)
-    implementation 'org.webjars:swagger-ui:5.35.0'
+    implementation 'org.webjars:swagger-ui:5.36.0'
     implementation 'io.micronaut.aws:micronaut-aws-parameter-store'
     implementation 'software.amazon.awssdk:ecr'
     implementation 'software.amazon.awssdk:ecrpublic'
@@ -118,7 +118,7 @@ dependencies {
     // add postgresql dependencies
     implementation 'io.micronaut.data:micronaut-data-jdbc'
     implementation 'io.micronaut.sql:micronaut-jdbc-hikari'  // HikariCP for connection pooling
-    implementation 'org.postgresql:postgresql:42.7.14'       // PostgreSQL Driver
+    implementation 'org.postgresql:postgresql:42.7.15'       // PostgreSQL Driver
     //object storage dependency
     implementation 'io.micronaut.objectstorage:micronaut-object-storage-aws'
     implementation 'software.amazon.awssdk:sts'
@@ -133,8 +133,8 @@ dependencies {
     // rate limit
     implementation 'com.coveo:spillway:3.0.0'
     // logging
-    implementation 'ch.qos.logback:logback-classic:1.6.7'
-    implementation 'ch.qos.logback:logback-core:1.6.7'
+    implementation 'ch.qos.logback:logback-classic:1.6.8'
+    implementation 'ch.qos.logback:logback-core:1.6.8'
     // monitoring
     implementation 'io.micronaut.micrometer:micronaut-micrometer-core'
     implementation 'io.micronaut.micrometer:micronaut-micrometer-registry-prometheus'
