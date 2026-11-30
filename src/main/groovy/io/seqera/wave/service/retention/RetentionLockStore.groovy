@@ -63,7 +63,9 @@ class RetentionLockStore extends AbstractStateStore<String> {
      */
     @Override
     protected Duration getDuration() {
-        return config.interval
+        // the only thing that frees the lease, so it has to outlast the pass and expire before the
+        // next tick: the pass stops at half the interval, the tick comes at a whole one
+        return config.interval.dividedBy(4).multipliedBy(3)
     }
 
     /**
