@@ -405,6 +405,10 @@ class ContainerController {
      * fail the request, and a record without an organisation is simply never removed.
      */
     protected PlatformId resolveOrg(PlatformId identity) {
+        // a personal workspace belongs to no organisation, so there is nothing here worth a
+        // Platform call: members who submit under a workspace keep their period fresh instead
+        if( identity?.workspaceId == null )
+            return identity
         final workspaces = accessService.workspacesOf(identity)
         if( workspaces == null )
             return identity
