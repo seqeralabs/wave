@@ -32,6 +32,7 @@ import io.seqera.service.pairing.PairingEndpoint
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
+import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.tower.client.TowerClient
 import jakarta.inject.Inject
 import jakarta.inject.Named
@@ -113,10 +114,10 @@ class RecordAccessService {
     }
 
     /**
-     * The organisation owning the workspace the request names, to be recorded on its records.
+     * The organisations and workspaces the caller belongs to, to record who owns their records.
      *
-     * Unlike the access checks this never refuses: the organisation is stored, not gated on, so a
-     * Platform that cannot answer leaves it null rather than failing the request.
+     * Unlike the access checks this never refuses: what it returns is stored, not gated on, so a
+     * Platform that cannot answer leaves the organisation null rather than failing the request.
      *
      * It also gets its own budget. The connector retries a timeout up to
      * {@code wave.pairing.channel.max-attempts} times with exponential backoff, which is right for
@@ -124,11 +125,10 @@ class RecordAccessService {
      * credentials are already cached would otherwise start stalling for minutes the moment
      * Platform goes down. The wait is bounded here instead, so an outage costs one short wait.
      *
-     * @return the organisation id, or null when the request names no workspace, the listing has no
-     *      row for it, or Platform could not be asked
+     * @return the listing, or null when the request is anonymous or Platform could not be asked
      */
-    Long orgIdOf(PlatformId identity) {
-        if( identity?.userId == null || identity.workspaceId == null )
+    ListWorkspacesResponse workspacesOf(PlatformId identity) {
+        if( identity?.userId == null )
             return null
         // a workspace never moves to another organisation, so once any member has resolved it no
         // one needs to ask Platform again - including while Platform is unreachable
@@ -147,7 +147,6 @@ class RecordAccessService {
             return CompletableFuture
                     .supplyAsync(() -> towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId), ioExecutor)
                     .get(ORG_LOOKUP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
-                    ?.orgIdOf(identity.workspaceId)
         }
         catch( Exception e ) {
             // the record is stored without an organisation, permanently: retention will never

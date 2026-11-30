@@ -37,15 +37,28 @@ import io.seqera.wave.service.scan.ScanEntry
  */
 class RetentionServiceImplTest extends Specification {
 
+    static final String ORG = 'https://api.tower.nf:100'
+
     private RetentionConfig config(Map opts = [:]) {
         new RetentionConfig(
                 enabled: true,
-                build: opts.build ?: Duration.ofDays(90),
-                request: opts.request ?: Duration.ofDays(90),
-                mirror: opts.mirror ?: Duration.ofDays(90),
-                scan: opts.scan ?: Duration.ofDays(5),
                 interval: opts.interval ?: Duration.ofHours(1),
+                policyMaxAge: opts.policyMaxAge ?: Duration.ofHours(24),
                 batchSize: opts.batchSize ?: 1000 )
+    }
+
+    /** The pass asks which organisations hold records before it selects any */
+    private PersistenceService persistenceMock(Map opts = [:]) {
+        def mock = Mock(PersistenceService)
+        mock.findOrgKeys(_, _) >> (opts.orgs ?: [ORG])
+        return mock
+    }
+
+    /** One organisation holding every type, on one period, unless a test says otherwise */
+    private RetentionPolicyStore policyStore(Map opts = [:]) {
+        def store = Mock(RetentionPolicyStore)
+        store.periodOf(_) >> { String key -> (opts.periods ?: [(ORG): Duration.ofDays(90)])[key] }
+        return store
     }
 
     private RetentionServiceImpl service(Map beans) {
@@ -54,6 +67,7 @@ class RetentionServiceImplTest extends Specification {
         result.@persistenceService = beans.persistenceService
         result.@buildLogService = beans.buildLogService
         result.@scanService = beans.scanService
+        result.@policyStore = beans.containsKey('policyStore') ? beans.policyStore : policyStore()
         result.@clock = beans.clock ?: Clock.systemUTC()
         return result
     }
@@ -66,37 +80,39 @@ class RetentionServiceImplTest extends Specification {
         void advance(Duration amount) { time = time.plus(amount) }
     }
 
-    def 'should purge each record type on its own period'() {
-        given:
-        def persistence = Mock(PersistenceService)
+    def 'should purge each organisation on its own period'() {
+        given: 'two organisations with different periods, and one with none'
+        def other = 'https://api.tower.nf:200'
+        def unset = 'https://api.tower.nf:300'
+        def persistence = persistenceMock(orgs: [ORG, other, unset])
         def svc = service(
-                config: config(build: Duration.ofDays(30), scan: Duration.ofDays(5)),
+                config: config(),
                 persistenceService: persistence,
                 buildLogService: Mock(BuildLogService),
-                scanService: Mock(ContainerScanService) )
+                scanService: Mock(ContainerScanService),
+                policyStore: policyStore(periods: [(ORG): Duration.ofDays(30), (other): Duration.ofDays(5)]) )
         def now = Instant.now()
 
         when:
         def count = svc.purge()
 
-        then: 'builds use the 30 day period'
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, { it < now.minus(Duration.ofDays(29)) }, 1000) >> ['bd-1']
+        then: 'the first organisation is selected on its 30 day period'
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, { it < now.minus(Duration.ofDays(29)) }, 1000) >> ['bd-1']
         1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1']) >> 1
-        and: 'scans use the 5 day period, not the build one'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, { it > now.minus(Duration.ofDays(6)) }, 1000) >> ['sc-1', 'sc-2']
-        1 * persistence.deleteByIds(RecordType.SCAN, ['sc-1', 'sc-2']) >> 2
-        and: 'a type with nothing to remove is left alone'
-        1 * persistence.findIdsOlderThan(RecordType.REQUEST, _, 1000) >> []
-        1 * persistence.findIdsOlderThan(RecordType.MIRROR, _, 1000) >> []
-        0 * persistence.deleteByIds(RecordType.REQUEST, _)
-        0 * persistence.deleteByIds(RecordType.MIRROR, _)
+        and: 'the second on its own 5 day period, not the first organisation one'
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, other, { it > now.minus(Duration.ofDays(6)) }, 1000) >> ['bd-2']
+        1 * persistence.deleteByIds(RecordType.BUILD, ['bd-2']) >> 1
+        and: 'an organisation with no period is never selected, at any age'
+        0 * persistence.findIdsOlderThan(_, unset, _, _)
+        and: 'the other types are asked for, and have nothing due'
+        _ * persistence.findIdsOlderThan(_, _, _, _) >> []
         and:
-        count == 3
+        count == 2
     }
 
     def 'should remove the artifacts before the record that points at them'() {
         given:
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def logService = Mock(BuildLogService)
         def scanSvc = Mock(ContainerScanService)
         def svc = service(
@@ -109,7 +125,7 @@ class RetentionServiceImplTest extends Specification {
         svc.purge()
 
         then:
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, _) >> ['bd-1', 'bd-2']
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, _) >> ['bd-1', 'bd-2']
         then: 'the log and conda lock go first'
         1 * logService.deleteArtifacts('bd-1')
         1 * logService.deleteArtifacts('bd-2')
@@ -117,7 +133,7 @@ class RetentionServiceImplTest extends Specification {
         1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1', 'bd-2']) >> 2
 
         and:
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, _, _) >> ['sc-1']
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, _) >> ['sc-1']
         then: 'the reports go first'
         1 * scanSvc.deleteReports('sc-1')
         then:
@@ -126,7 +142,7 @@ class RetentionServiceImplTest extends Specification {
 
     def 'should keep draining a type until it is exhausted'() {
         given: 'more aged records than fit in one batch'
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def svc = service(
                 config: config(batchSize: 2),
                 persistenceService: persistence,
@@ -137,13 +153,13 @@ class RetentionServiceImplTest extends Specification {
         def count = svc.purge()
 
         then: 'a full batch means more may remain, so it goes round again'
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, 2) >> ['bd-1', 'bd-2']
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> ['bd-1', 'bd-2']
         1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1', 'bd-2']) >> 2
         then:
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, 2) >> ['bd-3', 'bd-4']
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> ['bd-3', 'bd-4']
         1 * persistence.deleteByIds(RecordType.BUILD, ['bd-3', 'bd-4']) >> 2
         then: 'a short batch means the type is drained'
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, 2) >> ['bd-5']
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> ['bd-5']
         1 * persistence.deleteByIds(RecordType.BUILD, ['bd-5']) >> 1
         and: 'the whole backlog went in one pass, not one batch per run'
         count == 5
@@ -151,7 +167,7 @@ class RetentionServiceImplTest extends Specification {
 
     def 'should remove the record even when one of its artifacts cannot be deleted'() {
         given:
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def logService = Mock(BuildLogService)
         def svc = service(
                 config: config(),
@@ -163,7 +179,7 @@ class RetentionServiceImplTest extends Specification {
         def count = svc.purge()
 
         then:
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, _) >> ['bd-1', 'bd-2']
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, _) >> ['bd-1', 'bd-2']
         and: 'one object store delete fails'
         1 * logService.deleteArtifacts('bd-1') >> { throw new RuntimeException('Access denied') }
         1 * logService.deleteArtifacts('bd-2')
@@ -176,7 +192,7 @@ class RetentionServiceImplTest extends Specification {
 
     def 'should abandon a type when every artifact delete fails'() {
         given: 'a broken object store rather than a bad record'
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def logService = Mock(BuildLogService)
         def svc = service(
                 config: config(batchSize: 2),
@@ -188,19 +204,19 @@ class RetentionServiceImplTest extends Specification {
         def count = svc.purge()
 
         then: 'exactly one attempt - it does not keep retrying a broken dependency to the deadline'
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, 2) >> ['bd-1', 'bd-2']
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> ['bd-1', 'bd-2']
         2 * logService.deleteArtifacts(_) >> { throw new RuntimeException('Access denied') }
         and: 'the rows are left for the next pass instead of being orphaned wholesale'
         0 * persistence.deleteByIds(RecordType.BUILD, _)
         and: 'other types are still attempted'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, _, 2) >> []
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> []
         and:
         count == 0
     }
 
     def 'should bound each batch by the configured size'() {
         given:
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def svc = service(
                 config: config(batchSize: 50),
                 persistenceService: persistence,
@@ -211,12 +227,12 @@ class RetentionServiceImplTest extends Specification {
         svc.purge()
 
         then:
-        1 * persistence.findIdsOlderThan(RecordType.BUILD, _, 50) >> []
+        1 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 50) >> []
     }
 
     def 'should keep the records of a type whose artifact service is disabled'() {
         given: 'a deployment with the build and scan services turned off'
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def svc = service(
                 config: config(),
                 persistenceService: persistence,
@@ -227,14 +243,14 @@ class RetentionServiceImplTest extends Specification {
         def count = svc.purge()
 
         then: 'their rows stay, because nothing could delete the objects they point at'
-        0 * persistence.findIdsOlderThan(RecordType.BUILD, _, _)
+        0 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, _)
         0 * persistence.deleteByIds(RecordType.BUILD, _)
-        0 * persistence.findIdsOlderThan(RecordType.SCAN, _, _)
+        0 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, _)
         0 * persistence.deleteByIds(RecordType.SCAN, _)
         and: 'the types that have no artifacts are purged as usual'
-        1 * persistence.findIdsOlderThan(RecordType.REQUEST, _, _) >> ['rq-1']
+        1 * persistence.findIdsOlderThan(RecordType.REQUEST, ORG, _, _) >> ['rq-1']
         1 * persistence.deleteByIds(RecordType.REQUEST, ['rq-1']) >> 1
-        1 * persistence.findIdsOlderThan(RecordType.MIRROR, _, _) >> []
+        1 * persistence.findIdsOlderThan(RecordType.MIRROR, ORG, _, _) >> []
         and:
         noExceptionThrown()
         count == 1
@@ -242,7 +258,7 @@ class RetentionServiceImplTest extends Specification {
 
     def 'should keep a scan whose state is still live and purge the rest'() {
         given: 'two aged scan rows, one of them re-scanned under the same id'
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def scanSvc = Mock(ContainerScanService)
         def svc = service(
                 config: config(batchSize: 2),
@@ -254,7 +270,7 @@ class RetentionServiceImplTest extends Specification {
         def count = svc.purge()
 
         then: 'sc-live is still in the scan state store, so its reports are left alone'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, _, 2) >> ['sc-live', 'sc-dead']
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> ['sc-live', 'sc-dead']
         1 * scanSvc.getScanState('sc-live') >> Mock(ScanEntry)
         1 * scanSvc.getScanState('sc-dead') >> null
         0 * scanSvc.deleteReports('sc-live')
@@ -262,7 +278,7 @@ class RetentionServiceImplTest extends Specification {
         1 * persistence.deleteByIds(RecordType.SCAN, ['sc-dead']) >> 1
 
         then: 'the next batch is widened by what was kept, so the kept row cannot block the queue'
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, _, 3) >> ['sc-live']
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 3) >> ['sc-live']
         1 * scanSvc.getScanState('sc-live') >> Mock(ScanEntry)
         0 * persistence.deleteByIds(RecordType.SCAN, [])
 
@@ -273,7 +289,7 @@ class RetentionServiceImplTest extends Specification {
     def 'should give every type its own share of the pass budget'() {
         given: 'a BUILD backlog that cannot drain within the pass'
         def clock = new MutableClock()
-        def persistence = Mock(PersistenceService)
+        def persistence = persistenceMock()
         def svc = service(
                 config: config(batchSize: 2),
                 persistenceService: persistence,
@@ -285,12 +301,12 @@ class RetentionServiceImplTest extends Specification {
         def count = svc.purge()
 
         then: 'BUILD gets a quarter of the half-interval budget - 7m30s at one minute a batch'
-        8 * persistence.findIdsOlderThan(RecordType.BUILD, _, 2) >> { clock.advance(Duration.ofMinutes(1)); ['bd-1', 'bd-2'] }
+        8 * persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, 2) >> { clock.advance(Duration.ofMinutes(1)); ['bd-1', 'bd-2'] }
         8 * persistence.deleteByIds(RecordType.BUILD, _) >> 2
         and: 'the other three still run instead of starving behind it'
-        1 * persistence.findIdsOlderThan(RecordType.REQUEST, _, 2) >> []
-        1 * persistence.findIdsOlderThan(RecordType.MIRROR, _, 2) >> []
-        1 * persistence.findIdsOlderThan(RecordType.SCAN, _, 2) >> []
+        1 * persistence.findIdsOlderThan(RecordType.REQUEST, ORG, _, 2) >> []
+        1 * persistence.findIdsOlderThan(RecordType.MIRROR, ORG, _, 2) >> []
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> []
         and:
         count == 16
     }

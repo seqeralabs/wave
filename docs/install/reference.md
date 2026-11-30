@@ -382,28 +382,16 @@ Wave deletes build job resources and work directories after builds complete. Con
 
 ### Data retention
 
-Wave can delete build, container request, mirror and scan records once they pass a configured age, together with the build logs, Conda lock files and scan reports they point at.
+Wave can delete build, container request, mirror and scan records once they pass their organization's retention period, together with the build logs, Conda lock files and scan reports they point at.
+
+**The period is not set here.** An organization administrator sets it in Seqera Platform, and Wave is told it on the workspace listing it already calls while serving a request. There is no deployment-wide period: a record that belongs to no organization, or to one that has set no period, is never deleted, at any age. That covers anonymous requests, community images, personal workspaces and any Wave not paired with a Platform.
 
 :::warning
-Deletion is permanent. Records and objects removed by retention cannot be recovered, and Wave keeps no copy of them elsewhere.
+Deletion is permanent. Records and objects removed by retention cannot be recovered, and Wave keeps no copy of them elsewhere. Shortening an organization's period deletes data already held.
 :::
 
 `wave.retention.enabled` *(optional)*
-: Whether records past their retention period are deleted. When `false`, no record is ever removed (default: `false`).
-
-`wave.retention.build` *(optional)*
-: How long a build record, its build log and its Conda lock file are kept (default: `90d`).
-
-`wave.retention.request` *(optional)*
-: How long a container request record is kept (default: `90d`).
-
-`wave.retention.mirror` *(optional)*
-: How long a mirror record is kept (default: `90d`).
-
-`wave.retention.scan` *(optional)*
-: How long a scan record and its SPDX and CycloneDX reports are kept (default: `5d`).
-  Wave keeps resolving the scan id of a cached build for `wave.scan.id.duration` (default: `7d`).
-  While this period is the shorter of the two, a cached build requested after its scan record is deleted, but before its scan id expires, is scanned again under the same id.
+: Whether records past their organization's retention period are deleted. When `false`, no record is ever removed (default: `false`).
 
 `wave.retention.interval` *(optional)*
 : Interval between retention runs (default: `1h`).
@@ -411,11 +399,18 @@ Deletion is permanent. Records and objects removed by retention cannot be recove
 `wave.retention.batch-size` *(optional)*
 : Maximum number of records deleted per batch within a run (default: `1000`).
 
+`wave.retention.policy-max-age` *(optional)*
+: How long a period Wave has been told stays usable (default: `24h`). A run reaching an organization whose period was last seen longer ago than this skips it rather than deleting on a stale value, so an organization that has just extended its retention does not lose records to the period it replaced.
+
+:::note
+Wave only learns an organization's period while its members are using Wave. An organization whose members have not made a request within `wave.retention.policy-max-age` is skipped until one does.
+:::
+
 :::note
 A record type is skipped when the service that owns its objects is disabled, so that the objects are not left behind: build records are kept when `wave.build.enabled` is `false`, and scan records when `wave.scan.enabled` is `false`.
 :::
 
-When Wave deletes a record but the object it points at cannot be removed, the object is left behind and nothing collects it later. Set a lifecycle rule on `wave.build.logs.path`, `wave.build.locks.path` and the scan reports path at the matching retention period plus a margin, as the backstop for those objects.
+When Wave deletes a record but the object it points at cannot be removed, the object is left behind and nothing collects it later. Set a lifecycle rule on `wave.build.logs.path`, `wave.build.locks.path` and the scan reports path at the longest organization retention period plus a margin, as the backstop for those objects.
 
 ### Build process logs
 

@@ -65,6 +65,10 @@ class RetentionServiceImpl implements RetentionService {
     @Inject
     private ContainerScanService scanService
 
+    @Nullable
+    @Inject
+    private RetentionPolicyStore policyStore
+
     // replaced by the tests so the pass budget does not depend on wall time
     private Clock clock = Clock.systemUTC()
 
@@ -85,11 +89,43 @@ class RetentionServiceImpl implements RetentionService {
         // a type whose artifact service is absent is left alone: dropping the row would strand its
         // objects in the bucket with nothing left to name them
         if( buildLogService )
-            count += purge0(RecordType.BUILD, config.build, slice(deadline, 4), id -> buildLogService.deleteArtifacts(id))
-        count += purge0(RecordType.REQUEST, config.request, slice(deadline, 3), null)
-        count += purge0(RecordType.MIRROR, config.mirror, slice(deadline, 2), null)
+            count += purgeType(RecordType.BUILD, slice(deadline, 4), id -> buildLogService.deleteArtifacts(id))
+        count += purgeType(RecordType.REQUEST, slice(deadline, 3), null)
+        count += purgeType(RecordType.MIRROR, slice(deadline, 2), null)
         if( scanService )
-            count += purge0(RecordType.SCAN, config.scan, slice(deadline, 1), id -> scanService.deleteReports(id), id -> scanService.getScanState(id) != null)
+            count += purgeType(RecordType.SCAN, slice(deadline, 1), id -> scanService.deleteReports(id), id -> scanService.getScanState(id) != null)
+        return count
+    }
+
+    /**
+     * Remove the records of one type, one organisation at a time, each on the period that
+     * organisation set in Platform.
+     *
+     * Only organisations that actually hold records of this type are considered, and one with no
+     * usable period is skipped rather than deleted under a guess: a period Wave has not been told
+     * recently may since have been raised, and a deletion cannot be undone.
+     */
+    protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
+        if( !policyStore ) {
+            log.debug "Retention skipped ${type} records - no organisation period is available"
+            return 0
+        }
+        long count = 0
+        int skipped = 0
+        for( String orgKey : persistenceService.findOrgKeys(type, config.batchSize) ) {
+            if( !Instant.now(clock).isBefore(deadline) ) {
+                log.warn "Retention ran out of time on ${type} records - the organisations behind this point go on the next run"
+                break
+            }
+            final period = policyStore.periodOf(orgKey)
+            if( period == null ) {
+                skipped++
+                continue
+            }
+            count += purge0(type, orgKey, period, deadline, artifacts, inUse)
+        }
+        if( skipped )
+            log.debug "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
         return count
     }
 
@@ -108,7 +144,7 @@ class RetentionServiceImpl implements RetentionService {
      * or the deadline is reached. Draining within the pass is what keeps retention converging: one
      * batch per run caps removals at a rate a busy type can outrun.
      */
-    protected long purge0(RecordType type, Duration period, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
+    protected long purge0(RecordType type, String orgKey, Duration period, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
         if( !Instant.now(clock).isBefore(deadline) ) {
             log.warn "Retention skipped ${type} records - the pass ran out of time before reaching them"
             return 0
@@ -122,7 +158,7 @@ class RetentionServiceImpl implements RetentionService {
             // the query is oldest first from offset zero, so a record left in place comes back at
             // the head of the next batch: widen the batch by what was kept, or it blocks the queue
             final int limit = config.batchSize + kept
-            final ids = persistenceService.findIdsOlderThan(type, before, limit)
+            final ids = persistenceService.findIdsOlderThan(type, orgKey, before, limit)
             if( !ids ) {
                 complete = true
                 break
@@ -148,9 +184,9 @@ class RetentionServiceImpl implements RetentionService {
         if( kept )
             log.debug "Retention kept ${kept} ${type} record(s) still in use - they go on a later pass"
         if( total )
-            log.info "Retention removed ${total} ${type} record(s) older than ${period}"
+            log.info "Retention removed ${total} ${type} record(s) of '${orgKey}' older than ${period}"
         if( !complete )
-            log.warn "Retention stopped early on ${type} records - more remain past ${period}, continuing on the next run"
+            log.warn "Retention stopped early on ${type} records of '${orgKey}' - more remain past ${period}, continuing on the next run"
         if( orphaned )
             log.warn "Retention removed ${orphaned} ${type} record(s) whose artifacts could not be deleted - those objects are now orphaned in the object store"
         return total

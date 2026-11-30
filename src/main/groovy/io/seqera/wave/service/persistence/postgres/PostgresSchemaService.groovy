@@ -44,8 +44,15 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_build (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL
+                data JSONB NOT NULL,
+                org_key TEXT
             );
+
+            ALTER TABLE wave_build ADD COLUMN IF NOT EXISTS org_key TEXT;
+
+            -- partial: most rows have no organisation and are never selected by retention
+            CREATE INDEX IF NOT EXISTS wave_build_org_key_idx
+            ON wave_build (org_key, created_at) WHERE org_key IS NOT NULL;
 
             CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx 
             ON wave_build USING GIN (data);
@@ -57,8 +64,15 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_request (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL
+                data JSONB NOT NULL,
+                org_key TEXT
             );
+
+            ALTER TABLE wave_request ADD COLUMN IF NOT EXISTS org_key TEXT;
+
+            -- partial: most rows have no organisation and are never selected by retention
+            CREATE INDEX IF NOT EXISTS wave_request_org_key_idx
+            ON wave_request (org_key, created_at) WHERE org_key IS NOT NULL;
 
             CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx 
             ON wave_request USING GIN (data);
@@ -70,8 +84,15 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_mirror (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL
+                data JSONB NOT NULL,
+                org_key TEXT
             );
+
+            ALTER TABLE wave_mirror ADD COLUMN IF NOT EXISTS org_key TEXT;
+
+            -- partial: most rows have no organisation and are never selected by retention
+            CREATE INDEX IF NOT EXISTS wave_mirror_org_key_idx
+            ON wave_mirror (org_key, created_at) WHERE org_key IS NOT NULL;
 
             CREATE INDEX IF NOT EXISTS wave_mirror_data_gin_idx
             ON wave_mirror USING GIN (data);
@@ -83,8 +104,15 @@ class PostgresSchemaService {
             CREATE TABLE IF NOT EXISTS wave_scan (
                 id TEXT PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT NOW(),
-                data JSONB NOT NULL
+                data JSONB NOT NULL,
+                org_key TEXT
             );
+
+            ALTER TABLE wave_scan ADD COLUMN IF NOT EXISTS org_key TEXT;
+
+            -- partial: most rows have no organisation and are never selected by retention
+            CREATE INDEX IF NOT EXISTS wave_scan_org_key_idx
+            ON wave_scan (org_key, created_at) WHERE org_key IS NOT NULL;
 
             CREATE INDEX IF NOT EXISTS wave_scan_start_time_idx
             ON wave_scan ((data->>'startTime'));

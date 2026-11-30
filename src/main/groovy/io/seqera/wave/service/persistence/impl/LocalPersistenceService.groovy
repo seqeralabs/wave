@@ -159,7 +159,12 @@ class LocalPersistenceService implements PersistenceService {
 
     // this store is in-memory and lives only as long as the process, so it has nothing to retain
     @Override
-    List<String> findIdsOlderThan(RecordType type, Instant before, int limit) {
+    List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit) {
+        return List.<String>of()
+    }
+
+    @Override
+    List<String> findOrgKeys(RecordType type, int limit) {
         return List.<String>of()
     }
 

@@ -44,6 +44,8 @@ class ListWorkspacesResponse implements MoshiSerializable {
         Long workspaceId
         String workspaceName
         Set<String> roles
+        /** How long Wave keeps this organisation's data; null means indefinitely. Platform may not send it at all */
+        Long waveRetentionSeconds
     }
 
     /**
@@ -62,6 +64,11 @@ class ListWorkspacesResponse implements MoshiSerializable {
         if( workspaceId == null )
             return null
         return orgsAndWorkspaces?.find { it.workspaceId == workspaceId }?.orgId
+    }
+
+    /** @return true when the caller owns that organisation; member and collaborator do not count */
+    boolean ownsOrg(Long orgId) {
+        return orgId != null && orgsAndWorkspaces?.any { it.orgId == orgId && it.roles?.contains('owner') }
     }
 
 }
