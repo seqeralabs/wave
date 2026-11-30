@@ -117,6 +117,20 @@ class RecordAccessServiceTest extends Specification {
         new RecordAccessService(towerClient: client).check(owner(1L, 10L), 'private', 'stale') == Decision.REJECTED
     }
 
+    def 'should read the org id from the listing the membership check fetched' () {
+        given:
+        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+
+        expect: 'the organisation owning the workspace the request names'
+        svc(null, listing([[1L, 10L, ['owner']]])).orgIdOf(who(10L)) == 1L
+        and: 'a personal workspace has no organisation and needs no listing'
+        svc(null).orgIdOf(who(null)) == null
+        and: 'the listing does not mention the workspace'
+        svc(null, listing([[1L, 99L, ['owner']]])).orgIdOf(who(10L)) == null
+        and: 'accounting data must not fail a request whose membership already passed'
+        svc(null).orgIdOf(who(10L)) == null
+    }
+
     def 'should decide the membership of the workspace a request names' () {
         given:
         def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }

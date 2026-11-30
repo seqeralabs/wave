@@ -388,14 +388,21 @@ class ContainerController {
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
     }
 
-    /** A private request must belong to the workspace it names, or a caller could compute another workspace's private build id */
-    protected void checkWorkspaceAccess(PlatformId identity, String visibility) {
+    /**
+     * A private request must belong to the workspace it names, or a caller could compute another
+     * workspace's private build id.
+     *
+     * @return the identity carrying the organisation that owns the workspace, read from the
+     *      listing the membership check has just cached
+     */
+    protected PlatformId checkWorkspaceAccess(PlatformId identity, String visibility) {
         // a public record's owner gates nothing
         if( !Visibility.isPrivate(visibility) )
-            return
+            return identity
         final decision = accessService.memberOf(identity)
         if( decision != RecordAccessService.Decision.ALLOW )
             throw new HttpResponseException(decision.status, AccessRules.refusal(decision, identity))
+        return identity.withOrgId(accessService.orgIdOf(identity))
     }
 
     BuildRequest makeBuildRequest(SubmitContainerTokenRequest req, PlatformId identity, String ip) {
@@ -436,7 +443,7 @@ class ContainerController {
         // create a unique digest to identify the build req
         // resolved before the id: a private build hashes its tenant, so the two cannot disagree
         final visibility = resolveVisibility(req, identity, buildRepository)
-        checkWorkspaceAccess(identity, visibility)
+        identity = checkWorkspaceAccess(identity, visibility)
         final tenant = RecordOwner.tenantOf(identity, visibility)
         final containerId = makeContainerId(containerSpec, condaContent, platform, buildRepository, req.buildContext, containerConfig, tenant)
         final targetImage = makeTargetImage(format, buildRepository, containerId, condaContent, nameStrategy)

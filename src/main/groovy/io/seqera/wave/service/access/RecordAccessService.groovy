@@ -94,6 +94,29 @@ class RecordAccessService {
         return AccessRules.memberOf(towerClient.listWorkspaces(endpoint, auth, userId), workspaceId)
     }
 
+    /**
+     * The organisation owning the request's workspace, for the record's owner.
+     *
+     * Reads the same listing the membership check just fetched, which is cached for the access
+     * check's ttl, so it costs no further Platform call.
+     *
+     * @return null when the request names no workspace, or the listing does not say
+     */
+    Long orgIdOf(PlatformId identity) {
+        if( identity?.workspaceId == null )
+            return null
+        try {
+            final ws = towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId)
+            return ws?.orgsAndWorkspaces?.find { it.workspaceId == identity.workspaceId }?.orgId
+        }
+        catch( Exception e ) {
+            // membership has already been granted on this listing, and the org id is recorded for
+            // accounting only, so failing to read it must not fail the request
+            log.debug "Access check - org id unavailable for '$identity.towerEndpoint' - cause: ${e.message}"
+            return null
+        }
+    }
+
     /** Any failure to get an answer from Platform - an empty reply included - becomes a refusal */
     private static Decision askPlatform(String endpoint, Supplier<Decision> question) {
         try {
