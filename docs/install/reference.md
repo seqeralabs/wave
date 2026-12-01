@@ -405,8 +405,15 @@ Deletion is permanent. Records and objects removed by retention cannot be recove
 `wave.retention.batch-size` *(optional)*
 : Maximum number of records deleted per batch within a run (default: `1000`).
 
+`wave.retention.policy-refresh-window` *(optional)*
+: How long a replica goes without asking Seqera Platform again about an organization it has already asked about (default: `5m`). This bounds how long a changed period goes unseen while the organization's members are using Wave. Lowering it costs one more workspace listing per organization per window; raising it widens that gap.
+
 `wave.retention.policy-max-age` *(optional)*
-: How long a period Wave has been told stays usable (default: `24h`). A run reaching an organization whose period was last seen longer ago than this skips it rather than deleting on a stale value, so an organization that has just extended its retention does not lose records to the period it replaced.
+: How long a period Wave has been told stays usable (default: `24h`). A run reaching an organization whose period was last seen longer ago than this skips it rather than deleting on a stale value. It must not be shorter than `wave.retention.policy-refresh-window`, or the stored period would expire while a replica still believed it was fresh, and Wave refuses to start.
+
+:::note
+These two settings bound how long a **replaced** period keeps being applied; they do not prevent it. After an organization extends its retention, runs can keep deleting on the old period for up to `wave.retention.policy-refresh-window` while its members are using Wave, and for up to `wave.retention.policy-max-age` when they are not. Plan a legal hold around that window rather than assuming the change takes effect at once.
+:::
 
 :::note
 Wave only learns an organization's period while its members are using Wave, and only from requests made under one of its workspaces - a request against a personal workspace refreshes nothing. An organization none of whose members has made such a request within `wave.retention.policy-max-age` is skipped until one does.
