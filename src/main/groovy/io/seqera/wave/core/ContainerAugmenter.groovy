@@ -365,7 +365,7 @@ class ContainerAugmenter {
      * and variant normalization (arm64/v8→arm64).
      */
     protected boolean matchesPlatformEntry(Map entryPlatform) {
-        return platform.platforms.any { it.matches(entryPlatform) }
+        return entryPlatform!=null && platform!=null && platform.platforms.any { it.matches(entryPlatform) }
     }
 
     /**
@@ -625,9 +625,17 @@ class ContainerAugmenter {
     }
 
     protected String findTargetDigest(Map json, boolean oci) {
-        final record = (Map)json.manifests.find(oci ? this.&matchesOciManifest : this.&matchesDockerManifest)
-        if( !record )
+        final manifests = json?.manifests
+        if( !(manifests instanceof List) ) {
+            final msg = "Cannot find platform '${platform}' - missing or invalid 'manifests' entry in the image index"
+            log.warn "$msg - offending manifest: ${JsonOutput.toJson(json)}"
+            throw new BadRequestException("$msg - offending manifest: ${JsonOutput.toJson(json)}")
+        }
+        final record = (Map)((List)manifests).find(oci ? this.&matchesOciManifest : this.&matchesDockerManifest)
+        if( !record ) {
+            log.warn "Cannot find platform '${platform}' in the manifest: ${JsonOutput.toJson(json)}"
             throw new BadRequestException("Cannot find platform '${platform}' in the manifest: ${JsonOutput.toJson(json)}")
+        }
         final result = record.get('digest')
         if( !result )
             throw new BadRequestException("Cannot find digest entry for platform '${platform}' in the manifest: ${JsonOutput.toJson(json)}")
@@ -636,12 +644,18 @@ class ContainerAugmenter {
         return result
     }
 
-    protected boolean matchesDockerManifest(Map<String,String> record) {
-        return record.mediaType == DOCKER_MANIFEST_V2_TYPE && matchesPlatformEntry(record.platform as Map)
+    protected boolean matchesDockerManifest(Map record) {
+        return record!=null
+                && record.mediaType == DOCKER_MANIFEST_V2_TYPE
+                && record.platform instanceof Map
+                && matchesPlatformEntry((Map) record.platform)
     }
 
-    protected boolean matchesOciManifest(Map<String,String> record) {
-        return record.mediaType == OCI_IMAGE_MANIFEST_V1 && matchesPlatformEntry(record.platform as Map)
+    protected boolean matchesOciManifest(Map record) {
+        return record!=null
+                && record.mediaType == OCI_IMAGE_MANIFEST_V1
+                && record.platform instanceof Map
+                && matchesPlatformEntry((Map) record.platform)
     }
 
     protected void rewriteHistoryV1( List<Map> history ){

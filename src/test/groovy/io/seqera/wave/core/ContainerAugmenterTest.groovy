@@ -37,6 +37,7 @@ import io.seqera.wave.auth.RegistryCredentialsProvider
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
+import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContentType
 import io.seqera.wave.proxy.ProxyClient
@@ -133,6 +134,57 @@ class ContainerAugmenterTest extends Specification {
                 .findTargetDigest(body, false)
         then:
         result == 'sha256:f130bd2d67e6e9280ac6d0a6c83857bfaf70234e8ef4236876eccfbd30973b1c'
+    }
+
+    def 'should fail with bad request when manifest index entry has no platform' () {
+        given:
+        def body = '''
+            {
+               "manifests":[
+                  {
+                     "digest":"sha256:f54a58bc1aac5ea1a25d796ae155dc228b3f0e11d046ae276b39c4bf2f13d8c4",
+                     "mediaType":"application/vnd.docker.distribution.manifest.v2+json",
+                     "size":525
+                  },
+                  {
+                     "digest":"sha256:01433e86a06b752f228e3c17394169a5e21a0995f153268a9b36a16d4f2b2184",
+                     "mediaType":"application/vnd.docker.distribution.manifest.v2+json",
+                     "platform":null,
+                     "size":626
+                  }
+               ],
+               "mediaType":"application/vnd.docker.distribution.manifest.list.v2+json",
+               "schemaVersion":2
+            }
+            '''.stripIndent(true)
+
+        when:
+        new ContainerAugmenter()
+                .withPlatform('amd64')
+                .findTargetDigest(body, false)
+
+        then:
+        def e = thrown(BadRequestException)
+        e.message.contains("Cannot find platform 'linux/amd64'")
+    }
+
+    def 'should fail with bad request when manifest index has no manifests entry' () {
+        given:
+        def body = '''
+            {
+               "mediaType":"application/vnd.docker.distribution.manifest.list.v2+json",
+               "schemaVersion":2
+            }
+            '''.stripIndent(true)
+
+        when:
+        new ContainerAugmenter()
+                .withPlatform('amd64')
+                .findTargetDigest(body, false)
+
+        then:
+        def e = thrown(BadRequestException)
+        e.message.contains("missing or invalid 'manifests' entry")
     }
 
 
