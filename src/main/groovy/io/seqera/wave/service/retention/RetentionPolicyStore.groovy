@@ -122,7 +122,14 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
     /** @return the period, or null when the organisation has none or has not been seen recently */
     Duration periodOf(String orgKey) {
         final seconds = get(orgKey)
-        return seconds != null ? Duration.ofSeconds(seconds) : null
+        // a period that is not positive would put the cutoff in the future and select every record
+        // the organisation owns: Platform refuses one, and a value that arrives anyway is ignored
+        if( seconds == null || seconds <= 0 ) {
+            if( seconds != null )
+                log.warn "Ignoring an invalid retention period of ${seconds}s for '${orgKey}' - the organisation is left alone"
+            return null
+        }
+        return Duration.ofSeconds(seconds)
     }
 
 }

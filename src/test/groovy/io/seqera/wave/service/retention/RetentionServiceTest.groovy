@@ -131,6 +131,19 @@ class RetentionServiceTest extends Specification {
         store.periodOf('https://api.tower.nf:42') == null
     }
 
+    def 'should ignore a retention period that is not positive'() {
+        given: 'a store holding a period Platform should never have sent'
+        def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24))
+        store.put('https://api.tower.nf:42', seconds)
+
+        expect: 'the organisation is left alone rather than having every record selected'
+        store.periodOf('https://api.tower.nf:42') == null
+
+        where:
+        seconds << [0L, -1L, -86_400L]
+    }
+
     def 'should not let a scan record outlive the status that reports it'() {
         given: 'a scan state kept for 5 days'
         def svc = service(config: config(), persistenceService: persistenceMock(), buildLogService: Mock(BuildLogService), scanService: Mock(ContainerScanService))
