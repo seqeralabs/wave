@@ -46,6 +46,10 @@ import io.seqera.wave.config.CondaOpts
 import io.seqera.wave.api.Visibility
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.exception.HttpResponseException
+import io.seqera.wave.service.retention.RetentionPolicyStore
+import io.seqera.wave.configuration.RetentionConfig
+import java.util.concurrent.Executors
+import java.time.Duration
 import io.seqera.wave.service.access.RecordAccessService
 import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.configuration.SociConfig
@@ -1058,6 +1062,59 @@ class ContainerControllerTest extends Specification {
         then: 'the lookup declines it and nothing reaches the record'
         1 * access.orgIdOf(_) >> null
         anon.orgId == null
+    }
+
+    def 'should refresh the retention period only when this replica has not just asked' () {
+        given:
+        def access = Mock(RecordAccessService)
+        def policy = Mock(RetentionPolicyStore)
+        def controller = new ContainerController(accessService: access, retentionPolicyStore: policy)
+        def identity = new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com')
+
+        when: 'this replica has not asked about the organisation within the window'
+        def result = controller.resolveOrg(identity)
+        then: 'the refresh is handed off, and the submit does not wait for it'
+        1 * access.orgIdOf(_) >> 300L
+        1 * policy.isFresh('https://foo.com', 300L) >> false
+        1 * policy.refreshAsync('https://foo.com', 300L, _)
+        and: 'the organisation still reaches the record'
+        result.orgId == 300L
+
+        when: 'it asked within the window'
+        def fresh = controller.resolveOrg(identity)
+        then: 'Platform is not asked again'
+        1 * access.orgIdOf(_) >> 300L
+        1 * policy.isFresh('https://foo.com', 300L) >> true
+        0 * policy.refreshAsync(_, _, _)
+        fresh.orgId == 300L
+
+        when: 'the request names no organisation'
+        def none = controller.resolveOrg(identity)
+        then: 'there is no period to refresh'
+        1 * access.orgIdOf(_) >> null
+        0 * policy.isFresh(_, _)
+        0 * policy.refreshAsync(_, _, _)
+        none.orgId == null
+    }
+
+    def 'should not fail a submit when the listing behind the refresh cannot be fetched' () {
+        given: 'a real store, so the refresh runs the supplier for real'
+        def access = Mock(RecordAccessService)
+        def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24), policyRefreshWindow: Duration.ofMinutes(5))
+        store.@ioExecutor = Executors.newCachedThreadPool()
+        store.init()
+        def controller = new ContainerController(accessService: access, retentionPolicyStore: store)
+
+        when: 'Platform cannot answer the listing'
+        def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
+
+        then: 'the submit carries the organisation anyway'
+        1 * access.orgIdOf(_) >> 300L
+        _ * access.workspacesOf(_) >> null
+        result.orgId == 300L
+        and: 'and the failed attempt still closes the window, so the next submit does not wait again'
+        store.isFresh('https://foo.com', 300L)
     }
 
     def 'should reject multi-platform singularity request when freeze is not enabled' () {
