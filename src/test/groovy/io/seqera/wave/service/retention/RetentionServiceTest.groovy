@@ -202,16 +202,17 @@ class RetentionServiceTest extends Specification {
         count == 2
     }
 
-    def 'should remove the artifacts before the record that points at them'() {
+    // one type per feature: `purge` shuffles the types, so an ordering that spans two of them
+    // would hold or fail depending on the draw
+    def 'should remove the build artifacts before the record that points at them'() {
         given:
         def persistence = persistenceMock()
         def logService = Mock(BuildLogService)
-        def scanSvc = Mock(ContainerScanService)
         def svc = service(
                 config: config(),
                 persistenceService: persistence,
                 buildLogService: logService,
-                scanService: scanSvc )
+                scanService: null )
 
         when:
         svc.purge()
@@ -223,8 +224,22 @@ class RetentionServiceTest extends Specification {
         1 * logService.deleteArtifacts('bd-2')
         then:
         1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1', 'bd-2']) >> 2
+    }
 
-        and:
+    def 'should remove the scan reports before the record that points at them'() {
+        given:
+        def persistence = persistenceMock()
+        def scanSvc = Mock(ContainerScanService)
+        def svc = service(
+                config: config(),
+                persistenceService: persistence,
+                buildLogService: null,
+                scanService: scanSvc )
+
+        when:
+        svc.purge()
+
+        then:
         1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, _) >> ['sc-1']
         then: 'the reports go first'
         1 * scanSvc.deleteReports('sc-1')
