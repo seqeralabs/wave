@@ -120,7 +120,6 @@ jackson:
   # JacksonConfigurationTest checks each one takes effect.
   date-time-features:
     write-dates-as-timestamps: false
-    adjust-dates-to-context-time-zone: false
     # a Duration is written as seconds (90.005000000), not ISO-8601 (PT1M30.005S)
     write-durations-as-timestamps: true
   mapper-features:
@@ -128,6 +127,8 @@ jackson:
     sort-properties-alphabetically: false
     use-getters-as-setters: true
     allow-final-fields-as-mutators: true
+    # Jackson 2 only bound creator parameters by name through jackson-module-parameter-names,
+    # which Wave never had on its classpath
     detect-parameter-names: false
     fix-field-name-upper-case-prefix: false
   deserialization-features:
