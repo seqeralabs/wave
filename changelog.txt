@@ -1,4 +1,18 @@
 # Wave changelog
+1.46.0 - 1 Dec 2026
+- Record the owner and visibility of Wave records, with tenant-scoped build and scan ids (#1280) [42863ed62]
+- Sign viewers in through the record's own Platform for private view pages (#1285) [6e2b48127]
+- Add the /v1 read API that applies the access check, deprecating v1alpha1 and v1alpha2 (#1286) [1b8d80570]
+- Record the organization that owns a Wave record (#1329) [83c946945]
+- Flatten the access check and deliver its refusal messages (#1308) [0d7e73c22]
+- Key the scan id on the normalised image so a failed scan is retried (#1298) [b8a48ab50]
+- Stop writing the Platform access token to the logs (#1317) [48a8e179b]
+- Run the build on the prod Seqera Intelligent Compute runners (#1316) [8bf497128]
+- Update module github.com/moby/buildkit to v0.35.1 (#1327) [408be7d68]
+- Update dependency io.micronaut.platform:micronaut-platform to v4.10.25 (#1324) [5fbe72015]
+- Update gradle minor and patch (#1326) [95bc2d6f6]
+- Update github actions (#1325) [356d92317]
+
 1.44.2 - 5 Nov 2026
 - Parse registry auth scheme case-insensitively (#1253) [23e6d17ef]
 
