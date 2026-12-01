@@ -408,10 +408,12 @@ class ContainerController {
         // the organisation comes from the store once any member has resolved this workspace, so
         // most submits ask Platform nothing at all
         final orgId = accessService.orgIdOf(identity)
-        // the listing is fetched only to refresh retention periods, and only when this replica's
-        // copy has aged out: with retention off, or a period already fresh, there is no call
+        // the listing is fetched only to refresh retention periods, and only when this replica has
+        // not asked about this organisation within the refresh window: with retention off, or a
+        // period already fresh, there is no call. The refresh runs off the request path, so a slow
+        // or unreachable Platform never holds up the submit
         if( orgId != null && retentionPolicyStore && !retentionPolicyStore.isFresh(identity.towerEndpoint, orgId) )
-            retentionPolicyStore.save(identity.towerEndpoint, accessService.workspacesOf(identity))
+            retentionPolicyStore.refreshAsync(identity.towerEndpoint, orgId, () -> accessService.workspacesOf(identity))
         return identity.withOrgId(orgId)
     }
 

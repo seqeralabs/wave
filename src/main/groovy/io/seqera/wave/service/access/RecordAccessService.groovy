@@ -158,9 +158,9 @@ class RecordAccessService {
                     .get(ORG_LOOKUP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
         }
         catch( Exception e ) {
-            // the record is stored without an organisation, permanently: retention will never
-            // select it, and nothing downstream can tell that apart from a personal workspace
-            log.warn "Org lookup failed for workspace '${identity.workspaceId}' at '${identity.towerEndpoint}', the record is stored without an organisation - cause: ${e}"
+            // the caller decides what an unanswered listing means: resolving an organisation for
+            // the first time leaves the record without one, refreshing a period leaves it stale
+            log.warn "Workspace listing failed for workspace '${identity.workspaceId}' at '${identity.towerEndpoint}' - cause: ${e}"
             return null
         }
     }

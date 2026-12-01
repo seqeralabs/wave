@@ -96,7 +96,8 @@ class RetentionServiceTest extends Specification {
     def 'should record an organisation that has no period, without failing the request'() {
         given: 'a store backed by a real local state provider'
         def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
-        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24))
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24), policyRefreshWindow: Duration.ofMinutes(5))
+        store.init()
         and: 'a listing where the organisation has set no retention period'
         def rows = new ListWorkspacesResponse(orgsAndWorkspaces: [
                 new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L) ])
@@ -113,7 +114,8 @@ class RetentionServiceTest extends Specification {
     def 'should handle an organisation that clears a period it had set'() {
         given:
         def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
-        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24))
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24), policyRefreshWindow: Duration.ofMinutes(5))
+        store.init()
         def withPeriod = new ListWorkspacesResponse(orgsAndWorkspaces: [
                 new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L, waveRetentionSeconds: 60L) ])
         def cleared = new ListWorkspacesResponse(orgsAndWorkspaces: [
@@ -134,7 +136,8 @@ class RetentionServiceTest extends Specification {
     def 'should ignore a retention period that is not positive'() {
         given: 'a store holding a period Platform should never have sent'
         def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
-        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24))
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24), policyRefreshWindow: Duration.ofMinutes(5))
+        store.init()
         store.put('https://api.tower.nf:42', seconds)
 
         expect: 'the organisation is left alone rather than having every record selected'

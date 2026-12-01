@@ -39,6 +39,7 @@ class RetentionConfigTest extends Specification {
         and: 'only the pass mechanics are configured - a period belongs to an organisation'
         config.interval == Duration.ofHours(1)
         config.policyMaxAge == Duration.ofHours(24)
+        config.policyRefreshWindow == Duration.ofMinutes(5)
         config.batchSize == 1000
 
         cleanup:
@@ -51,6 +52,7 @@ class RetentionConfigTest extends Specification {
                 'wave.retention.enabled'       : true,
                 'wave.retention.interval'      : '15m',
                 'wave.retention.policy-max-age': '2h',
+                'wave.retention.policy-refresh-window': '1m',
                 'wave.retention.batch-size'    : 50 ])
 
         when:
@@ -59,12 +61,27 @@ class RetentionConfigTest extends Specification {
         config.enabled
         config.interval == Duration.ofMinutes(15)
         config.policyMaxAge == Duration.ofHours(2)
+        config.policyRefreshWindow == Duration.ofMinutes(1)
         config.batchSize == 50
 
         cleanup:
         ctx.close()
     }
 
+
+    def 'should reject a policy max age shorter than the refresh window'() {
+        when: 'the stored period would expire while a replica still believed it was fresh'
+        def ctx = ApplicationContext.run([
+                'wave.retention.policy-max-age'       : '1m',
+                'wave.retention.policy-refresh-window': '5m' ])
+        ctx.getBean(RetentionConfig)
+        then: 'startup fails rather than every pass silently skipping the organisation'
+        def e = thrown(Exception)
+        rootCause(e).message.contains('wave.retention.policy-max-age')
+
+        cleanup:
+        ctx?.close()
+    }
 
     def 'should reject a non positive batch size'() {
         when:

@@ -70,6 +70,7 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         def result = new RecordAccessService(towerClient: client)
         result.@ioExecutor = Executors.newCachedThreadPool()
+        result.@orgIdStore = Mock(OrgIdStore)
         return result
     }
 
@@ -200,6 +201,44 @@ class RecordAccessServiceTest extends Specification {
     }
 
 
+    def 'should ask Platform once per workspace, then answer from the store' () {
+        given:
+        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+        def client = Mock(TowerClient)
+        def service = new RecordAccessService(towerClient: client)
+        service.@ioExecutor = Executors.newCachedThreadPool()
+        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+
+        when: 'two callers resolve the same workspace'
+        def first = service.orgIdOf(who(10L))
+        def second = service.orgIdOf(who(10L))
+
+        then: 'only the first asks Platform'
+        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
+        and:
+        first == 100L
+        second == 100L
+    }
+
+    def 'should not store an organisation it could not resolve' () {
+        given:
+        def who = new PlatformId(new User(id: 7), 99L, 'tok', EP)
+        def client = Mock(TowerClient)
+        def store = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        def service = new RecordAccessService(towerClient: client)
+        service.@ioExecutor = Executors.newCachedThreadPool()
+        service.@orgIdStore = store
+
+        when: 'the listing has no row for the workspace'
+        def result = service.orgIdOf(who)
+
+        then:
+        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
+        result == null
+        and: 'nothing is stored, so a later call can still resolve it'
+        store.get('https://platform.io/api:99') == null
+    }
+
     def 'should give up on a listing that outlasts the budget' () {
         given:
         def who = new PlatformId(new User(id: 7), 10L, 'tok', EP)
@@ -207,10 +246,11 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { sleep(RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 3); return listing([[100L, 10L, ['maintain']]]) }
         def service = new RecordAccessService(towerClient: client)
         service.@ioExecutor = Executors.newCachedThreadPool()
+        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
 
         when: 'Platform answers later than the submit is willing to wait'
         def started = System.currentTimeMillis()
-        def result = service.workspacesOf(who)
+        def result = service.orgIdOf(who)
         def waited = System.currentTimeMillis() - started
 
         then: 'the record is written without an organisation rather than the submit hanging'
@@ -218,26 +258,40 @@ class RecordAccessServiceTest extends Specification {
         waited < RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 2
     }
 
-    def 'should return the listing the submit path records an owner from' () {
-        given:
-        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+    def 'should return the whole listing for the retention refresh' () {
+        given: 'a caller who belongs to two organisations'
+        def who = new PlatformId(new User(id: 7), 10L, 'tok', EP)
         def rows = listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])
 
-        expect: 'the listing resolves the organisation owning that workspace'
-        svc(null, rows).workspacesOf(who(10L))?.orgIdOf(10L) == 100L
-        svc(null, rows).workspacesOf(who(20L))?.orgIdOf(20L) == 200L
-
-        and: 'a personal workspace belongs to no organisation'
-        svc(null, rows).workspacesOf(who(null))?.orgIdOf(null) == null
+        expect: 'the listing comes back whole, so one submit can refresh every period the caller sees'
+        svc(null, rows).workspacesOf(who).orgsAndWorkspaces.size() == 2
+        and: 'and still answers which organisation owns the workspace the request names'
+        svc(null, rows).workspacesOf(who).orgIdOf(10L) == 100L
 
         and: 'an anonymous identity is never asked about'
         svc(null).workspacesOf(null) == null
+        and: 'and an unreachable Platform is simply unknown, not a refusal'
+        svc(null).workspacesOf(who) == null
+    }
+
+    def 'should resolve the organisation of the workspace a request names' () {
+        given:
+        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+
+        expect: 'the organisation owning that workspace'
+        svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(10L)) == 100L
+        svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(20L)) == 200L
+
+        and: 'a personal workspace belongs to no organisation, and Platform is never asked'
+        svc(null).orgIdOf(who(null)) == null
+        and: 'nor is an anonymous identity'
+        svc(null).orgIdOf(null) == null
 
         and: 'a workspace the listing does not mention'
-        svc(null, listing([[100L, 10L, ['maintain']]])).workspacesOf(who(99L))?.orgIdOf(99L) == null
+        svc(null, listing([[100L, 10L, ['maintain']]])).orgIdOf(who(99L)) == null
 
-        and: 'unlike the access checks, an unreachable Platform is not a refusal - it is simply unknown'
-        svc(null).workspacesOf(who(10L)) == null
+        and: 'unlike the access checks, an unreachable Platform is not a refusal - the id is simply unknown'
+        svc(null).orgIdOf(who(10L)) == null
     }
 
 }
