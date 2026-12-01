@@ -28,6 +28,9 @@ import io.micronaut.context.annotation.Property
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.configuration.RetentionEnabled
 import io.seqera.wave.cron.RetentionCron
+import io.seqera.wave.api.Visibility
+import io.seqera.wave.service.persistence.WaveBuildRecord
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.RecordType
 import io.seqera.wave.service.persistence.postgres.PostgresSchemaService
@@ -112,6 +115,23 @@ class RetentionPersistenceTest extends Specification {
         def ids = persistenceService.findIdsOlderThan(RecordType.BUILD, ORG, daysAgo(90), 2)
         then: 'the oldest two are taken first'
         ids == ['bd-5', 'bd-4']
+    }
+
+    def 'should not hold a shared public record against the organisation that built it'() {
+        given: 'two organisations on one Platform, and a build each asks for'
+        def ownerA = new RecordOwner(towerEndpoint: 'https://api.tower.nf', userId: 1L, workspaceId: 10L, orgId: 100L)
+
+        when: 'the build is public, so its id is content-addressed and every caller shares the row'
+        persistenceService.saveBuildAsync(new WaveBuildRecord(buildId: 'bd-public_1', owner: ownerA, visibility: Visibility.PUBLIC)).get()
+        and: 'and a private one, whose id is already scoped to the tenant'
+        persistenceService.saveBuildAsync(new WaveBuildRecord(buildId: 'bd-private_1', owner: ownerA, visibility: Visibility.PRIVATE)).get()
+
+        then: 'only the private row carries an organisation'
+        buildRepository.findById('bd-public_1').get().orgKey == null
+        buildRepository.findById('bd-private_1').get().orgKey == 'https://api.tower.nf:100'
+
+        and: 'so organisation A ageing out cannot take the row organisation B is served from'
+        persistenceService.findIdsOlderThan(RecordType.BUILD, 'https://api.tower.nf:100', Instant.now().plusSeconds(60), 10) == ['bd-private_1']
     }
 
     def 'should never select a record that belongs to no organisation'() {

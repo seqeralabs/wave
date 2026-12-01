@@ -384,10 +384,11 @@ Wave deletes build job resources and work directories after builds complete. Con
 
 Wave can delete build, container request, mirror and scan records once they pass their organization's retention period, together with the build logs, Conda lock files and scan reports they point at.
 
-**The period is not set here.** An organization administrator sets it in Seqera Platform, and Wave is told it on the workspace listing it already calls while serving a request. There is no deployment-wide period: a record that belongs to no organization, or to one that has set no period, is never deleted, at any age. That covers anonymous requests, community images, personal workspaces and any Wave not paired with a Platform.
+**The period is not set here.** An organization administrator sets it in Seqera Platform, and Wave is told it on the workspace listing it already calls while serving a request. There is no deployment-wide period: a record that belongs to no organization, or to one that has set no period, is never deleted, at any age. That covers anonymous requests, personal workspaces and any Wave not paired with a Platform.
 
-It also covers two cases worth knowing before you turn it on:
+It also covers three cases worth knowing before you turn it on:
 
+- **Public builds, mirrors and scans are never deleted.** Their ids are derived from the content, so one row is shared by every organization and every anonymous user asking for the same image, and no organization's period may remove it. Only private records, whose ids are scoped to a tenant, expire under a period - together with container request records, which are one per token and never shared. Community images are public by definition and so are always exempt.
 - **Records written before this release are never deleted.** The organization is recorded when the request is served, and there is no backfill, so an existing backlog stays where it is. Retention applies to what Wave stores from now on.
 - **A record whose organization could not be resolved is never deleted.** If Seqera Platform does not answer within the lookup budget while a request is being served, that record is stored without an organization, permanently.
 

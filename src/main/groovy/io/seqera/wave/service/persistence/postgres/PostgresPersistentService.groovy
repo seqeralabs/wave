@@ -34,6 +34,7 @@ import io.seqera.wave.core.ContainerDigestPair
 import io.seqera.wave.service.mirror.MirrorResult
 import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.RecordType
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.service.persistence.WaveBuildRecord
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.persistence.WaveScanRecord
@@ -106,7 +107,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveBuildAsync(WaveBuildRecord data) {
         log.trace "Saving build record=$data"
         final json = Mapper.toJson(data)
-        final row = new BuildRow(id:data.buildId, data:json, createdAt: Instant.now(), orgKey: data.owner?.orgKey())
+        final row = new BuildRow(id:data.buildId, data:json, createdAt: Instant.now(), orgKey: RecordOwner.orgKeyOf(data.owner, data.visibility))
         CompletableFuture.runAsync(safeRun(()->
                 buildRepository.save(row),
                 "Unable to save build record=$data"))
@@ -153,7 +154,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveContainerRequestAsync(WaveContainerRecord data) {
         log.trace "Saving container request data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new RequestRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: data.owner?.orgKey())
+        final entity = new RequestRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: data.owner?.orgKey())  // one row per token, never shared
         CompletableFuture.runAsync(safeRun(()->
                 requestRepository.save(entity),
                 "Unable to save container request data=$data"))
@@ -190,7 +191,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveScanRecordAsync(WaveScanRecord data) {
         log.trace "Saving scan record data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new ScanRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: data.owner?.orgKey())
+        final entity = new ScanRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: RecordOwner.orgKeyOf(data.owner, data.visibility))
         CompletableFuture.runAsync(safeRun(()->
                 scanRepository.save(entity),
                 "Unable to save scan record data=${data}"))
@@ -244,7 +245,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveMirrorResultAsync(MirrorResult data) {
         log.trace "Saving mirror result data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new MirrorRow(id: data.mirrorId, data:json, createdAt: Instant.now(), orgKey: data.owner?.orgKey())
+        final entity = new MirrorRow(id: data.mirrorId, data:json, createdAt: Instant.now(), orgKey: RecordOwner.orgKeyOf(data.owner, data.visibility))
         CompletableFuture.runAsync(safeRun(()->
                 mirrorRepository.save(entity),
                 "Unable to save mirror result data=${data}"))
