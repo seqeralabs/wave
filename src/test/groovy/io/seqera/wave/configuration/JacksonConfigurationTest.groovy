@@ -26,6 +26,7 @@ import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.api.BuildStatusResponse
 import io.seqera.wave.api.ContainerStatus
 import io.seqera.wave.api.ContainerStatusResponse
+import io.seqera.wave.api.SubmitContainerTokenRequest
 import jakarta.inject.Inject
 import spock.lang.Specification
 import tools.jackson.databind.DeserializationFeature
@@ -79,6 +80,8 @@ class JacksonConfigurationTest extends Specification {
         MapperFeature.FIX_FIELD_NAME_UPPER_CASE_PREFIX     | false
         DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES | false
         DeserializationFeature.FAIL_ON_TRAILING_TOKENS     | false
+        // not in application.yml: Micronaut turns it off, and newer Nextflow clients rely on that
+        DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES  | false
         EnumFeature.READ_ENUMS_USING_TO_STRING             | false
         EnumFeature.WRITE_ENUMS_USING_TO_STRING            | false
     }
@@ -86,6 +89,11 @@ class JacksonConfigurationTest extends Specification {
     def 'should read enums by name'() {
         expect:
         mapper.readValue('{"id":"c1","status":"DONE"}'.bytes, ContainerStatusResponse).status == ContainerStatus.DONE
+    }
+
+    def 'should ignore request fields Wave does not know'() {
+        expect:
+        mapper.readValue('{"containerImage":"ubuntu:24.04","fieldFromANewerClient":true}'.bytes, SubmitContainerTokenRequest).containerImage == 'ubuntu:24.04'
     }
 
     def 'should read a null primitive and trailing content leniently'() {
