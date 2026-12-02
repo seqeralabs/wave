@@ -1,0 +1,45 @@
+{
+  "freeze": false,
+  "mirror": false,
+  "scanId": "sc-01f36013aac28258_5",
+  "zoneId": "Z",
+  "buildId": "bd-eb10e9a0026ef6fe_2",
+  "buildNew": false,
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.11",
+  "timestamp": "2026-11-19T17:30:59.063581302Z",
+  "waveImage": "wave.stage-seqera.io/wt/5d993fb9db57/wave/build/stage:eb10e9a0026ef6fe",
+  "expiration": "2026-11-20T05:31:15.274418208Z",
+  "waveDigest": "sha256:12bcd2eeafe4d7fb8b860ce98d47b84ab4bfde8ac4c83de7bec6c05cd9479068",
+  "fingerprint": "2a865140824766501fdcdaff0305a8cc",
+  "sourceImage": "private.cr.stage-seqera.io/wave/build/stage:eb10e9a0026ef6fe",
+  "workspaceId": 200000000000002,
+  "sourceDigest": "sha256:5206c622d8304d67c57fab21aa4867b77e3ef2e4b2a17dde7ffab8ed67356a2a",
+  "containerFile": "FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y procps\n",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io",
+  "containerConfig": {
+    "env": [
+      "ENV_VAR_1=value-1",
+      "ENV_VAR_2=value-2",
+      "ENV_VAR_3=value-3",
+      "ENV_VAR_4=value-4"
+    ],
+    "layers": [
+      {
+        "gzipSize": 134589,
+        "location": "data:H4sIAAAAAAAC/0srLc7Mz9PNSaxMLQIAEr34lQwAAAA=",
+        "tarDigest": "sha256:c19d7d50d2e548742f4379da24b940db569a53fac9b5482b06906b384f5704ab",
+        "gzipDigest": "sha256:b5bbb7ead7a03ea061cdc39908bba1fabf45dc8c599083011b797874deffaf73"
+      },
+      {
+        "gzipSize": 72175151,
+        "location": "https://platform2.example.com/releases/pkg/snapshots/2026/11/19/Il24j39qPU07W16/fusion-amd64-ci.tar.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=fake-credential&X-Amz-Date=20261119T161938Z&X-Amz-Expires=10800&X-Amz-SignedHeaders=host&X-Amz-Security-Token=fake-session-token&X-Amz-Signature=fake-signature",
+        "tarDigest": "sha256:6bd9c7c58de759c38498bddc32a9ad7324afab61dba3404892a5aba323b44d95",
+        "gzipDigest": "sha256:472bf3290aed066b47612ba4392c9f9281aed09276c959017eeb1df83a710b6d"
+      }
+    ],
+    "entrypoint": [
+      "/usr/bin/fusion"
+    ]
+  }
+}

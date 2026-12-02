@@ -1,0 +1,16 @@
+{
+  "digest": "sha256:99f1ff1054dca50d75bfb0ac988d0fc5e5a8a087b6569a1c56b91a565ddde1f2",
+  "format": "DOCKER",
+  "scanId": "sc-00a8e23ddfbd9323_1",
+  "userId": 1006,
+  "duration": 49.850408845,
+  "offsetId": "Z",
+  "platform": "linux/amd64",
+  "userName": "user6",
+  "requestIp": "192.0.2.8",
+  "startTime": "2026-11-06T07:18:20.250997663Z",
+  "userEmail": "user6@example.com",
+  "dockerFile": "FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y procps\n",
+  "exitStatus": 0,
+  "targetImage": "private.cr.stage-seqera.io/wave/build/stage:40a1e221d88ce213"
+}

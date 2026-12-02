@@ -1,0 +1,24 @@
+{
+  "user": {
+    "id": 1003,
+    "email": "user3@example.com",
+    "userName": "user3"
+  },
+  "mirror": false,
+  "zoneId": "Z",
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.22",
+  "timestamp": "2026-10-16T10:56:35.056316713Z",
+  "waveImage": "wave.stage-seqera.io/wt/859f003472c2/nextflow/bash:latest",
+  "expiration": "2026-10-16T11:19:39.861076422Z",
+  "waveDigest": "sha256:bea0e244b7c5367b2b0de687e7d28f692013aa18970941c7dd184450125163ac",
+  "fingerprint": "94a162e793b05c3295a32258e2f420e9",
+  "sourceImage": "quay.io/nextflow/bash:latest",
+  "workspaceId": 200000000000009,
+  "sourceDigest": "sha256:bea0e244b7c5367b2b0de687e7d28f692013aa18970941c7dd184450125163ac",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io",
+  "containerImage": "quay.io/nextflow/bash",
+  "buildRepository": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/org5/build",
+  "cacheRepository": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/org5/image7",
+  "containerConfig": {}
+}

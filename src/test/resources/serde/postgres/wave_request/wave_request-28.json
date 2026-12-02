@@ -1,0 +1,53 @@
+{
+  "user": {
+    "id": 1006,
+    "email": "user6@example.com",
+    "userName": "user6"
+  },
+  "freeze": false,
+  "mirror": false,
+  "scanId": "sc-00a8e23ddfbd9323_1",
+  "zoneId": "Z",
+  "buildId": "bd-40a1e221d88ce213_1",
+  "buildNew": true,
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.8",
+  "timestamp": "2026-11-06T07:18:19.607871164Z",
+  "waveImage": "wave.stage-seqera.io/wt/8acd61a2a2cd/wave/build/stage:40a1e221d88ce213",
+  "expiration": "2026-11-06T19:18:20.323151132Z",
+  "waveDigest": "sha256:caf0a69c418d9de3f31fd3cda8edb39813bd751ce0c477c048c9b8a5c720d9af",
+  "fingerprint": "6e91531d245af5ec49b1ff1e5492a573",
+  "sourceImage": "private.cr.stage-seqera.io/wave/build/stage:40a1e221d88ce213",
+  "workspaceId": 200000000000010,
+  "sourceDigest": "sha256:99f1ff1054dca50d75bfb0ac988d0fc5e5a8a087b6569a1c56b91a565ddde1f2",
+  "containerFile": "FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y procps\n",
+  "fusionVersion": "2.6.13",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io",
+  "containerConfig": {
+    "env": [
+      "ENV_VAR_1=value-1",
+      "ENV_VAR_6=value-6",
+      "ENV_VAR_3=value-3",
+      "ENV_VAR_7=value-7",
+      "ENV_VAR_8=value-8",
+      "ENV_VAR_4=value-4"
+    ],
+    "layers": [
+      {
+        "gzipSize": 80449927,
+        "location": "https://platform1.example.com/releases/pkg/2/6/13/fusion-amd64.tar.gz",
+        "tarDigest": "sha256:6f17961bde10c3052683339b75cbecc2749b056a1394f614a8e4b652c6eeffa6",
+        "gzipDigest": "sha256:06acf08e4be7ad66f37a2e9a9eb311525bd533ffb42797353a3a02010b84146c"
+      },
+      {
+        "gzipSize": 53166713,
+        "location": "https://platform1.example.com/fusion-snapshot/releases/1/10/0/fusion-snapshot-amd64.tgz",
+        "tarDigest": "sha256:3ddd0634917f01ee400097d223f7d30bbeaa5b1beefe3e59885ee40be344ba92",
+        "gzipDigest": "sha256:694cfcbe3dfa40932c484c9a75c90714842213e1a92af1a111352717b5d04f80"
+      }
+    ],
+    "entrypoint": [
+      "/usr/bin/fusion"
+    ]
+  }
+}

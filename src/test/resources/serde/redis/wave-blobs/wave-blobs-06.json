@@ -1,0 +1,7 @@
+{
+  "@type": "ZippedDigestStore",
+  "bytes": "H4sIAAAAAAAC/6tWKk7OSM1NDEstKs7Mz1OyMqoFAMb4J3ITAAAA",
+  "digest": "sha256:c4ebd52f90e0d0b7f829358c634f43710388d76db88906b87fc252e4532de5f6",
+  "mediaType": "application/vnd.oci.image.index.v1+json",
+  "size": 1245
+}

@@ -1,0 +1,57 @@
+{
+  "status": "SUCCEEDED",
+  "buildId": "bd-ca8b430f05472b1f_0",
+  "workDir": "file:///efs/wave/build/sc-a77c8b92400b2f09_1/",
+  "duration": 364.530492939,
+  "exitCode": 0,
+  "platform": "linux/amd64",
+  "startTime": "2026-12-02T02:20:01.483538078Z",
+  "containerImage": "private.cr.stage-seqera.io/wave/build/stage:qualimap-2.3--ca8b430f05472b1f",
+  "vulnerabilities": [
+    {
+      "id": "CVE-2020-10683",
+      "title": "dom4j: XML External Entity vulnerability in default SAX parser",
+      "pkgName": "dom4j:dom4j",
+      "severity": "CRITICAL",
+      "primaryUrl": "https://avd.aquasec.com/nvd/cve-2020-10683",
+      "fixedVersion": "",
+      "installedVersion": "1.6.1"
+    },
+    {
+      "id": "CVE-2018-1000632",
+      "title": "dom4j: XML Injection in Class: Element. Methods: addElement, addAttribute which can impact the integrity of XML documents",
+      "pkgName": "dom4j:dom4j",
+      "severity": "HIGH",
+      "primaryUrl": "https://avd.aquasec.com/nvd/cve-2018-1000632",
+      "fixedVersion": "",
+      "installedVersion": "1.6.1"
+    },
+    {
+      "id": "CVE-2021-33813",
+      "title": "jdom: XXE allows attackers to cause a DoS via a crafted HTTP request",
+      "pkgName": "org.jdom:jdom",
+      "severity": "HIGH",
+      "primaryUrl": "https://avd.aquasec.com/nvd/cve-2021-33813",
+      "fixedVersion": "",
+      "installedVersion": "1.1"
+    },
+    {
+      "id": "CVE-2023-32697",
+      "title": "sqlite-jdbc: Remote code execution when JDBC url is attacker controlled",
+      "pkgName": "org.xerial:sqlite-jdbc",
+      "severity": "HIGH",
+      "primaryUrl": "https://avd.aquasec.com/nvd/cve-2023-32697",
+      "fixedVersion": "192.0.2.24",
+      "installedVersion": "3.6.16"
+    },
+    {
+      "id": "CVE-2026-76642",
+      "title": "util-linux: util-linux: failed external mount helper still runs privileged X-mount post-hooks",
+      "pkgName": "bsdutils",
+      "severity": "MEDIUM",
+      "primaryUrl": "https://avd.aquasec.com/nvd/cve-2026-76642",
+      "fixedVersion": "",
+      "installedVersion": "1:2.39.3-9ubuntu6.6"
+    }
+  ]
+}

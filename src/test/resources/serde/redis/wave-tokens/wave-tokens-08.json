@@ -1,0 +1,57 @@
+{
+  "buildNew": false,
+  "containerConfig": {
+    "entrypoint": [
+      "/usr/bin/fusion"
+    ],
+    "env": [
+      "ENV_VAR_1=value-1",
+      "ENV_VAR_2=value-2",
+      "ENV_VAR_3=value-3",
+      "ENV_VAR_4=value-4"
+    ],
+    "layers": [
+      {
+        "gzipDigest": "sha256:416f01d8cb90569d9575c21a42800fa523572e46fd2932ad18d45fe2e11c292c",
+        "gzipSize": 59479,
+        "location": "data:H4sIAAAAAAAC/0srLc7Mz9PNSaxMLQIAEr34lQwAAAA=",
+        "tarDigest": "sha256:899f13167425eaba58a94a43b8652cb5eab18ce1607d6ca9e2b305b67075de36"
+      },
+      {
+        "gzipDigest": "sha256:c447258d3b5887cc30a3ba7679ad5a171d90443c072e92961fa2308328a396ee",
+        "gzipSize": 59902986,
+        "location": "https://platform1.example.com/releases/pkg/2/5/16/fusion-amd64.tar.gz",
+        "skipHashing": true,
+        "tarDigest": "sha256:acffa9e488165072082ceb26287a85a0b7f2c6314d44efd39704078f1ce9406e"
+      }
+    ]
+  },
+  "containerImage": "docker.io/org3/image10:sha8ecee6d351b0c2609b452f3a368c390587f6662d",
+  "creationTime": "2026-12-02T16:03:22.207427556Z",
+  "dryRun": false,
+  "freeze": false,
+  "identity": {
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.qaAEEvmcnL-UyPwEV0imag59GJdiPeuQqaAEEvmcnLK",
+    "towerEndpoint": "https://api.cloud.stage-seqera.io",
+    "user": {
+      "email": "user3@example.com",
+      "id": 1003,
+      "userName": "user3",
+      "waveBuildNotification": "ALWAYS_ON"
+    },
+    "workflowId": "ze64XO1tTEpZaF",
+    "workspaceId": 200000000000001
+  },
+  "platform": {
+    "platforms": [
+      {
+        "arch": "amd64",
+        "os": "linux"
+      }
+    ]
+  },
+  "requestId": "537ea70636fe",
+  "soci": false,
+  "succeeded": true,
+  "type": "Container"
+}

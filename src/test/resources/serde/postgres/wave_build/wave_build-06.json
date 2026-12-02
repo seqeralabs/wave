@@ -1,0 +1,19 @@
+{
+  "format": "DOCKER",
+  "scanId": "sc-0d3fa73aec2b648f_1",
+  "userId": 1002,
+  "duration": 83.536926945,
+  "offsetId": "Z",
+  "platform": "linux/amd64",
+  "userName": "user2",
+  "requestIp": "192.0.2.2",
+  "startTime": "2026-11-26T16:59:54.381501367Z",
+  "userEmail": "user2@example.com",
+  "dockerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y\nUSER root\nENV PATH=\"$MAMBA_ROOT_PREFIX/bin:$PATH\"\n",
+  "exitStatus": 1,
+  "compression": {
+    "mode": "estargz",
+    "force": true
+  },
+  "targetImage": "ghcr.io/org1/image1:b798ca07deecd090"
+}

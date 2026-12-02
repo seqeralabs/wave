@@ -1,0 +1,38 @@
+{
+  "user": {
+    "id": 1008,
+    "email": "user8@example.com",
+    "userName": "user8"
+  },
+  "mirror": false,
+  "zoneId": "Z",
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.2",
+  "timestamp": "2026-11-13T13:58:19.831993403Z",
+  "waveImage": "wave.stage-seqera.io/wt/da64bf80ec69/library/multiqc:1.35--c17fb751507e9dfc",
+  "expiration": "2026-11-14T01:58:19.830739444Z",
+  "waveDigest": "sha256:d73fc761c49180d50a027f38cf673c206f3154ac6c80dc83344e40aeecb6ca6c",
+  "sourceImage": "community.wave.seqera.io/library/multiqc:1.35--c17fb751507e9dfc",
+  "workspaceId": 200000000000007,
+  "sourceDigest": "sha256:ae074e961979ea85c72c6c67a8ed432fa3368c736b8fe37799f7223901ac84ab",
+  "towerEndpoint": "https://platform4.example.com/api",
+  "containerImage": "community.wave.seqera.io/library/multiqc:1.35--c17fb751507e9dfc",
+  "containerConfig": {
+    "cmd": [
+      "/bin/bash",
+      "/task-debug-layer-init"
+    ],
+    "layers": [
+      {
+        "gzipSize": 66399487,
+        "location": "docker://ghcr.io/v2/org99/debug-layer/blobs/sha256:916d1f19e8b4edde1810f93a9c82dc944081a86362e12d3a3a10281ce2506931",
+        "tarDigest": "sha256:8abe10fd95782fe0757317cec5869be9f3b8a3a9c6e26e0e9bbd62d718a81a90",
+        "gzipDigest": "sha256:916d1f19e8b4edde1810f93a9c82dc944081a86362e12d3a3a10281ce2506931"
+      }
+    ],
+    "entrypoint": [
+      "/usr/bin/connect-client",
+      "--entrypoint"
+    ]
+  }
+}

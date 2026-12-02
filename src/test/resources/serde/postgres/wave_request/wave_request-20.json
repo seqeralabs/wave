@@ -1,0 +1,18 @@
+{
+  "freeze": false,
+  "mirror": false,
+  "scanId": "sc-cb526c5e00b00ef7_1",
+  "zoneId": "Z",
+  "buildId": "bd-7c410f061330ea12_1",
+  "buildNew": true,
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.17",
+  "timestamp": "2026-08-20T13:57:36.682730319Z",
+  "waveImage": "wave.stage-seqera.io/wt/4ab2401ba2c0/wave/build/stage:7c410f061330ea12",
+  "expiration": "2026-08-21T01:57:36.680762211Z",
+  "waveDigest": "sha256:3a023bb8c6b649ea799c02d86c5fef564a1a25f0af8be1150e9ce209dee21eba",
+  "sourceImage": "private.cr.stage-seqera.io/wave/build/stage:7c410f061330ea12",
+  "sourceDigest": "sha256:3a023bb8c6b649ea799c02d86c5fef564a1a25f0af8be1150e9ce209dee21eba",
+  "containerFile": "FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y procps\n",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io"
+}

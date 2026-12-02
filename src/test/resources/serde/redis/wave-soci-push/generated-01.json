@@ -1,0 +1,31 @@
+{
+    "failures": 0,
+    "request": {
+        "creationTime": "2026-12-02T16:13:29.678475Z",
+        "identity": {
+            "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl",
+            "orgId": 300,
+            "towerEndpoint": "https://platform1.example.com/api",
+            "user": {
+                "email": "user1@example.com",
+                "id": 1001,
+                "userName": "user1"
+            },
+            "workflowId": "4mKkJb8Zy0Vq2T",
+            "workspaceId": 200000000000001
+        },
+        "platform": {
+            "platforms": [
+                {
+                    "arch": "amd64",
+                    "os": "linux"
+                }
+            ]
+        },
+        "requestId": "sp-d28f43c80a49",
+        "sociImage": "registry.example.com/wave/build:samtools-soci",
+        "targetImage": "registry.example.com/wave/build:samtools",
+        "workDir": "/efs/wave/build/sp-d28f43c80a49"
+    },
+    "status": "WAITING_CONTAINER"
+}

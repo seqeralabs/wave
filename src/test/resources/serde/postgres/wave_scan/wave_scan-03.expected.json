@@ -1,0 +1,13 @@
+{
+    "buildId": "bd-da315173f9619f07_0",
+    "containerImage": "private.cr.stage-seqera.io/wave/build/stage:salmon-1.10.3--da315173f9619f07",
+    "platform": "linux/arm64",
+    "startTime": "2026-11-26T12:33:54.430832458Z",
+    "duration": 1950.668625720,
+    "status": "FAILED",
+    "vulnerabilities": [
+        
+    ],
+    "logs": "Downloading layer sha256:0123456789ab\nCopying blob done\nWriting manifest to image destination\n",
+    "workDir": "file:///efs/wave/build/sc-75484e9b3b633fd5_1"
+}

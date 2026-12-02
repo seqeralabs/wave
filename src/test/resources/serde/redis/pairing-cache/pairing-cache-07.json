@@ -1,0 +1,11 @@
+{
+  "expiresAt": 1796297285180,
+  "value": {
+    "@type": "GetUserInfoResponse",
+    "user": {
+      "email": "user11@example.com",
+      "id": 1010,
+      "userName": "user10"
+    }
+  }
+}

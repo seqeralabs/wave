@@ -1,0 +1,24 @@
+{
+    "user": {
+        "id": 1007,
+        "userName": "user7",
+        "email": "user7@example.com"
+    },
+    "workspaceId": 200000000000005,
+    "containerImage": "quay.io/biocontainers/image6:1.4--he4a0461_1",
+    "containerConfig": {
+        "layers": [
+            
+        ]
+    },
+    "platform": "linux/amd64",
+    "towerEndpoint": "https://api.cloud.stage-seqera.io",
+    "fingerprint": "fa7227954ae3f0f8f720b6720cd47a67",
+    "timestamp": "2026-11-03T21:08:37.765151371Z",
+    "zoneId": "Z",
+    "ipAddress": "192.0.2.15",
+    "sourceImage": "quay.io/biocontainers/image6:1.4--he4a0461_1",
+    "waveImage": "wave.stage-seqera.io/wt/d0607122ea38/biocontainers/image6:1.4--he4a0461_1",
+    "expiration": "2026-11-05T21:08:39.399043913Z",
+    "mirror": false
+}

@@ -1,0 +1,62 @@
+{
+    "request": {
+        "authJson": "{\"auths\":{\"registry.example.com\":{\"auth\":\"dXNlcjpwYXNzd29yZA==\"}}}",
+        "creationTime": "2026-12-01T10:15:30.123456789Z",
+        "digest": "sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+        "identity": {
+            "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl",
+            "orgId": 300,
+            "towerEndpoint": "https://platform1.example.com/api",
+            "user": {
+                "email": "user1@example.com",
+                "id": 1001,
+                "userName": "user1"
+            },
+            "workflowId": "4mKkJb8Zy0Vq2T",
+            "workspaceId": 200000000000001
+        },
+        "mirrorId": "mr-856afdc09ca4",
+        "offsetId": "+01:00",
+        "platform": {
+            "platforms": [
+                {
+                    "arch": "amd64",
+                    "os": "linux"
+                }
+            ]
+        },
+        "scanId": "sc-6639a6da01a9a7c8_1",
+        "sourceImage": "quay.io/biocontainers/samtools:1.21--h50ea8bc_0",
+        "targetImage": "registry.example.com/mirror/samtools:1.21--h50ea8bc_0",
+        "visibility": "private",
+        "workDir": "/efs/wave/build/mr-856afdc09ca4"
+    },
+    "result": {
+        "creationTime": "2026-12-01T10:15:30.123456789Z",
+        "digest": "sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+        "mirrorId": "mr-856afdc09ca4",
+        "offsetId": "+01:00",
+        "owner": {
+            "orgId": 300,
+            "towerEndpoint": "https://platform1.example.com/api",
+            "userId": 1001,
+            "workspaceId": 200000000000001
+        },
+        "platform": {
+            "platforms": [
+                {
+                    "arch": "amd64",
+                    "os": "linux"
+                }
+            ]
+        },
+        "scanId": "sc-6639a6da01a9a7c8_1",
+        "sourceImage": "quay.io/biocontainers/samtools:1.21--h50ea8bc_0",
+        "status": "PENDING",
+        "targetImage": "registry.example.com/mirror/samtools:1.21--h50ea8bc_0",
+        "userEmail": "user1@example.com",
+        "userId": 1001,
+        "userName": "user1",
+        "visibility": "private"
+    }
+}

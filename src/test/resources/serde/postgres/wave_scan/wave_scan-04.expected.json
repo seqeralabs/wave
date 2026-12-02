@@ -1,0 +1,57 @@
+{
+    "buildId": "bd-1dd71cef65ac11b1_2",
+    "containerImage": "docker.io/org6/image8:1dd71cef65ac11b1",
+    "platform": "linux/amd64",
+    "startTime": "2026-11-05T23:49:15.022447657Z",
+    "duration": 425.355739813,
+    "status": "SUCCEEDED",
+    "vulnerabilities": [
+        {
+            "id": "CVE-2019-19919",
+            "severity": "CRITICAL",
+            "title": "nodejs-handlebars: prototype pollution leading to remote code execution via crafted payloads",
+            "pkgName": "handlebars",
+            "installedVersion": "1.0.0",
+            "fixedVersion": "4.3.0, 3.0.8",
+            "primaryUrl": "https://avd.aquasec.com/nvd/cve-2019-19919"
+        },
+        {
+            "id": "CVE-2021-23369",
+            "severity": "CRITICAL",
+            "title": "nodejs-handlebars: Remote code execution when compiling untrusted compile templates with strict:true option",
+            "pkgName": "handlebars",
+            "installedVersion": "1.0.0",
+            "fixedVersion": "4.7.7",
+            "primaryUrl": "https://avd.aquasec.com/nvd/cve-2021-23369"
+        },
+        {
+            "id": "CVE-2021-23383",
+            "severity": "CRITICAL",
+            "title": "nodejs-handlebars: Remote code execution when compiling untrusted compile templates with compat:true option",
+            "pkgName": "handlebars",
+            "installedVersion": "1.0.0",
+            "fixedVersion": "4.7.7",
+            "primaryUrl": "https://avd.aquasec.com/nvd/cve-2021-23383"
+        },
+        {
+            "id": "CVE-2026-41589",
+            "severity": "CRITICAL",
+            "title": "Wish has SCP Path Traversal that allows arbitrary file read/write",
+            "pkgName": "github.com/charmbracelet/wish",
+            "installedVersion": "v1.4.7",
+            "fixedVersion": "",
+            "primaryUrl": "https://avd.aquasec.com/nvd/cve-2026-41589"
+        },
+        {
+            "id": "CVE-2026-109518",
+            "severity": "HIGH",
+            "title": "On Debian, Ubuntu, and derivative Linux distributions, an on-path atta ...",
+            "pkgName": "apt",
+            "installedVersion": "3.2.0",
+            "fixedVersion": "3.2.1ubuntu0.1",
+            "primaryUrl": "https://avd.aquasec.com/nvd/cve-2026-109518"
+        }
+    ],
+    "exitCode": 0,
+    "workDir": "file:///efs/wave/build/sc-eaca860ed9ae958a_1"
+}

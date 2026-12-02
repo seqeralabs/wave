@@ -1,0 +1,7 @@
+{
+  "@type": "ZippedDigestStore",
+  "bytes": "H4sIAAAAAAAC/6tWKk7OSM1NDEstKs7Mz1OyMqoFAMb4J3ITAAAA",
+  "digest": "sha256:f2a88cf5bb9a36b446284bf8d1484649b6ec6148e1dd155937801634f6e15796",
+  "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+  "size": 3814
+}

@@ -1,0 +1,26 @@
+{
+    "user": {
+        "id": 1007,
+        "userName": "user7",
+        "email": "user7@example.com"
+    },
+    "workspaceId": 200000000000005,
+    "containerImage": "community.wave.seqera.io/library/multiqc:1.34--db7c73dae76bc9e6",
+    "containerConfig": {
+        "layers": [
+            
+        ]
+    },
+    "platform": "linux/amd64",
+    "towerEndpoint": "https://api.cloud.stage-seqera.io",
+    "fingerprint": "0496fc98d38cc64a09113d8e7878ab4a",
+    "timestamp": "2026-11-03T21:08:39.853657153Z",
+    "zoneId": "Z",
+    "ipAddress": "192.0.2.15",
+    "sourceImage": "community.wave.seqera.io/library/multiqc:1.34--db7c73dae76bc9e6",
+    "sourceDigest": "sha256:22eb821173e8b85e1632263d98447a13cf3eef1803e895aa712b984630e2d793",
+    "waveImage": "wave.stage-seqera.io/wt/38e91e70ad71/library/multiqc:1.34--db7c73dae76bc9e6",
+    "waveDigest": "sha256:22eb821173e8b85e1632263d98447a13cf3eef1803e895aa712b984630e2d793",
+    "expiration": "2026-11-05T21:08:40.186371381Z",
+    "mirror": false
+}

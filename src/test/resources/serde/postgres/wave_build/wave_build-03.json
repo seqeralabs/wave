@@ -1,0 +1,17 @@
+{
+  "digest": "sha256:8ee61e108e648dddca2c5d16c3ca1befd49c8d3ba8a5ba0b1422b5a74602d50b",
+  "format": "DOCKER",
+  "userId": 1003,
+  "duration": 265.565023375,
+  "offsetId": "Z",
+  "platform": "linux/amd64",
+  "userName": "user3",
+  "condaFile": "channels:\n- conda-forge\n- bioconda\ndependencies:\n- bioconda::multiqc=1.33\n",
+  "requestIp": "192.0.2.3",
+  "startTime": "2026-12-02T06:03:30.900074726Z",
+  "userEmail": "user3@example.com",
+  "dockerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y\nUSER root\nENV PATH=\"$MAMBA_ROOT_PREFIX/bin:$PATH\"\n",
+  "exitStatus": 0,
+  "targetImage": "private.cr.stage-seqera.io/wave/build/stage:multiqc-1.33--a19b55f186c23049",
+  "buildTemplate": "conda/micromamba:v2"
+}

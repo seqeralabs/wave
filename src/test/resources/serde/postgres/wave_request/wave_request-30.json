@@ -1,0 +1,17 @@
+{
+  "user": {
+    "id": 1009,
+    "email": "user10@example.com",
+    "userName": "user9"
+  },
+  "mirror": false,
+  "zoneId": "+02:00",
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.23",
+  "timestamp": "2026-08-20T16:20:39.050749Z",
+  "waveImage": "wave.stage-seqera.io/wt/7855932e7459/library/alpine:3.19",
+  "expiration": "2026-08-21T04:20:40.182029954Z",
+  "sourceImage": "docker.io/library/alpine:3.19",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io",
+  "containerImage": "alpine:3.19"
+}

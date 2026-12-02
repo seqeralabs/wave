@@ -1,0 +1,7 @@
+{
+  "@type": "ProxyHttpRequest",
+  "auth": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.6q6KTyX8bWnQ02uyEthY6vx6Rg4T373_6q6KTyX8bWn",
+  "method": "GET",
+  "msgId": "668997d8579f",
+  "uri": "https://platform8.example.com/api/user-info"
+}

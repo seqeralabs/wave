@@ -1,0 +1,101 @@
+{
+    "request": {
+        "buildChildIds": {
+            "refs": [
+                {
+                    "id": "bd-a19b55f186c23049_1",
+                    "value": "linux/amd64"
+                },
+                {
+                    "id": "bd-005fbdca6836e40a_1",
+                    "value": "linux/arm64"
+                }
+            ]
+        },
+        "buildId": "bd-6639a6da01a9a7c8_1",
+        "buildTemplate": "conda/micromamba:v2",
+        "cacheRepository": "registry.example.com/wave/cache",
+        "compression": {
+            "force": true,
+            "level": 6,
+            "mode": "zstd"
+        },
+        "condaFile": "channels:\n- conda-forge\n- bioconda\ndependencies:\n- bioconda::samtools=1.21\n",
+        "configJson": "{\"auths\":{\"registry.example.com\":{\"auth\":\"dXNlcjpwYXNzd29yZA==\"}}}",
+        "containerConfig": {
+            "cmd": [
+                "bash"
+            ],
+            "entrypoint": [
+                "/usr/bin/fusion"
+            ],
+            "env": [
+                "ENV_VAR_1=value-1"
+            ],
+            "layers": [
+                {
+                    "gzipDigest": "sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+                    "gzipSize": 6808,
+                    "location": "data:H4sIAAAAAAAA/0tLLdLNycxLBQA=",
+                    "tarDigest": "sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb"
+                }
+            ],
+            "workingDir": "/work"
+        },
+        "containerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml\n",
+        "containerId": "6639a6da01a9a7c8",
+        "format": "DOCKER",
+        "identity": {
+            "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl",
+            "orgId": 300,
+            "towerEndpoint": "https://platform1.example.com/api",
+            "user": {
+                "email": "user1@example.com",
+                "id": 1001,
+                "userName": "user1"
+            },
+            "workflowId": "4mKkJb8Zy0Vq2T",
+            "workspaceId": 200000000000001
+        },
+        "ip": "192.0.2.1",
+        "maxDuration": "900000000000",
+        "noEmail": false,
+        "offsetId": "+01:00",
+        "platform": {
+            "platforms": [
+                {
+                    "arch": "amd64",
+                    "os": "linux"
+                },
+                {
+                    "arch": "arm64",
+                    "os": "linux"
+                }
+            ]
+        },
+        "scanChildIds": {
+            "refs": [
+                {
+                    "id": "sc-7ad019cd52641725_1",
+                    "value": "linux/amd64"
+                },
+                {
+                    "id": "sc-79c9407fcbf7a182_1",
+                    "value": "linux/arm64"
+                }
+            ]
+        },
+        "scanId": "sc-6639a6da01a9a7c8_1",
+        "startTime": "2026-12-01T10:15:30.123456789Z",
+        "targetImage": "registry.example.com/wave/build:samtools-1.21--6639a6da01a9a7c8",
+        "visibility": "private",
+        "workspace": "/efs/wave/build"
+    },
+    "result": {
+        "buildId": "bd-6639a6da01a9a7c8_1",
+        "duration": "107879557457211",
+        "exitStatus": -1,
+        "logs": "error log",
+        "startTime": "2026-12-01T10:15:30.123456789Z"
+    }
+}

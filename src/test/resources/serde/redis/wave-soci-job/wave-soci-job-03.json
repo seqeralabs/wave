@@ -1,0 +1,21 @@
+{
+  "completed": true,
+  "exitCode": 0,
+  "request": {
+    "creationTime": "2026-11-03T22:24:47.723914398Z",
+    "layerDigest": "sha256:3c7bf37698dc11a29dfdda741799f908c036b5fcefd825abd4e2fecfbcf22234",
+    "layerMediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+    "repository": "private.cr.stage-seqera.io/wave/soci-ztoc",
+    "requestId": "soci-74349329f389",
+    "source": "community.wave.stage-seqera.io/library/bedtools@sha256:3c7bf37698dc11a29dfdda741799f908c036b5fcefd825abd4e2fecfbcf22234",
+    "spanSize": 4194304,
+    "workDir": "/efs/wave/build/soci-4749c1b791e7"
+  },
+  "ztoc": {
+    "layerDigest": "sha256:3c7bf37698dc11a29dfdda741799f908c036b5fcefd825abd4e2fecfbcf22234",
+    "layerMediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+    "spanSize": 4194304,
+    "ztocDigest": "sha256:da368fa736f96c3aafa2f6dd637028750d8e55ec7fa6806a5f2b3dbc59b6e6b2",
+    "ztocSize": 2433680
+  }
+}

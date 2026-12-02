@@ -1,0 +1,76 @@
+{
+  "buildNew": false,
+  "condaFile": "channels:\n- conda-forge\n- bioconda\ndependencies:\n- conda-forge::python=3.12.12\n",
+  "containerConfig": {
+    "entrypoint": [
+      "/usr/bin/fusion"
+    ],
+    "env": [
+      "ENV_VAR_1=value-1",
+      "ENV_VAR_2=value-2",
+      "ENV_VAR_3=value-3",
+      "ENV_VAR_4=value-4"
+    ],
+    "layers": [
+      {
+        "gzipDigest": "sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+        "gzipSize": 6808,
+        "location": "data:H4sIAAAAAAAC/0srLc7Mz9PNSaxMLQIAEr34lQwAAAA=",
+        "tarDigest": "sha256:5eb5d3967b8d9f8d5efb1b8c5663a5d18781b68d559c3125099fd0e75cd24c8d"
+      },
+      {
+        "gzipDigest": "sha256:d484024414ed9e9b7acb5841e0b24aa20f922d764b53f3dcc7af9311c4cfd2e5",
+        "gzipSize": 83517522,
+        "location": "https://platform1.example.com/releases/pkg/2/6/16/fusion-amd64.tar.gz",
+        "skipHashing": true,
+        "tarDigest": "sha256:d2186bfe0f40f551ee7c7b887a829f258d7ec029789f198c2aae5efb12dea57d"
+      }
+    ]
+  },
+  "containerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y\nUSER root\nENV PATH=\"$MAMBA_ROOT_PREFIX/bin:$PATH\"\n",
+  "containerImage": "private.cr.stage-seqera.io/wave/build/stage:python-3.12.12--c0e07d2e35f2353e",
+  "creationTime": "2026-12-02T05:01:41.457831534Z",
+  "dryRun": false,
+  "freeze": false,
+  "identity": {
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.WFPYx477HfNQ2bZWuwOgp4zWpqkEZhUwWFPYx477HfN",
+    "towerEndpoint": "https://api.cloud.stage-seqera.io",
+    "user": {
+      "email": "user3@example.com",
+      "id": 1003,
+      "userName": "user3",
+      "waveBuildNotification": "ALWAYS_ON"
+    },
+    "workflowId": "y7idszugYoMkOd",
+    "workspaceId": 200000000000001
+  },
+  "platform": {
+    "platforms": [
+      {
+        "arch": "amd64",
+        "os": "linux"
+      },
+      {
+        "arch": "arm64",
+        "os": "linux"
+      }
+    ]
+  },
+  "requestId": "4ee5c6471c95",
+  "scanChildIds": {
+    "refs": [
+      {
+        "id": "sc-98ded5e8883893dc_1",
+        "value": "linux/amd64"
+      },
+      {
+        "id": "sc-ebb055ed6ac6f626_1",
+        "value": "linux/arm64"
+      }
+    ]
+  },
+  "scanId": "sc-5224c0bd7c256cca_1",
+  "soci": false,
+  "succeeded": true,
+  "type": "Build"
+}

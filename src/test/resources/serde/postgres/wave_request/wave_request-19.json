@@ -1,0 +1,46 @@
+{
+  "user": {
+    "id": 1001,
+    "email": "user1@example.com",
+    "userName": "user1"
+  },
+  "freeze": false,
+  "mirror": false,
+  "scanId": "sc-4994fdfdc215f663_1",
+  "zoneId": "Z",
+  "buildId": "bd-9ed2db64edc84271_1",
+  "buildNew": false,
+  "platform": "linux/amd64",
+  "condaFile": "channels:\n- conda-forge\n- bioconda\ndependencies:\n- conda-forge::python=3.12\n- conda-forge::procps-ng\n",
+  "ipAddress": "192.0.2.16",
+  "timestamp": "2026-12-02T11:22:30.138804520Z",
+  "waveImage": "wave.stage-seqera.io/wt/177892bc50b7/wave/build/stage:python-3.12_procps-ng--9ed2db64edc84271",
+  "expiration": "2026-12-02T23:22:30.779565584Z",
+  "waveDigest": "sha256:b9aceaa165fc260ee31ccfd70da0b45898e8381fe894f8b5c5d32f9f231a9c28",
+  "fingerprint": "9a99dd88a8ea2007e58087ce902ae4cc",
+  "sourceImage": "private.cr.stage-seqera.io/wave/build/stage:python-3.12_procps-ng--9ed2db64edc84271",
+  "workspaceId": 200000000000008,
+  "sourceDigest": "sha256:e2c74c5da1180133d675181be2ec835017e6164460f84d6dafe59f9027f9dd4d",
+  "containerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y\nUSER root\nENV PATH=\"$MAMBA_ROOT_PREFIX/bin:$PATH\"\n",
+  "fusionVersion": "2.6.16",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io",
+  "containerConfig": {
+    "env": [
+      "ENV_VAR_1=value-1",
+      "ENV_VAR_2=value-2",
+      "ENV_VAR_3=value-3",
+      "ENV_VAR_4=value-4"
+    ],
+    "layers": [
+      {
+        "gzipSize": 83517522,
+        "location": "https://platform1.example.com/releases/pkg/2/6/16/fusion-amd64.tar.gz",
+        "tarDigest": "sha256:d2186bfe0f40f551ee7c7b887a829f258d7ec029789f198c2aae5efb12dea57d",
+        "gzipDigest": "sha256:d484024414ed9e9b7acb5841e0b24aa20f922d764b53f3dcc7af9311c4cfd2e5"
+      }
+    ],
+    "entrypoint": [
+      "/usr/bin/fusion"
+    ]
+  }
+}

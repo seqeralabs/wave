@@ -1,0 +1,22 @@
+{
+  "user": {
+    "id": 1005,
+    "email": "user5@example.com",
+    "userName": "user5"
+  },
+  "freeze": true,
+  "mirror": false,
+  "scanId": "sc-1438b6aa398896dd_1",
+  "zoneId": "+02:00",
+  "buildId": "bd-d05cf1002d699404_1",
+  "buildNew": true,
+  "platform": "linux/amd64",
+  "condaFile": "channels:\n- conda-forge\n- bioconda\ndependencies:\n- bioconda::seqtk=1.4\n- bioconda::fastp=0.24.0\n- bioconda::mosdepth=0.3.10\n- conda-forge::pbzip2\n",
+  "ipAddress": "192.0.2.7",
+  "timestamp": "2026-10-13T16:35:23.669456Z",
+  "waveImage": "wave.stage-seqera.io/wt/d8b09fec93e8/library/seqtk_fastp_mosdepth_pbzip2:d05cf1002d699404",
+  "expiration": "2026-10-14T04:35:24.186455440Z",
+  "sourceImage": "community.wave.stage-seqera.io/library/seqtk_fastp_mosdepth_pbzip2:d05cf1002d699404",
+  "containerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y\nUSER root\nENV PATH=\"$MAMBA_ROOT_PREFIX/bin:$PATH\"\n",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io"
+}

@@ -1,0 +1,34 @@
+{
+  "mirror": false,
+  "zoneId": "Z",
+  "platform": "linux/amd64",
+  "ipAddress": "192.0.2.18",
+  "timestamp": "2026-11-09T09:00:16.465666772Z",
+  "waveImage": "wave.stage-seqera.io/wt/f65a21a638b1/nextflow/bash:latest",
+  "expiration": "2026-11-09T21:00:16.464481357Z",
+  "waveDigest": "sha256:98cc64fc55578615ff991e1b5a45d2a22ae5ed9053d6d48ab214c2b2384c9b50",
+  "sourceImage": "docker.io/nextflow/bash:latest",
+  "sourceDigest": "sha256:bea0e244b7c5367b2b0de687e7d28f692013aa18970941c7dd184450125163ac",
+  "fusionVersion": "2.5.15",
+  "towerEndpoint": "https://api.cloud.stage-seqera.io",
+  "containerImage": "nextflow/bash:latest",
+  "containerConfig": {
+    "env": [
+      "ENV_VAR_1=value-1",
+      "ENV_VAR_2=value-2",
+      "ENV_VAR_3=value-3",
+      "ENV_VAR_4=value-4"
+    ],
+    "layers": [
+      {
+        "gzipSize": 58394568,
+        "location": "https://platform1.example.com/releases/pkg/2/5/15/fusion-amd64.tar.gz",
+        "tarDigest": "sha256:b10a413081101db2aec2313eb8250ffe0a5ffb67a5a58befeaa512c5c175b27b",
+        "gzipDigest": "sha256:c0aab72e3abfe104d6d5cd8ba3c3c8b1596bc69d9c29a1e3f37c191b9f3c7f46"
+      }
+    ],
+    "entrypoint": [
+      "/usr/bin/fusion"
+    ]
+  }
+}
