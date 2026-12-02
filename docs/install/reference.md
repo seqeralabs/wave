@@ -647,10 +647,10 @@ Configure how Wave caches container blobs to improve client performance. Wave ca
 `wave.blob-cache.base-url` *(optional)*
 : URL that overrides the base URL (the part before the blob path) of blobs sent to the client.
 
-`wave.blob-cache.cloudflare.lifetime` *(optional)*
+`wave.blob-cache.cloudflare.lifetime` *(required when the signing strategy is `cloudflare-waf-token`)*
 : Validity duration of the Cloudflare WAF token.
 
-`wave.blob-cache.cloudflare.secret-key` *(optional)*
+`wave.blob-cache.cloudflare.secret-key` *(required when the signing strategy is `cloudflare-waf-token`)*
 : [Cloudflare secret](https://developers.cloudflare.com/waf/custom-rules/use-cases/configure-token-authentication/) used to create the WAF token.
 
 `wave.blob-cache.url-signature-duration` *(optional)*
