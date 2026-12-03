@@ -29,7 +29,9 @@ import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.configuration.RetentionEnabled
 import io.seqera.wave.cron.RetentionCron
 import io.seqera.wave.api.Visibility
+import io.seqera.wave.service.mirror.MirrorResult
 import io.seqera.wave.service.persistence.WaveBuildRecord
+import io.seqera.wave.service.persistence.WaveScanRecord
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.RecordType
@@ -132,6 +134,33 @@ class RetentionPersistenceTest extends Specification {
 
         and: 'so organisation A ageing out cannot take the row organisation B is served from'
         persistenceService.findIdsOlderThan(RecordType.BUILD, 'https://api.tower.nf:100', Instant.now().plusSeconds(60), 10) == ['bd-private_1']
+    }
+
+    def 'should hold a scan and a mirror against the organisation only when the record is private'() {
+        given:
+        def owner = new RecordOwner(towerEndpoint: 'https://api.tower.nf', userId: 1L, workspaceId: 10L, orgId: 100L)
+
+        when:
+        persistenceService.saveScanRecordAsync(new WaveScanRecord(id: 'sc-public_1', owner: owner, visibility: Visibility.PUBLIC)).get()
+        persistenceService.saveScanRecordAsync(new WaveScanRecord(id: 'sc-private_1', owner: owner, visibility: Visibility.PRIVATE)).get()
+        and: 'a mirror id is random, so the visibility is the only thing that decides'
+        persistenceService.saveMirrorResultAsync(mirror('mr-public', Visibility.PUBLIC, owner)).get()
+        persistenceService.saveMirrorResultAsync(mirror('mr-private', Visibility.PRIVATE, owner)).get()
+
+        then: 'only the private rows carry an organisation'
+        scanRepository.findById('sc-public_1').get().orgKey == null
+        scanRepository.findById('sc-private_1').get().orgKey == ORG
+        mirrorRepository.findById('mr-public').get().orgKey == null
+        mirrorRepository.findById('mr-private').get().orgKey == ORG
+
+        and: 'so the pass reaches the private ones and leaves the shared ones alone'
+        persistenceService.findIdsOlderThan(RecordType.SCAN, ORG, Instant.now().plusSeconds(60), 10) == ['sc-private_1']
+        persistenceService.findIdsOlderThan(RecordType.MIRROR, ORG, Instant.now().plusSeconds(60), 10) == ['mr-private']
+    }
+
+    private static MirrorResult mirror(String id, String visibility, RecordOwner owner) {
+        new MirrorResult(id, 'sha256:abc', 'docker.io/ubuntu', 'quay.io/ubuntu', null, Instant.now(),
+                null, null, null, null, null, MirrorResult.Status.COMPLETED, null, 0, null, owner, visibility)
     }
 
     def 'should never select a record that belongs to no organisation'() {
