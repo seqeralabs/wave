@@ -423,7 +423,7 @@ Wave only learns an organization's period while its members are using Wave, and 
 A record type is skipped when the service that owns its objects is disabled, so that the objects are not left behind: build records are kept when `wave.build.enabled` is `false`, and scan records when `wave.scan.enabled` is `false`.
 :::
 
-When Wave deletes a record but the object it points at cannot be removed, the object is left behind and nothing collects it later. Set a lifecycle rule on `wave.build.logs.path`, `wave.build.locks.path` and the scan reports path at the longest organization retention period plus a margin, as the backstop for those objects.
+When Wave deletes a record but the object it points at cannot be removed, the object is left behind and nothing collects it later. A bucket lifecycle rule is not a backstop for it: object keys carry no organization, so an age-based rule on `wave.build.logs.path`, `wave.build.locks.path` or the scan reports path would also delete the logs, lock files and reports of the public builds, community images and unowned records that retention keeps. Collecting the leftovers needs a sweep that checks whether the record still exists.
 
 ### Build process logs
 
