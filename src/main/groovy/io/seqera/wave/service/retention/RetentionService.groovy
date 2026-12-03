@@ -23,6 +23,7 @@ import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
 import java.util.function.Consumer
+import java.util.function.Predicate
 
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
@@ -104,7 +105,7 @@ class RetentionService {
         work << { -> purgeType(RecordType.REQUEST, deadline, null) }
         work << { -> purgeType(RecordType.MIRROR, deadline, null) }
         if( scanService )
-            work << { -> purgeType(RecordType.SCAN, deadline, id -> scanService.deleteReports(id)) }
+            work << { -> purgeType(RecordType.SCAN, deadline, id -> scanService.deleteReports(id), id -> scanService.getScanState(id) != null) }
         Collections.shuffle(work)
         for( Closure it : work )
             count += (long) it.call()
@@ -119,7 +120,7 @@ class RetentionService {
      * usable period is skipped rather than deleted under a guess: a period Wave has not been told
      * recently may since have been raised, and a deletion cannot be undone.
      */
-    protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts) {
+    protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
         long count = 0
         int skipped = 0
         // shuffled: walked in a fixed order, the organisations in front would spend the whole
@@ -137,7 +138,7 @@ class RetentionService {
                 skipped++
                 continue
             }
-            count += purge0(type, orgKey, period, before, deadline, artifacts)
+            count += purge0(type, orgKey, period, before, deadline, artifacts, inUse)
         }
         if( skipped )
             log.debug "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
@@ -148,6 +149,10 @@ class RetentionService {
      * A scan record must not outlive the Redis entry that reports its state, or the API answers
      * "succeeded" for a report that has been deleted and suppresses the re-scan that would rebuild
      * it. Other types have nothing outside the row that depends on them.
+     *
+     * The floor only covers the state left by the scan the row was written for. A re-scan under the
+     * same id renews that state without moving the row, so the live check in {@link #purge0} is
+     * what actually holds it back; the floor keeps the common case from reaching that check at all.
      */
     protected Duration floorFor(RecordType type, Duration period) {
         if( period == null || type != RecordType.SCAN )
@@ -179,13 +184,19 @@ class RetentionService {
      * or the deadline is reached. Draining within the pass is what keeps retention converging: one
      * batch per run caps removals at a rate a busy type can outrun.
      */
-    protected long purge0(RecordType type, String orgKey, Duration period, Instant before, Instant deadline, @Nullable Consumer<String> artifacts) {
+    protected long purge0(RecordType type, String orgKey, Duration period, Instant before, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
         long total = 0
+        int kept = 0
         while( Instant.now(clock) < deadline ) {
-            final ids = persistenceService.findIdsOlderThan(type, orgKey, before, config.batchSize)
+            // the query pages oldest first from offset zero, so a record left in place comes back
+            // at the head of the next batch: widen the batch by what was kept, or it blocks it
+            final int limit = config.batchSize + kept
+            final ids = persistenceService.findIdsOlderThan(type, orgKey, before, limit)
             if( !ids )
                 break
-            for( String id : ids ) {
+            final List<String> due = inUse ? ids.findAll { !inUse.test(it) } : ids
+            kept = ids.size() - due.size()
+            for( String id : due ) {
                 // the row goes either way: holding it back would park the failure at the head of
                 // the queue and stall every younger record behind it
                 try {
@@ -195,10 +206,13 @@ class RetentionService {
                     log.error "Unable to delete the artifacts of ${type} record '${id}' - the objects are now orphaned in the object store", e
                 }
             }
-            total += persistenceService.deleteByIds(type, ids)
-            if( ids.size() < config.batchSize )
+            if( due )
+                total += persistenceService.deleteByIds(type, due)
+            if( ids.size() < limit )
                 break
         }
+        if( kept )
+            log.debug "Retention kept ${kept} ${type} record(s) of '${orgKey}' still in use - they go on a later pass"
         if( total )
             log.info "Retention removed ${total} ${type} record(s) of '${orgKey}' older than ${period}"
         return total
