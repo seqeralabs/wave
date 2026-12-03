@@ -263,6 +263,36 @@ class RetentionServiceTest extends Specification {
         1 * persistence.deleteByIds(RecordType.SCAN, ['sc-1']) >> 1
     }
 
+    def 'should keep a scan whose state is still live and purge the rest'() {
+        given: 'two aged scan rows, one of them re-scanned under the same id after its state expired'
+        def persistence = persistenceMock()
+        def scanSvc = Mock(ContainerScanService)
+        def svc = service(
+                config: config(batchSize: 2),
+                persistenceService: persistence,
+                buildLogService: Mock(BuildLogService),
+                scanService: scanSvc )
+
+        when:
+        def count = svc.purge()
+
+        then: 'the re-scanned id is still in the scan state store, so its fresh reports are left alone'
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 2) >> ['sc-live', 'sc-dead']
+        1 * scanSvc.getScanState('sc-live') >> Mock(ScanEntry)
+        1 * scanSvc.getScanState('sc-dead') >> null
+        0 * scanSvc.deleteReports('sc-live')
+        1 * scanSvc.deleteReports('sc-dead')
+        1 * persistence.deleteByIds(RecordType.SCAN, ['sc-dead']) >> 1
+
+        then: 'the next batch is widened by what was kept, so the kept row cannot block the queue'
+        1 * persistence.findIdsOlderThan(RecordType.SCAN, ORG, _, 3) >> ['sc-live']
+        1 * scanSvc.getScanState('sc-live') >> Mock(ScanEntry)
+        0 * persistence.deleteByIds(RecordType.SCAN, [])
+
+        and:
+        count == 1
+    }
+
     def 'should keep draining a type until it is exhausted'() {
         given: 'more aged records than fit in one batch'
         def persistence = persistenceMock()
