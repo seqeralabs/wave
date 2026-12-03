@@ -210,22 +210,6 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 
 Builds and scans share a ReadWriteMany workspace on EFS. Create an EFS file system in the same VPC as the cluster, install the [AWS EFS CSI driver](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html), then define the storage resources.
 
-### Storage class
-
-Define a storage class backed by the EFS CSI driver:
-
-```yaml
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: efs-wave-sc
-provisioner: efs.csi.aws.com
-parameters:
-  provisioningMode: efs-ap
-  fileSystemId: "<efs-id>"
-  directoryPerms: "0755"
-```
-
 ### Persistent volumes and claims
 
 The Wave service pod and the build pods each mount the workspace, and they run in different namespaces. Because persistent volume claims are namespaced, the claim must exist in both `wave` and `wave-build`. A claim only in `wave` leaves every build, scan, and mirror pod stuck in `Pending`. Create one volume and one claim per namespace, all pointing at the same EFS file system:
@@ -242,7 +226,7 @@ spec:
   accessModes:
     - ReadWriteMany
   persistentVolumeReclaimPolicy: Retain
-  storageClassName: efs-wave-sc
+  storageClassName: ""
   claimRef:
     namespace: wave
     name: wave-build-pvc
@@ -263,7 +247,7 @@ spec:
   resources:
     requests:
       storage: 500Gi
-  storageClassName: efs-wave-sc
+  storageClassName: ""
   volumeName: wave-build-pv
 ---
 apiVersion: v1
@@ -277,7 +261,7 @@ spec:
   accessModes:
     - ReadWriteMany
   persistentVolumeReclaimPolicy: Retain
-  storageClassName: efs-wave-sc
+  storageClassName: ""
   claimRef:
     namespace: wave-build
     name: wave-build-pvc
@@ -298,13 +282,14 @@ spec:
   resources:
     requests:
       storage: 500Gi
-  storageClassName: efs-wave-sc
+  storageClassName: ""
   volumeName: wave-build-pv-jobs
 ```
 
 Configuration notes:
 
 - Replace `<efs-id>` with your EFS file system ID in both volumes. Both claims keep the name `wave-build-pvc`, because `wave.build.k8s.storage.claim-name` is a single value used in both namespaces.
+- Keep `storageClassName: ""` on both volumes and both claims. Each volume is bound to its claim by hand, so no storage class is needed, and a claim that omits the field is given the cluster's default class and then never binds to its volume.
 - The EFS security group must allow inbound and outbound NFS traffic (port `2049`) from the EKS worker nodes.
 
 ## Create the build RBAC
