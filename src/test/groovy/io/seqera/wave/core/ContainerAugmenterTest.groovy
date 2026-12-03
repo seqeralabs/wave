@@ -136,6 +136,37 @@ class ContainerAugmenterTest extends Specification {
     }
 
 
+    def 'should skip index entries without platform' () {
+        given:
+        def body = '''
+            {
+               "schemaVersion":2,
+               "mediaType":"application/vnd.oci.image.index.v1+json",
+               "manifests":[
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                     "size":525
+                  },
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                     "size":525,
+                     "platform":{ "os":"linux", "architecture":"amd64" }
+                  }
+               ]
+            }
+            '''
+
+        when:
+        def result = new ContainerAugmenter()
+                .withPlatform('amd64')
+                .findTargetDigest(body, true)
+        then:
+        result == 'sha256:2222222222222222222222222222222222222222222222222222222222222222'
+    }
+
+
     def 'create digest store' () {
         given:
         def IMAGE = 'hello-world'
