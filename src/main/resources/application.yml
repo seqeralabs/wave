@@ -25,6 +25,11 @@ micronaut:
     port: "${WAVE_SERVER_PORT:9090}"
     # https://docs.micronaut.io/latest/guide/#atBlocking
     thread-selection: AUTO
+    # Micronaut 5 only hands an @ExecuteOn method to its executor when the calling thread is marked
+    # non-blocking. Event loops set with `micronaut.netty.event-loops.default`, as the deployments do,
+    # are not marked, so websocket handlers such as PairingWebSocket would run on the event loop.
+    # false always hands them off, as Micronaut 4 did
+    redispatch-non-blocking-only: false
     # note this should be >= the build timeout (which is 15 minutes) see below
     idle-timeout: 910s
   views :
