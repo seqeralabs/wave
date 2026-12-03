@@ -83,11 +83,14 @@ class RecordOwner implements MoshiSerializable {
      * The organisation to hold a record against for retention, or {@code null} when nothing may
      * delete it on one organisation's period.
      *
-     * A public build, scan or mirror is content-addressed and therefore shared: the row is written
-     * once, by whichever request triggered it, and every later caller is served from it. Stamping
-     * the first submitter's organisation onto it would let that organisation's period delete a row
-     * other organisations and anonymous users still point at. Only a tenant-scoped record is owned,
-     * which is the rule {@link #tenantOf} already applies to ids.
+     * A public build, scan or mirror is shared: the row is written once, by whichever request
+     * triggered it, and every later caller is served from it. Stamping the first submitter's
+     * organisation onto it would let that organisation's period delete a row other organisations
+     * and anonymous users still point at. Only a private record is owned, which for builds and
+     * scans is what {@link #tenantOf} already scopes the id to.
+     *
+     * A mirror id is random and its reuse goes by target image and digest, so a private mirror row
+     * is still served to another tenant writing the same image to the same repository.
      */
     static String orgKeyOf(RecordOwner owner, String visibility) {
         return Visibility.isPrivate(visibility) ? owner?.orgKey() : null
