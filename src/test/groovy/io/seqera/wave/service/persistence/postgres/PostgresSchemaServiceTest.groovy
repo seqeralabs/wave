@@ -78,6 +78,24 @@ class PostgresSchemaServiceTest extends Specification {
         'wave_build_org_key_idx' in validOrgKeyIndexes()
     }
 
+    def "should leave the indexes to the replica already building them"() {
+        given:
+        dbInitService.create()
+        and: 'another replica holds the lock and is mid-build, which reads the same as invalid'
+        def other = dataSourceResolver.resolve(dataSource).getConnection()
+        other.createStatement().execute('SELECT pg_try_advisory_lock(8262962)')
+        query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_build_org_key_idx'::regclass")
+
+        when:
+        dbInitService.create()
+
+        then: 'this one does not drop and rebuild the index under it'
+        !('wave_build_org_key_idx' in validOrgKeyIndexes())
+
+        cleanup:
+        other.close()
+    }
+
     private List<String> validOrgKeyIndexes() {
         query('''
             SELECT c.relname FROM pg_index i
