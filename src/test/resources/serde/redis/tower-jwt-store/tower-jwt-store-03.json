@@ -1,8 +1,0 @@
-{
-  "bearer": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.A1E1KSzwaDUUsV1OiXuW6MnxMsm7hx7pA1E1-Szw_DU",
-  "createdAt": "2026-11-05T08:50:44.382171971Z",
-  "endpoint": "https://api.cloud.stage-seqera.io",
-  "key": "b83fbf2f903acacf8c3d58945c8e43d6",
-  "refresh": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.l_FgpknSG0DTNrZLEKOb_r2txbTaaTFVlTFg-knSG0D",
-  "updatedAt": "2026-11-05T19:51:05.548173157Z"
-}

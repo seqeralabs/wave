@@ -4,40 +4,40 @@
     "@type": "ListCredentialsResponse",
     "credentials": [
       {
-        "id": "042oV8KXKa11yTj9foQvr1",
+        "id": "OhbVrpoiVgRV5IfLBcbfno",
         "provider": "aws"
       },
       {
-        "id": "bmNkTBQZd0UUN8lBJj4vXr",
+        "id": "GMbJmTPSIAoCLrZ3aWZkSB",
         "provider": "azure"
       },
       {
-        "id": "W0uhbVBHsfTD5LM3biq5mZ",
+        "id": "vrjn9Wvgfygw2wMqZcUDIh",
         "provider": "azure_entra"
       },
       {
-        "id": "NrCR9WjmJMSuvYaWNmc2B8",
+        "id": "7yfJs1ON43xKmTecQoXsf2",
         "provider": "azure-cloud"
       },
       {
-        "id": "BHvgaCYCY4M57zBtVYcMSo",
+        "id": "o3gyrDO1xkxwnQrS7RPeMO",
         "provider": "container-reg",
         "registry": "docker.io"
       },
       {
-        "id": "0K95W6klUpONL5edH8Vy1r",
+        "id": "kIUpkDyr7OSJoRu1XXdo0c",
         "provider": "google"
       },
       {
-        "id": "HuXY2NUJ2uGPo56u5OiRhf",
+        "id": "Zuzren68K4TunPFz46PDjq",
         "provider": "github"
       },
       {
-        "id": "YuU65AIWU7Sv7TOusPlUb7",
+        "id": "ipVJIqVLB5LzxoiGFfWd3h",
         "provider": "ssh"
       },
       {
-        "id": "qGdp486GYld5H9ViJeBBLo",
+        "id": "jOkYRBMeyyMDHqJ38aRUhR",
         "provider": "ssh"
       }
     ]

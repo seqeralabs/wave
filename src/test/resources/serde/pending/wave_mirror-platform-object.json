@@ -6,9 +6,13 @@
   "duration": 199.23072552,
   "exitCode": 0,
   "offsetId": "+01:00",
+  "platform": {
+    "os": "linux",
+    "arch": "amd64"
+  },
   "userName": "user9",
   "userEmail": "user10@example.com",
   "sourceImage": "123456789012.dkr.ecr.eu-west-2.amazonaws.com/org7/image9:salmon--cd3d61ceacd8d4b0",
   "targetImage": "docker.io/org7/image9:salmon--cd3d61ceacd8d4b0",
-  "creationTime": "2024-12-02T17:55:48.577670302Z"
+  "creationTime": "2025-05-26T10:12:31.123456789Z"
 }

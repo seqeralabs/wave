@@ -1,7 +1,0 @@
-{
-  "@type": "ZippedDigestStore",
-  "bytes": "H4sIAAAAAAAC/6tWKk7OSM1NDEstKs7Mz1OyMqoFAMb4J3ITAAAA",
-  "digest": "sha256:416f01d8cb90569d9575c21a42800fa523572e46fd2932ad18d45fe2e11c292c",
-  "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
-  "size": 59479
-}

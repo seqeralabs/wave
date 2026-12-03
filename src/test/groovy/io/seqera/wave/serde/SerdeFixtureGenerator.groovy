@@ -63,8 +63,11 @@ import spock.lang.Specification
  *
  * They cover what the stage samples cannot: the Redis stores whose entries live only while
  * a build, scan, mirror or transfer runs, and the fields stage has not written yet (the
- * record owner and visibility). Run it on master only, the fixtures are the payloads the
- * deployed version writes:
+ * record owner and visibility). Run it on master only, never on the branch under test: it
+ * overwrites the {@code generated-NN.json} and {@code .expected.json} files with what the
+ * checked-out code writes, so on a branch the specs would compare it with itself. It is
+ * skipped unless the checked-out branch is {@code master}. Commit a regeneration on its own,
+ * so the payload changes can be reviewed:
  *
  * <pre>
  * WAVE_SERDE_GENERATE=true ./gradlew test --tests 'io.seqera.wave.serde.SerdeFixtureGenerator'
@@ -72,7 +75,7 @@ import spock.lang.Specification
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
-@Requires({ System.getenv('WAVE_SERDE_GENERATE') == 'true' })
+@Requires({ System.getenv('WAVE_SERDE_GENERATE') == 'true' && SerdeFixtureGenerator.branch() == 'master' })
 class SerdeFixtureGenerator extends Specification {
 
     static final Instant START = Instant.parse('2026-12-01T10:15:30.123456789Z')
@@ -85,6 +88,10 @@ class SerdeFixtureGenerator extends Specification {
     static final String CONFIG_JSON = '{"auths":{"registry.example.com":{"auth":"dXNlcjpwYXNzd29yZA=="}}}'
     static final String DOCKERFILE = 'FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml\n'
     static final String CONDAFILE = 'channels:\n- conda-forge\n- bioconda\ndependencies:\n- bioconda::samtools=1.21\n'
+
+    static String branch() {
+        'git rev-parse --abbrev-ref HEAD'.execute().text.trim()
+    }
 
     static PlatformId identity() {
         new PlatformId(new User(id: 1001, userName: 'user1', email: 'user1@example.com'), 200000000000001L, TOKEN, 'https://platform1.example.com/api', '4mKkJb8Zy0Vq2T', 300L)

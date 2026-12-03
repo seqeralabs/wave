@@ -49,7 +49,9 @@ import io.seqera.wave.tower.client.cache.ClientCache
 /**
  * Checks that the values in Redis written by a deployed Wave are read and written back
  * unchanged, see {@link SerdeFixtures}. Each fixtures directory is named after the key
- * prefix of its store, and is decoded with the same encoding strategy the store uses.
+ * prefix of its store without the {@code /vN} suffix, and is decoded with the same encoding
+ * strategy the store uses. A new store must be added to {@link #encoders()}: nothing fails
+ * when it is missing.
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */

@@ -1,9 +1,0 @@
-{
-    "creationTime": "2026-12-01T10:15:30.123456789Z",
-    "entryKey": "sc-6639a6da01a9a7c8_1",
-    "id": "f4ea9a52d30e",
-    "maxDuration": "900000000000",
-    "operationName": "scan-6639a6da01a9a7c8-1",
-    "type": "Scan",
-    "workDir": "/efs/wave/build/sc-6639a6da01a9a7c8_1"
-}

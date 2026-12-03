@@ -18,6 +18,7 @@
 
 package io.seqera.wave.serde
 
+import spock.lang.PendingFeature
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -29,7 +30,8 @@ import io.seqera.wave.service.persistence.postgres.Mapper
 
 /**
  * Checks that the records in the Postgres {@code data} columns written by a deployed Wave
- * are read and written back unchanged, see {@link SerdeFixtures}.
+ * are read and written back unchanged, see {@link SerdeFixtures}. A new table must be added
+ * to {@link #TABLES}: nothing fails when it is missing.
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
@@ -70,6 +72,24 @@ class PostgresRecordSerdeTest extends Specification {
 
         where:
         [TABLE, FILE] << fixtures()
+    }
+
+    /*
+     * 33 stage {@code wave_mirror} rows from 2025-05-26 store {@code platform} as an object,
+     * and master fails to read them with {@code Cannot construct instance of ContainerPlatform}.
+     * The fixture is kept outside {@code postgres/} so the directory check above still holds
+     * TODO link the follow-up ticket
+     */
+    @PendingFeature
+    def 'should read a mirror record with the platform stored as an object' () {
+        given:
+        def file = SerdeFixtures.ROOT.resolve('pending/wave_mirror-platform-object.json')
+
+        when:
+        def record = Mapper.fromJson(MirrorResult, file.text, [mirrorId: 'pending'])
+
+        then:
+        record.platform.toString() == 'linux/amd64'
     }
 
 }

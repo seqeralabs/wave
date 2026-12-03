@@ -1,9 +1,0 @@
-{
-  "expiresAt": 1796230242080,
-  "value": {
-    "@type": "io.seqera.wave.auth.RegistryAuth",
-    "realm": "https://quay.io/v2/auth",
-    "service": "quay.io",
-    "type": "Bearer"
-  }
-}
