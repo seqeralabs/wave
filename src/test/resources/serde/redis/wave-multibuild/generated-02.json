@@ -1,0 +1,34 @@
+{
+    "request": {
+        "amd64Cached": true,
+        "amd64TargetImage": "registry.example.com/wave/build:samtools-1.21--a19b55f186c23049",
+        "arm64Cached": false,
+        "arm64TargetImage": "registry.example.com/wave/build:samtools-1.21--005fbdca6836e40a",
+        "buildId": "bd-6639a6da01a9a7c8_1",
+        "containerId": "6639a6da01a9a7c8",
+        "creationTime": "2026-12-01T10:15:30.123456789Z",
+        "identity": {
+            "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl",
+            "orgId": 300,
+            "towerEndpoint": "https://platform1.example.com/api",
+            "user": {
+                "email": "user1@example.com",
+                "id": 1001,
+                "userName": "user1"
+            },
+            "workflowId": "4mKkJb8Zy0Vq2T",
+            "workspaceId": 200000000000001
+        },
+        "maxDuration": "900000000000",
+        "multiBuildId": "mb-6639a6da01a9a7c8",
+        "targetImage": "registry.example.com/wave/build:samtools-1.21--6639a6da01a9a7c8"
+    },
+    "result": {
+        "buildId": "bd-6639a6da01a9a7c8_1",
+        "digest": "sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+        "duration": "107879558966211",
+        "exitStatus": 0,
+        "logs": "done",
+        "startTime": "2026-12-01T10:15:30.123456789Z"
+    }
+}

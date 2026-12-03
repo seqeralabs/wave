@@ -1,0 +1,7 @@
+{
+  "@type": "HttpDigestStore",
+  "digest": "sha256:c447258d3b5887cc30a3ba7679ad5a171d90443c072e92961fa2308328a396ee",
+  "location": "https://platform1.example.com/releases/pkg/2/5/16/fusion-amd64.tar.gz",
+  "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+  "size": 59902986
+}

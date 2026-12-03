@@ -1,0 +1,9 @@
+{
+  "expiresAt": 1796231001549,
+  "value": {
+    "@type": "io.seqera.wave.auth.RegistryAuth",
+    "realm": "https://auth.docker.io/token",
+    "service": "registry.docker.io",
+    "type": "Bearer"
+  }
+}

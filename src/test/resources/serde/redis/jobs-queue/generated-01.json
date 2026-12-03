@@ -1,0 +1,9 @@
+{
+    "creationTime": "2026-12-01T10:15:30.123456789Z",
+    "entryKey": "registry.example.com/wave/build:samtools",
+    "id": "4513090b2713",
+    "maxDuration": "900000000000",
+    "operationName": "build-6639a6da01a9a7c8-1",
+    "type": "Build",
+    "workDir": "/efs/wave/build/bd-6639a6da01a9a7c8_1"
+}

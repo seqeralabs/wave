@@ -1,0 +1,45 @@
+{
+  "expiresAt": 1796298329676,
+  "value": {
+    "@type": "ListCredentialsResponse",
+    "credentials": [
+      {
+        "id": "OhbVrpoiVgRV5IfLBcbfno",
+        "provider": "aws"
+      },
+      {
+        "id": "GMbJmTPSIAoCLrZ3aWZkSB",
+        "provider": "azure"
+      },
+      {
+        "id": "vrjn9Wvgfygw2wMqZcUDIh",
+        "provider": "azure_entra"
+      },
+      {
+        "id": "7yfJs1ON43xKmTecQoXsf2",
+        "provider": "azure-cloud"
+      },
+      {
+        "id": "o3gyrDO1xkxwnQrS7RPeMO",
+        "provider": "container-reg",
+        "registry": "docker.io"
+      },
+      {
+        "id": "kIUpkDyr7OSJoRu1XXdo0c",
+        "provider": "google"
+      },
+      {
+        "id": "Zuzren68K4TunPFz46PDjq",
+        "provider": "github"
+      },
+      {
+        "id": "ipVJIqVLB5LzxoiGFfWd3h",
+        "provider": "ssh"
+      },
+      {
+        "id": "jOkYRBMeyyMDHqJ38aRUhR",
+        "provider": "ssh"
+      }
+    ]
+  }
+}

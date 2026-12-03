@@ -1,0 +1,7 @@
+{
+    "expiresAt": 1796120225128,
+    "value": {
+        "@type": "AwsEcrAuthToken",
+        "value": "fake-ecr-token"
+    }
+}

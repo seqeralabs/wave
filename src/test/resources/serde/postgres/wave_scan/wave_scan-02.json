@@ -1,0 +1,12 @@
+{
+  "logs": "Downloading layer sha256:0123456789ab\nCopying blob done\nWriting manifest to image destination\n",
+  "status": "FAILED",
+  "buildId": "bd-0d503053c97eaf7a_0",
+  "workDir": "file:///efs/wave/build/sc-1f0361deba950ba0_1/",
+  "duration": 75.10408711,
+  "exitCode": 1,
+  "platform": "linux/arm64",
+  "startTime": "2026-12-02T00:34:19.251214341Z",
+  "containerImage": "private.cr.stage-seqera.io/wave/build/stage:htslib-1.21_samtools-1.21_star-2.7.11b_gawk-5.1.0--0d503053c97eaf7a",
+  "vulnerabilities": []
+}
