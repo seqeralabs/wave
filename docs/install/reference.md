@@ -388,7 +388,7 @@ Wave can delete build, container request, mirror and scan records once they pass
 
 It also covers three cases worth knowing before you turn it on:
 
-- **Public builds, mirrors and scans are never deleted.** Their ids are derived from the content, so one row is shared by every organization and every anonymous user asking for the same image, and no organization's period may remove it. Only private records, whose ids are scoped to a tenant, expire under a period - together with container request records, which are one per token and never shared. Community images are public by definition and so are always exempt.
+- **Public builds, mirrors and scans are never deleted.** One row is shared by every organization and every anonymous user asking for the same image, and no organization's period may remove it. Only private records expire under a period - together with container request records, which are one per token and never shared. Community images are public by definition and so are always exempt. A private mirror is the exception to the rule that a record belongs to one organization: its id is random and its reuse goes by target image and digest, so two organizations writing the same image to the same repository share one row, and the first one's period deletes it.
 - **Records written before this release are never deleted.** The organization is recorded when the request is served, and there is no backfill, so an existing backlog stays where it is. Retention applies to what Wave stores from now on.
 - **A record whose organization could not be resolved is never deleted.** If Seqera Platform does not answer within the lookup budget while a request is being served, that record is stored without an organization, permanently.
 
