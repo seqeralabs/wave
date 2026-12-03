@@ -37,6 +37,7 @@ import io.seqera.wave.auth.RegistryCredentialsProvider
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
+import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContentType
 import io.seqera.wave.proxy.ProxyClient
@@ -432,6 +433,17 @@ class ContainerAugmenterTest extends Specification {
         and:
         config == new String(entry.bytes)
 
+    }
+
+    def 'should fail when image config has no rootfs' () {
+        given:
+        def config = '{"layers":[{"blob":"sha256:1111111111111111111111111111111111111111111111111111111111111111"}],"records":[]}'
+
+        when:
+        new ContainerAugmenter().updateImageConfig('foo/bar', config, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message.contains("Missing 'rootfs' entry in the config of image 'foo/bar'")
     }
 
     def 'should update image config with new layer v1' () {
