@@ -18,6 +18,7 @@
 
 package io.seqera.wave.service.persistence.postgres
 
+import java.sql.Connection
 import java.sql.SQLException
 import java.sql.Statement
 import javax.sql.DataSource
@@ -138,6 +139,9 @@ class PostgresSchemaService {
         createRetentionIndexes()
     }
 
+    /** Arbitrary, and only has to differ from the other advisory locks this database takes */
+    final static private long RETENTION_INDEX_LOCK = 8262962
+
     /**
      * CONCURRENTLY cannot run inside a transaction, and the driver sends a multi-statement string
      * as one, so each statement goes on its own. A build that fails leaves the index behind marked
@@ -147,21 +151,51 @@ class PostgresSchemaService {
         // the injected connection is transaction-bound, so this one comes from the pool itself
         try(final conn = dataSourceResolver.resolve(dataSource).getConnection()) {
             conn.setAutoCommit(true)
-            for( Map.Entry<String,String> entry : retentionIndexes.entrySet() ) {
-                try(final stmt = conn.createStatement()) {
-                    if( invalidIndex(stmt, entry.key) )
-                        stmt.execute("DROP INDEX CONCURRENTLY IF EXISTS ${entry.key}".toString())
-                    stmt.execute(entry.value)
+            // an index still being built also reads invalid, so one builder at a time: without this
+            // every other replica of a rolling deploy waits for that build, drops it and starts again
+            if( !acquireIndexLock(conn) ) {
+                log.debug "Another replica is building the retention indexes - skipping"
+                return
+            }
+            try {
+                for( Map.Entry<String,String> entry : retentionIndexes.entrySet() ) {
+                    try(final stmt = conn.createStatement()) {
+                        if( invalidIndex(stmt, entry.key) )
+                            stmt.execute("DROP INDEX CONCURRENTLY IF EXISTS ${entry.key}".toString())
+                        stmt.execute(entry.value)
+                    }
+                    catch (SQLException e) {
+                        // the index only makes the retention queries fast, and the next start retries
+                        // it: refusing to boot would take down a deployment not even using retention
+                        log.warn "Unable to create the index '${entry.key}' - retention queries will do a sequential scan - cause: ${e.message}"
+                    }
                 }
-                catch (SQLException e) {
-                    // the index only makes the retention queries fast, and the next start retries
-                    // it: refusing to boot would take down a deployment not even using retention
-                    log.warn "Unable to create the index '${entry.key}' - retention queries will do a sequential scan - cause: ${e.message}"
-                }
+            }
+            finally {
+                releaseIndexLock(conn)
             }
         }
         catch (SQLException e) {
             log.warn "Unable to create the retention indexes - retention queries will do a sequential scan - cause: ${e.message}"
+        }
+    }
+
+    /** Not the blocking lock: a replica that waited would hold up the deploy for a build it does not need */
+    private static boolean acquireIndexLock(Connection conn) {
+        try(final stmt = conn.createStatement()) {
+            try(final rs = stmt.executeQuery("SELECT pg_try_advisory_lock(${RETENTION_INDEX_LOCK})".toString())) {
+                return rs.next() && rs.getBoolean(1)
+            }
+        }
+    }
+
+    private static void releaseIndexLock(Connection conn) {
+        try(final stmt = conn.createStatement()) {
+            stmt.execute("SELECT pg_advisory_unlock(${RETENTION_INDEX_LOCK})".toString())
+        }
+        catch (SQLException e) {
+            // the lock is on this connection, so closing it releases the lock anyway
+            log.debug "Unable to release the retention index lock - cause: ${e.message}"
         }
     }
 
