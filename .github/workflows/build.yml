@@ -60,10 +60,11 @@ jobs:
         id: detect-release
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
+          EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
         run: |
-          # Only direct pushes whose first line tags `[release]` or `[preview]` build an image.
-          # Squash merges append "(#NNN)" and merge commits start with "Merge pull request #NNN" —
+          # Every master push builds a development image (is_dev below). Otherwise, only direct pushes
+          # whose first line tags `[release]` or `[preview]` build an image. Squash merges append "(#NNN)" and merge commits start with "Merge pull request #NNN" —
           # both must be excluded so a PR body mentioning the tag does not trigger anything.
           first_line=$(printf '%s\n' "$COMMIT_MSG" | head -n1)
 
@@ -93,14 +94,26 @@ jobs:
 
           # [preview] mirrors [release] but only pushes to the internal (dev) ECR, from any branch,
           # so features can be built and validated without surfacing in customer-deployed locations.
-          # Build the image once whenever we are going to push it somewhere.
+          # do_build resolves the VERSION tag of these two images; the development image is tagged by commit.
           do_build=false
           if [[ "$is_preview" == "true" || "$is_publish" == "true" ]]; then
             do_build=true
           fi
 
-          echo "release=$is_release preview=$is_preview publish=$is_publish build=$do_build ref=$REF"
+          # Every push to master also publishes a development image tagged by commit, whatever the
+          # commit message. tower-dev follows it with argocd-image-updater (platform-deployment
+          # argo-config/applicationset-wave.yaml), so dev always runs the latest master.
+          # A [release] commit skips it: its steps would run before the publish, so a failure there,
+          # or a re-run hitting the immutable tag, would block the release. The next master push
+          # brings dev up to date.
+          is_dev=false
+          if [[ "$EVENT" == "push" && "$REF" == "refs/heads/master" && "$is_publish" == "false" ]]; then
+            is_dev=true
+          fi
+
+          echo "release=$is_release preview=$is_preview publish=$is_publish build=$do_build dev=$is_dev ref=$REF"
           echo "is_preview=$is_preview" >> "$GITHUB_OUTPUT"
+          echo "is_dev=$is_dev" >> "$GITHUB_OUTPUT"
           echo "is_publish=$is_publish" >> "$GITHUB_OUTPUT"
           echo "do_build=$do_build" >> "$GITHUB_OUTPUT"
 
@@ -149,7 +162,8 @@ jobs:
         run: |
           sudo rm -rf /home/runner/work/wave/wave/build-workspace
 
-      # A [preview] pushes the image to the internal (dev) ECR below; a [release] on master/release-*
+      # A [preview], and every master push but a [release], pushes an image to the internal (dev) ECR
+      # below; a [release] on master/release-*
       # promotes it to the enterprise repo + maven. The image is built and pushed by `jib` directly to
       # the registry: `jibDockerBuild` loads a single-platform image into the local daemon, which
       # would drop the arm64 variant declared in build.gradle.
@@ -183,14 +197,14 @@ jobs:
         if: "steps.detect-release.outputs.is_publish == 'true'"
         run: make -C soci-indexer release registry=public.cr.seqera.io/wave
 
-      # --- Internal (dev) ECR push: [preview] only, any branch ---
+      # --- Internal (dev) ECR push: [preview] from any branch, development image from master ---
       # Lets features be built from any branch and pulled into dev/testing without reaching a
       # customer-deployed location. Inlined from seqeralabs/actions/push because that action is
       # private and wave is public (SEC-1409). Two-step role chain: gha-seqeralabs-action-role ->
       # gha-generic-internal-pusher. The repository is carried from the OIDC claim into a session
       # tag by the role trust, so the chained role may only push to internal/<org>/<repo>/*.
       - name: Configure AWS credentials for internal action role
-        if: "steps.detect-release.outputs.is_preview == 'true'"
+        if: "steps.detect-release.outputs.is_preview == 'true' || steps.detect-release.outputs.is_dev == 'true'"
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: eu-west-2
@@ -198,7 +212,7 @@ jobs:
           role-session-name: GitHubActions-${{ github.run_id }}
 
       - name: Configure AWS credentials for internal pusher
-        if: "steps.detect-release.outputs.is_preview == 'true'"
+        if: "steps.detect-release.outputs.is_preview == 'true' || steps.detect-release.outputs.is_dev == 'true'"
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: eu-west-2
@@ -208,7 +222,7 @@ jobs:
 
       - name: Login to internal Amazon ECR
         id: login-ecr-internal
-        if: "steps.detect-release.outputs.is_preview == 'true'"
+        if: "steps.detect-release.outputs.is_preview == 'true' || steps.detect-release.outputs.is_dev == 'true'"
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
       - name: Push image to internal ECR
@@ -222,6 +236,23 @@ jobs:
           REMOTE=${{ steps.login-ecr-internal.outputs.registry }}/internal/${{ github.repository }}/server:$PREVIEW_TAG
           ./gradlew -PjibRepo="$REMOTE" jib
           echo "Pushed preview image: $REMOTE"
+        env:
+          GRADLE_OPTS: '-Dorg.gradle.daemon=false'
+
+      # Tagged by commit only, like sched's development image, so argocd-image-updater can follow
+      # master with `allow-tags: regexp:^[a-f0-9]{7}$` and never picks up a branch preview, which goes
+      # to the `server` repository above. Tags are immutable, so re-running the job for the same
+      # commit fails here: the image is already published.
+      # The updater's `newest-build` picks the latest image creation time, which build.gradle sets
+      # to now. Master runs overlap and can be re-run later, so an older commit could finish last
+      # and roll dev back; the commit time keeps the images in master order.
+      - name: Push development image to internal ECR
+        if: "steps.detect-release.outputs.is_dev == 'true'"
+        run: |
+          set -euo pipefail
+          REMOTE=${{ steps.login-ecr-internal.outputs.registry }}/internal/${{ github.repository }}/server/development:${GITHUB_SHA::7}
+          ./gradlew -PjibRepo="$REMOTE" -Djib.container.creationTime="$(git log -1 --format=%cI)" jib
+          echo "Pushed development image: $REMOTE"
         env:
           GRADLE_OPTS: '-Dorg.gradle.daemon=false'
 
