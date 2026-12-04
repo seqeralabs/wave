@@ -380,6 +380,51 @@ Wave deletes build job resources and work directories after builds complete. Con
 `wave.cleanup.run-interval` *(optional)*
 : Interval between cleanup runs (default: `30s`).
 
+### Data retention
+
+Wave can delete build, container request, mirror and scan records once they pass their organization's retention period, together with the build logs, Conda lock files and scan reports they point at.
+
+**The period is not set here.** An organization administrator sets it in Seqera Platform, and Wave is told it on the workspace listing it already calls while serving a request. There is no deployment-wide period: a record that belongs to no organization, or to one that has set no period, is never deleted, at any age. That covers anonymous requests, personal workspaces and any Wave not paired with a Platform.
+
+It also covers three cases worth knowing before you turn it on:
+
+- **Public builds, mirrors and scans are never deleted.** One row is shared by every organization and every anonymous user asking for the same image, and no organization's period may remove it. Only private records expire under a period - together with container request records, which are one per token and never shared. Community images are public by definition and so are always exempt. A private mirror is the exception to the rule that a record belongs to one organization: its id is random and its reuse goes by target image and digest, so two organizations writing the same image to the same repository share one row, and the first one's period deletes it.
+- **Records written before this release are never deleted.** The organization is recorded when the request is served, and there is no backfill, so an existing backlog stays where it is. Retention applies to what Wave stores from now on.
+- **A record whose organization could not be resolved is never deleted.** If Seqera Platform does not answer within the lookup budget while a request is being served, that record is stored without an organization, permanently.
+
+:::warning
+Deletion is permanent. Records and objects removed by retention cannot be recovered, and Wave keeps no copy of them elsewhere. Shortening an organization's period deletes data already held.
+:::
+
+`wave.retention.enabled` *(optional)*
+: Whether records past their organization's retention period are deleted. When `false`, no record is ever removed (default: `false`).
+
+`wave.retention.interval` *(optional)*
+: Interval between retention runs (default: `1h`).
+
+`wave.retention.batch-size` *(optional)*
+: Maximum number of records deleted per batch within a run (default: `1000`).
+
+`wave.retention.policy-refresh-window` *(optional)*
+: How long a replica goes without asking Seqera Platform again about an organization it has already asked about (default: `5m`). This bounds how long a changed period goes unseen while the organization's members are using Wave. Lowering it costs one more workspace listing per organization per window; raising it widens that gap.
+
+`wave.retention.policy-max-age` *(optional)*
+: How long a period Wave has been told stays usable (default: `24h`). A run reaching an organization whose period was last seen longer ago than this skips it rather than deleting on a stale value. It must not be shorter than `wave.retention.policy-refresh-window`, or the stored period would expire while a replica still believed it was fresh, and Wave refuses to start.
+
+:::note
+These two settings bound how long a **replaced** period keeps being applied; they do not prevent it. After an organization extends its retention, runs can keep deleting on the old period for up to `wave.retention.policy-refresh-window` while its members are using Wave, and for up to `wave.retention.policy-max-age` when they are not. Plan a legal hold around that window rather than assuming the change takes effect at once.
+:::
+
+:::note
+Wave only learns an organization's period while its members are using Wave, and only from requests made under one of its workspaces - a request against a personal workspace refreshes nothing. An organization none of whose members has made such a request within `wave.retention.policy-max-age` is skipped until one does.
+:::
+
+:::note
+A record type is skipped when the service that owns its objects is disabled, so that the objects are not left behind: build records are kept when `wave.build.enabled` is `false`, and scan records when `wave.scan.enabled` is `false`.
+:::
+
+When Wave deletes a record but the object it points at cannot be removed, the object is left behind and nothing collects it later. A bucket lifecycle rule is not a backstop for it: object keys carry no organization, so an age-based rule on `wave.build.logs.path`, `wave.build.locks.path` or the scan reports path would also delete the logs, lock files and reports of the public builds, community images and unowned records that retention keeps. Collecting the leftovers needs a sweep that checks whether the record still exists.
+
 ### Build process logs
 
 Configure how Wave stores and delivers build logs from containers and Kubernetes pods. You can retrieve these logs later or include them in build completion emails.

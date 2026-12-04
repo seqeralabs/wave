@@ -258,6 +258,22 @@ class RecordAccessServiceTest extends Specification {
         waited < RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 2
     }
 
+    def 'should return the whole listing for the retention refresh' () {
+        given: 'a caller who belongs to two organisations'
+        def who = new PlatformId(new User(id: 7), 10L, 'tok', EP)
+        def rows = listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])
+
+        expect: 'the listing comes back whole, so one submit can refresh every period the caller sees'
+        svc(null, rows).workspacesOf(who).orgsAndWorkspaces.size() == 2
+        and: 'and still answers which organisation owns the workspace the request names'
+        svc(null, rows).workspacesOf(who).orgIdOf(10L) == 100L
+
+        and: 'an anonymous identity is never asked about'
+        svc(null).workspacesOf(null) == null
+        and: 'and an unreachable Platform is simply unknown, not a refusal'
+        svc(null).workspacesOf(who) == null
+    }
+
     def 'should resolve the organisation of the workspace a request names' () {
         given:
         def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
