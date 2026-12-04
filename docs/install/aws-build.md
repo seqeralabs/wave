@@ -292,6 +292,29 @@ Configuration notes:
 - Keep `storageClassName: ""` on both volumes and both claims. Each volume is bound to its claim by hand, so no storage class is needed, and a claim that omits the field is given the cluster's default class and then never binds to its volume.
 - The EFS security group must allow inbound and outbound NFS traffic (port `2049`) from the EKS worker nodes.
 
+### File system permissions
+
+The root directory of a new EFS file system is owned by `root` with mode `755`. A pod that runs as a non-root user, for example with `runAsUser` in its `securityContext`, can't write to it, and builds fail with `Permission denied` on the workspace. The Wave pod and the build pods can also run as different users, and all of them write to the same workspace.
+
+The simplest fix is an [EFS access point](https://docs.aws.amazon.com/efs/latest/ug/efs-access-points.html) that sets the POSIX user for every client of the volume, build pods included, and creates its root directory with the right owner. Create it with the user of the Wave pod, and mount it instead of the file system root:
+
+```bash
+aws --region "$AWS_REGION" efs create-access-point \
+  --file-system-id "<efs-id>" \
+  --posix-user Uid=<wave-uid>,Gid=<wave-gid> \
+  --root-directory "Path=/wave,CreationInfo={OwnerUid=<wave-uid>,OwnerGid=<wave-gid>,Permissions=755}"
+```
+
+Replace `<wave-uid>` and `<wave-gid>` with the user and group the Wave pod runs as. Then reference the access point in the `volumeHandle` of both volumes, in the `<efs-id>::<access-point-id>` format of the EFS CSI driver:
+
+```yaml
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "<efs-id>::<access-point-id>"
+```
+
+If you don't use an access point, mount the file system once from an instance in the VPC and change the owner or the permissions of its root directory so that every user that writes to the workspace can do so.
+
 ## Create the build RBAC
 
 The Wave build service creates and manages build pods. The following manifest creates two resources:
