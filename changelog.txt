@@ -1,5 +1,5 @@
 # Wave changelog
-1.46.0 - 1 Dec 2026
+1.46.0 - 4 Dec 2026
 - Record the owner and visibility of Wave records, with tenant-scoped build and scan ids (#1280) [42863ed62]
 - Sign viewers in through the record's own Platform for private view pages (#1285) [6e2b48127]
 - Add the /v1 read API that applies the access check, deprecating v1alpha1 and v1alpha2 (#1286) [1b8d80570]
@@ -7,7 +7,9 @@
 - Flatten the access check and deliver its refusal messages (#1308) [0d7e73c22]
 - Key the scan id on the normalised image so a failed scan is retried (#1298) [b8a48ab50]
 - Stop writing the Platform access token to the logs (#1317) [48a8e179b]
+- Report a bad request when the image config has no rootfs (#1340) [4f0b35e6e]
 - Run the build on the prod Seqera Intelligent Compute runners (#1316) [8bf497128]
+- Upgrade Micronaut platform to 5.2.8 (#1328) [8da23cb8f]
 - Update module github.com/moby/buildkit to v0.35.1 (#1327) [408be7d68]
 - Update dependency io.micronaut.platform:micronaut-platform to v4.10.25 (#1324) [5fbe72015]
 - Update gradle minor and patch (#1326) [95bc2d6f6]
