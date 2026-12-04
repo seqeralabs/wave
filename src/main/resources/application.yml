@@ -25,6 +25,11 @@ micronaut:
     port: "${WAVE_SERVER_PORT:9090}"
     # https://docs.micronaut.io/latest/guide/#atBlocking
     thread-selection: AUTO
+    # Micronaut 5 only hands an @ExecuteOn method to its executor when the calling thread is marked
+    # non-blocking. Event loops set with `micronaut.netty.event-loops.default`, as the deployments do,
+    # are not marked, so websocket handlers such as PairingWebSocket would run on the event loop.
+    # false always hands them off, as Micronaut 4 did
+    redispatch-non-blocking-only: false
     # note this should be >= the build timeout (which is 15 minutes) see below
     idle-timeout: 910s
   views :
@@ -115,8 +120,29 @@ wave:
     s5cmdImage: public.cr.seqera.io/wave/s5cmd:v2.3.0
 ---
 jackson:
-  serialization:
-    writeDatesAsTimestamps: false
+  # Micronaut 5 builds its mapper on Jackson 3, whose defaults would change Wave's wire format and
+  # reject payloads Micronaut 4 accepted; these keys restore the Jackson 2 behaviour.
+  # JacksonConfigurationTest checks each one takes effect.
+  date-time-features:
+    write-dates-as-timestamps: false
+    # a Duration is written as seconds (90.005000000), not ISO-8601 (PT1M30.005S)
+    write-durations-as-timestamps: true
+  mapper-features:
+    # declaration order, not alphabetical
+    sort-properties-alphabetically: false
+    use-getters-as-setters: true
+    allow-final-fields-as-mutators: true
+    # Jackson 2 only bound creator parameters by name through jackson-module-parameter-names,
+    # which Wave never had on its classpath
+    detect-parameter-names: false
+    fix-field-name-upper-case-prefix: false
+  deserialization-features:
+    fail-on-null-for-primitives: false
+    fail-on-trailing-tokens: false
+  # enums by name(), not toString()
+  enum-features:
+    read-enums-using-to-string: false
+    write-enums-using-to-string: false
 ---
 logger:
   levels:

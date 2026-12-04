@@ -1,0 +1,45 @@
+{
+    "buildId": "bd-6639a6da01a9a7c8_1",
+    "containerImage": "registry.example.com/wave/build:samtools-1.21--6639a6da01a9a7c8",
+    "duration": "107879557632211",
+    "exitCode": 0,
+    "mirrorId": "mr-6639a6da01a9a7c8_1",
+    "owner": {
+        "orgId": 300,
+        "towerEndpoint": "https://platform1.example.com/api",
+        "userId": 1001,
+        "workspaceId": 200000000000001
+    },
+    "platform": {
+        "platforms": [
+            {
+                "arch": "amd64",
+                "os": "linux"
+            }
+        ]
+    },
+    "requestId": "0a1b2c3d4e5f",
+    "scanId": "sc-6639a6da01a9a7c8_1",
+    "startTime": "2026-12-01T10:15:30.123456789Z",
+    "status": "SUCCEEDED",
+    "visibility": "private",
+    "vulnerabilities": [
+        {
+            "fixedVersion": "1.0.1",
+            "id": "CVE-2024-1234",
+            "installedVersion": "1.0.0",
+            "pkgName": "libfoo",
+            "primaryUrl": "https://avd.aquasec.com/nvd/cve-2024-1234",
+            "severity": "HIGH",
+            "title": "A test vulnerability"
+        },
+        {
+            "id": "CVE-2024-5678",
+            "installedVersion": "2.0",
+            "pkgName": "libbar",
+            "severity": "LOW",
+            "title": "Another one"
+        }
+    ],
+    "workDir": "/efs/wave/build/sc-6639a6da01a9a7c8_1"
+}

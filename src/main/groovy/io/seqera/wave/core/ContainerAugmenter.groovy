@@ -597,8 +597,9 @@ class ContainerAugmenter {
         // turn the json string into a json map
         // and append the new layer
         final manifest = new JsonSlurper().parseText(imageConfig) as Map
-        final rootfs = manifest.rootfs as Map
-        final layers = rootfs.diff_ids as List
+        final layers = (manifest.rootfs as Map)?.diff_ids as List
+        if( layers==null )
+            throw new BadRequestException("Missing 'rootfs' entry in the config of image '$imageName' - make sure it's a container image and not an OCI artifact such as a build cache")
 
         for( ContainerLayer it : containerConfig.layers ) {
             layers.add( it.tarDigest )

@@ -1,0 +1,29 @@
+{
+    "buildId": "bd-6639a6da01a9a7c8_1",
+    "configJson": "{\"auths\":{\"registry.example.com\":{\"auth\":\"dXNlcjpwYXNzd29yZA==\"}}}",
+    "containerImage": "registry.example.com/wave/build:samtools-1.21--6639a6da01a9a7c8",
+    "mirrorId": "mr-6639a6da01a9a7c8_1",
+    "owner": {
+        "orgId": 300,
+        "towerEndpoint": "https://platform1.example.com/api",
+        "userId": 1001,
+        "workspaceId": 200000000000001
+    },
+    "platform": {
+        "platforms": [
+            {
+                "arch": "amd64",
+                "os": "linux"
+            }
+        ]
+    },
+    "requestId": "0a1b2c3d4e5f",
+    "scanId": "sc-6639a6da01a9a7c8_1",
+    "startTime": "2026-12-01T10:15:30.123456789Z",
+    "status": "PENDING",
+    "visibility": "private",
+    "vulnerabilities": [
+        
+    ],
+    "workDir": "/efs/wave/build/sc-6639a6da01a9a7c8_1"
+}

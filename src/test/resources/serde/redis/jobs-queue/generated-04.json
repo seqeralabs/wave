@@ -1,0 +1,9 @@
+{
+    "creationTime": "2026-12-01T10:15:30.123456789Z",
+    "entryKey": "s3://wave-cache/blobs/sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+    "id": "bbb44b6aae65",
+    "launchTime": "2026-12-01T10:15:30.123456789Z",
+    "maxDuration": "300000000000",
+    "operationName": "transfer-6639a6da01a9a7c8",
+    "type": "Transfer"
+}

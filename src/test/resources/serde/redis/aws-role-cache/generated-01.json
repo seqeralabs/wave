@@ -1,0 +1,10 @@
+{
+    "expiresAt": 1796120225128,
+    "value": {
+        "@type": "AwsStsCredentials",
+        "accessKeyId": "fake-access-key-id",
+        "expirationEpochMilli": 1796120225128,
+        "secretAccessKey": "fake-secret-access-key",
+        "sessionToken": "fake-session-token"
+    }
+}

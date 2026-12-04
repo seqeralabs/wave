@@ -32,6 +32,7 @@ WAVE_JVM_OPTS="${WAVE_JVM_OPTS:-\
 exec java \
   -Dfile.encoding=UTF-8 \
   -Dcom.sun.security.enableAIAcaIssuers=true \
+  -Dgroovy.truth.file.exists.enabled=false \
   --add-opens java.base/java.lang=ALL-UNNAMED \
   --add-opens java.base/java.math=ALL-UNNAMED \
   --add-opens java.base/java.net=ALL-UNNAMED \

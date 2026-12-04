@@ -1,0 +1,21 @@
+{
+    "digest": "sha256:31fb22a6ee38909fb82c4d265ef3ac6123579f958a90c89881e041611840940f",
+    "sourceImage": "123456789012.dkr.ecr.eu-west-2.amazonaws.com/org7/image9:salmon--cd3d61ceacd8d4b0",
+    "targetImage": "docker.io/org7/image9:salmon--cd3d61ceacd8d4b0",
+    "creationTime": "2024-12-02T17:55:48.577670302Z",
+    "offsetId": "+01:00",
+    "userName": "user9",
+    "userEmail": "user10@example.com",
+    "userId": 1009,
+    "status": "COMPLETED",
+    "duration": 199.230725520,
+    "exitCode": 0,
+    "logs": "Downloading layer sha256:0123456789ab\nCopying blob done\nWriting manifest to image destination\n",
+    "owner": {
+        "towerEndpoint": "https://platform1.example.com/api",
+        "userId": 1001,
+        "workspaceId": 200000000000001,
+        "orgId": 300
+    },
+    "visibility": "private"
+}
