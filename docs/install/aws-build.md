@@ -239,6 +239,41 @@ aws --region "$AWS_REGION" eks create-pod-identity-association \
 
 Pods read the association when they start, so restart the Wave pod after creating it. The blob cache doesn't use either option, it needs [static credentials](reference.md#blob-cache).
 
+### ECR registry credentials
+
+Wave doesn't push to ECR with the identity of its pod. It exchanges the `wave.registries.<ecr-host>` credentials of [Enable build features](#enable-build-features) for an ECR token. With an IAM role, set `username` to the ARN of the role and `password` to the external ID Wave uses when it assumes it. The ECR statements of the policy above belong on that role, not on the role of the Wave pod.
+
+The role Wave assumes needs a trust policy that allows the role of the Wave pod to call `sts:AssumeRole` with the external ID. If the Wave pod uses EKS Pod Identity, the pod's session carries tags and the trust policy needs a second statement for `sts:TagSession`. A `sts:TagSession` call doesn't carry the external ID, so it must not have the `sts:ExternalId` condition:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<aws-account-id>:role/<wave-config-name>" },
+      "Action": "sts:AssumeRole",
+      "Condition": { "StringEquals": { "sts:ExternalId": "<external-id>" } }
+    },
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<aws-account-id>:role/<wave-config-name>" },
+      "Action": "sts:TagSession"
+    }
+  ]
+}
+```
+
+The permissions policy of the role of the Wave pod must allow both actions on the ECR role:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["sts:AssumeRole", "sts:TagSession"],
+  "Resource": "arn:aws:iam::<aws-account-id>:role/<ecr-role-name>"
+}
+```
+
 ## Configure EFS storage
 
 Builds and scans share a ReadWriteMany workspace on EFS. Create an EFS file system in the same VPC as the cluster, install the [AWS EFS CSI driver](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html), then define the storage resources.
