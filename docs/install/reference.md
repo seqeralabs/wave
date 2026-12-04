@@ -345,8 +345,9 @@ Configure how Wave builds container images and manages build logs.
   Keep `micronaut.server.idle-timeout` (default: `910s`) equal to or longer than this value.
 
 `wave.build.trusted-timeout` *(optional)*
-: Maximum duration for the build process when you are authenticated and freeze mode is enabled (default: `10m`).
-  If set to less than `wave.build.timeout`, the longer `wave.build.timeout` value is used.
+: Maximum duration for the build process when you are authenticated and freeze mode is enabled (default: `900s`, the same as `wave.build.timeout`).
+  If set to less than `wave.build.timeout`, the longer `wave.build.timeout` value is used, and Wave logs a warning at startup.
+  A value longer than `wave.build.timeout` also needs a `micronaut.server.idle-timeout` equal to or longer than it.
 
 `wave.build.workspace` *(required when builds are enabled)*
 : Path to the directory used by Wave to store artifacts such as Containerfiles, Trivy cache for scan, Buildkit context, and authentication configuration files.

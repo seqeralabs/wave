@@ -101,6 +101,9 @@ wave:
     condasplit-image: "public.cr.seqera.io/wave/condasplit:v5"
     # note changing this should be matching the micronaut.server.idle-timeout (see above)
     timeout: 900s
+    # must not be shorter than the build timeout: the default of 10m in `BuildConfig` is, and logs
+    # a warning at every startup. Raising it also needs a longer `micronaut.server.idle-timeout`
+    trusted-timeout: 900s
     status:
       delay: 5s
       duration: 90m
