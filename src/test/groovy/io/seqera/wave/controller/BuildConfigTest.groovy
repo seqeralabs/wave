@@ -48,6 +48,20 @@ class BuildConfigTest extends Specification {
         config.singularityImage == 'foo'
     }
 
+    def 'should not default the trusted timeout to less than the build timeout' () {
+        given:
+        def ctx = ApplicationContext.run()
+
+        when:
+        def config = ctx.getBean(BuildConfig)
+        then:
+        config.defaultTimeout == Duration.ofSeconds(900)
+        config.trustedTimeout >= config.defaultTimeout
+
+        cleanup:
+        ctx.close()
+    }
+
     def 'should return default conda layers image' () {
         given:
         def ctx = ApplicationContext.run()
