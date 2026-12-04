@@ -323,7 +323,7 @@ class ViewController {
 
     Map<String,?> renderBuildsView(List<WaveBuildRecord> results) {
         // create template binding
-        final bindingMap = new HashMap<String, ?>(3)
+        final bindingMap = new HashMap<String, Object>(3)
         if( results ) {
             bindingMap.put("build_image", results[0].targetImage)
             bindingMap.put("build_format", results[0].format?.render() ?: 'Docker')
@@ -468,7 +468,7 @@ class ViewController {
         final resp = httpClient.retrieve(post, SubmitContainerTokenResponse)
 
         // Use Mono to handle the Publisher and create a Publisher<HttpResponse>
-        return Mono.create { sink ->
+        return Mono.<HttpResponse>create { sink ->
             resp.subscribe(new Subscriber<SubmitContainerTokenResponse>() {
 
                 @Override
@@ -557,7 +557,7 @@ class ViewController {
 
     Map<String,?> renderScansView(List<WaveScanRecord> results) {
         // create template binding
-        final bindingMap = new HashMap<String, ?>(3)
+        final bindingMap = new HashMap<String, Object>(3)
         if( results ) {
             bindingMap.put("scan_container_image", results[0].containerImage)
             final binding = new ArrayList<Map<String,String>>()

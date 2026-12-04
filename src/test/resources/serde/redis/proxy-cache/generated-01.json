@@ -1,0 +1,16 @@
+{
+    "expiresAt": 1796120225128,
+    "value": {
+        "@type": "DelegateResponse",
+        "headers": {
+            "Location": [
+                "https://cache.example.com/blob"
+            ],
+            "Content-Length": [
+                "0"
+            ]
+        },
+        "location": "https://cache.example.com/v2/library/ubuntu/blobs/sha256:6639a6da01a9a7c8241be9930d1dbf8091c0a0def48958481d01498d162aadcb",
+        "statusCode": 307
+    }
+}

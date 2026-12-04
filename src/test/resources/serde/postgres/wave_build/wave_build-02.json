@@ -1,0 +1,20 @@
+{
+  "digest": "sha256:6505d6ced093013665c267f3f68ce059cfedf7c6dff42f6ba801764185fb2565",
+  "format": "DOCKER",
+  "scanId": "sc-926ded61693d8bb7_1",
+  "userId": 1002,
+  "duration": 318.448094602,
+  "offsetId": "Z",
+  "platform": "linux/amd64",
+  "userName": "user2",
+  "requestIp": "192.0.2.2",
+  "startTime": "2026-11-27T09:32:19.377212177Z",
+  "userEmail": "user2@example.com",
+  "dockerFile": "FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y procps\n",
+  "exitStatus": 0,
+  "compression": {
+    "mode": "estargz",
+    "force": true
+  },
+  "targetImage": "ghcr.io/org1/image1:18cc9426a9bab6dd"
+}

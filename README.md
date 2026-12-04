@@ -35,7 +35,7 @@ container registry where the image is stored, while the instrumented layers are 
 
 ### Requirements
 
-* Java 21 or later
+* Java 25 or later
 * Linux or macOS
 * Redis 6.2 (or later)
 * Docker engine (for development)

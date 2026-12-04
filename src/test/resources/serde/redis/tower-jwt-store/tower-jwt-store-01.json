@@ -1,0 +1,8 @@
+{
+  "bearer": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.zY-DuX76hBwVks783lFBxL28UlO2wzDNzYZDuX76hBw",
+  "createdAt": "2026-12-02T12:20:58.001645970Z",
+  "endpoint": "https://platform6.example.com/api",
+  "key": "112e59cb8ee9d905164b21e98cfa83a0",
+  "refresh": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.JuFJ5_slJfId_q4MMacS7k-Q50PwK_aTJuFJ5QslJfI",
+  "updatedAt": "2026-12-02T15:20:58.670634166Z"
+}

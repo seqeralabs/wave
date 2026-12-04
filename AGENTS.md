@@ -52,13 +52,14 @@ Wave requires several environment variables for registry authentication:
 - Uses Micronaut's configuration system with property injection
 
 ## Technology Stack
-- **Framework**: Micronaut 4.10.6 with Netty runtime
-- **Language**: Groovy with Java 21+
+- **Framework**: Micronaut 5 with Netty runtime
+- **Language**: Groovy 5 on Java 25 (`wave-api` and `wave-utils` target Java 17 and test on Groovy 4 for their clients)
+- **JSON**: Micronaut's HTTP mapper is Jackson 3; `application.yml` restores the Jackson 2 wire format, checked by `JacksonConfigurationTest`
 - **Build Tool**: Gradle with custom conventions
 - **Container**: JIB for multi-platform builds (AMD64/ARM64)
 - **Database**: PostgreSQL with HikariCP connection pooling
 - **Cache**: Redis with Jedis client
-- **Testing**: Spock 2 framework
+- **Testing**: Spock 2.5 (groovy-5.0)
 - **Metrics**: Micrometer with Prometheus
 - **Security**: JWT authentication for Tower integration
 

@@ -1,0 +1,33 @@
+{
+    "user": {
+        "id": 1003,
+        "userName": "user3",
+        "email": "user3@example.com"
+    },
+    "workspaceId": 200000000000009,
+    "containerFile": "FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y\nUSER root\nENV PATH=\"$MAMBA_ROOT_PREFIX/bin:$PATH\"\n",
+    "containerConfig": {
+        "layers": [
+            
+        ]
+    },
+    "condaFile": "channels:\n- conda-forge\n- bioconda\ndependencies:\n- bioconda::multiqc=1.27.1\n",
+    "platform": "linux/amd64",
+    "towerEndpoint": "https://api.cloud.stage-seqera.io",
+    "buildRepository": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/org5/build",
+    "cacheRepository": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/org5/image7",
+    "fingerprint": "64737fe9ac196f2e3a4b923b44cafd6d",
+    "timestamp": "2026-10-16T12:07:43.342244456Z",
+    "zoneId": "Z",
+    "ipAddress": "192.0.2.19",
+    "sourceImage": "123456789012.dkr.ecr.eu-west-1.amazonaws.com/org5/build:multiqc-1.27.1--ae63f121742c9390",
+    "sourceDigest": "sha256:ef27fb0ec15d952a32848ededc5c1d3b27ca352b1eacef155c27579e3747999c",
+    "waveImage": "wave.stage-seqera.io/wt/c75ff2d9240d/org5/build:multiqc-1.27.1--ae63f121742c9390",
+    "waveDigest": "sha256:ef27fb0ec15d952a32848ededc5c1d3b27ca352b1eacef155c27579e3747999c",
+    "expiration": "2026-10-17T00:07:43.911038616Z",
+    "buildId": "bd-ae63f121742c9390_1",
+    "buildNew": true,
+    "freeze": false,
+    "mirror": false,
+    "scanId": "sc-66111041f480edb2_1"
+}
