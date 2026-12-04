@@ -69,7 +69,11 @@ aws --region "$AWS_REGION" ecr create-repository --repository-name wave/build
 aws --region "$AWS_REGION" ecr create-repository --repository-name wave/cache
 ```
 
-ECR does not auto-create repositories. Both must exist before Wave first pushes to them. If you point builds or mirroring at a registry other than ECR, check its rules first. See [Registry pre-creation](reference.md#registry-pre-creation) for the per-registry matrix, and [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) when a push fails partway through.
+ECR does not auto-create repositories. Both must exist before Wave first pushes to them.
+
+Mirroring needs one more repository for every image you mirror. Wave pushes a mirrored image to the `buildRepository` of the request followed by the path of the source image, for example `<aws-account-id>.dkr.ecr.<aws-region>.amazonaws.com/wave/mirror` and `library/alpine:3.20` give the repository `wave/mirror/library/alpine`. If that repository doesn't exist, the mirror job fails with `name unknown: repository ... does not exist`. Create each repository before you request the mirror, keep them under the `repository/wave/*` resource of the policy below or adapt it, or use an [ECR repository creation template](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-creation-templates.html) together with the `ecr:CreateRepository` permission, so the first push creates it.
+
+If you point builds or mirroring at a registry other than ECR, check its rules first. See [Registry pre-creation](reference.md#registry-pre-creation) for the per-registry matrix, and [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) when a push fails partway through.
 
 ## Create the S3 bucket
 
