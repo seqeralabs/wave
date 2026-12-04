@@ -45,7 +45,7 @@ class S3ClientFactory {
     private String awsRegion;
 
     @Singleton
-    @Requires(property = 'wave.blobCache.enabled', value = 'true')
+    @Requires(property = 'wave.blob-cache.enabled', value = 'true')
     @Named('BlobS3Client')
     S3Client cloudflareS3Client(BlobCacheConfig blobConfig) {
         final creds = AwsBasicCredentials.create(blobConfig.storageAccessKey, blobConfig.storageSecretKey)

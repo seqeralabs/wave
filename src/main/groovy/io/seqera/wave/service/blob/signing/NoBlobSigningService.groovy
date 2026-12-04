@@ -28,7 +28,7 @@ import jakarta.inject.Singleton
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
-@Requires(missingProperty = 'wave.blobCache.signing-strategy')
+@Requires(missingProperty = 'wave.blob-cache.signing-strategy')
 @Singleton
 @CompileStatic
 class NoBlobSigningService implements BlobSigningService{

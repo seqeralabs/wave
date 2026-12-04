@@ -79,7 +79,7 @@ class JobServiceImpl implements JobService {
     @Override
     JobSpec launchTransfer(BlobEntry blob, List<String> command) {
         if( !transferStrategy )
-            throw new IllegalStateException("Blob cache service is not available - check configuration setting 'wave.blobCache.enabled'")
+            throw new IllegalStateException("Blob cache service is not available - check configuration setting 'wave.blob-cache.enabled'")
         // create the ID for the job transfer
         final job = jobFactory.transfer(blob.getKey())
         // submit the job execution

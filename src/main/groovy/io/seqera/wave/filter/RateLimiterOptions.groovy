@@ -29,7 +29,7 @@ import io.micronaut.context.annotation.ConfigurationProperties
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @CompileStatic
-@ConfigurationProperties("rate-limit.httpRequest")
+@ConfigurationProperties("rate-limit.http-request")
 class RateLimiterOptions {
 
     Duration timeoutDuration

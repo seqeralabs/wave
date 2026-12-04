@@ -37,7 +37,7 @@ import static io.seqera.wave.util.K8sHelper.getNoArchSelector
 @Slf4j
 @CompileStatic
 @Requires(property = 'wave.build.k8s')
-@Requires(property = 'wave.blobCache.enabled', value = 'true')
+@Requires(property = 'wave.blob-cache.enabled', value = 'true')
 class KubeTransferStrategy implements TransferStrategy {
 
     @Inject

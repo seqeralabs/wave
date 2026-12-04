@@ -62,7 +62,7 @@ import reactor.core.publisher.Flux
 @Slf4j
 @CompileStatic
 @Filter("/**")
-@Requires(property = 'rate-limit.httpRequest')
+@Requires(property = 'rate-limit.http-request')
 @Context
 class RateLimiterFilter implements HttpServerFilter {
 
