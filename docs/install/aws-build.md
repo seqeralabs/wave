@@ -208,6 +208,37 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 - Operator-owned targets — the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` — always use the server-side `wave.registries.<host>` credentials, never a user's workspace credentials.
 - The cloud identity does not authenticate to registries by itself. For ECR, Wave exchanges the configured `wave.registries` credentials (an access key pair, or a role ARN it assumes via STS) for an ECR auth token.
 
+### Use EKS Pod Identity instead of IRSA
+
+[EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) gives the Wave pod the same AWS identity without an OIDC provider or a service account annotation. It requires the EKS Pod Identity Agent add-on on the cluster. Attach the same permissions policy to the role, and replace the trust policy with one for the EKS Pod Identity service principal:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "pods.eks.amazonaws.com"
+      },
+      "Action": ["sts:AssumeRole", "sts:TagSession"]
+    }
+  ]
+}
+```
+
+Then associate the role with the `wave-sa` service account, and create the service account without the `eks.amazonaws.com/role-arn` annotation:
+
+```bash
+aws --region "$AWS_REGION" eks create-pod-identity-association \
+  --cluster-name "$AWS_EKS_CLUSTER_NAME" \
+  --namespace wave \
+  --service-account wave-sa \
+  --role-arn "arn:aws:iam::$AWS_ACCOUNT:role/$WAVE_CONFIG_NAME"
+```
+
+Pods read the association when they start, so restart the Wave pod after creating it. The blob cache doesn't use either option, it needs [static credentials](reference.md#blob-cache).
+
 ## Configure EFS storage
 
 Builds and scans share a ReadWriteMany workspace on EFS. Create an EFS file system in the same VPC as the cluster, install the [AWS EFS CSI driver](https://docs.aws.amazon.com/eks/latest/userguide/efs-csi.html), then define the storage resources.
