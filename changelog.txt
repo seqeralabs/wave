@@ -1,4 +1,8 @@
 # Wave changelog
+1.46.1 - 4 Dec 2026
+- Match the kebab-case spelling of the settings that enable beans, so the blob cache, its signing strategy and the HTTP rate limiter start with the documented names and environment variables (#1341) [86adf561]
+- Default the trusted build timeout to the build timeout, removing a startup warning (#1349)
+
 1.46.0 - 4 Dec 2026
 - Record the owner and visibility of Wave records, with tenant-scoped build and scan ids (#1280) [42863ed62]
 - Sign viewers in through the record's own Platform for private view pages (#1285) [6e2b48127]
