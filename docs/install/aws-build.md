@@ -221,7 +221,7 @@ Pods read the association when they start. Restart the Wave pod after you create
 kubectl -n wave exec deploy/wave -- env | grep '^AWS_CONTAINER'
 ```
 
-Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for them, described with the ECR registry credentials.
+Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for them, described in [ECR registry credentials](#ecr-registry-credentials).
 
 ### Option 2: IRSA
 
@@ -291,6 +291,41 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 
 - Operator-owned targets — the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` — always use the server-side `wave.registries.<host>` credentials, never a user's workspace credentials.
 - The cloud identity does not authenticate to registries by itself. For ECR, Wave exchanges the configured `wave.registries` credentials (an access key pair, or a role ARN it assumes via STS) for an ECR auth token.
+
+### ECR registry credentials
+
+Wave doesn't push to ECR with the identity of its pod. It exchanges the `wave.registries.<ecr-host>` credentials of [Enable build features](#enable-build-features) for an ECR token. With an IAM role, set `username` to the ARN of the role and `password` to the external ID Wave uses when it assumes it. The ECR statements of the policy above belong on that role, not on the role of the Wave pod.
+
+The role Wave assumes needs a trust policy that allows the role of the Wave pod to call `sts:AssumeRole` with the external ID. If the Wave pod uses EKS Pod Identity, the pod's session carries tags and the trust policy needs a second statement for `sts:TagSession`. A `sts:TagSession` call doesn't carry the external ID, so it must not have the `sts:ExternalId` condition:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<aws-account-id>:role/<wave-config-name>" },
+      "Action": "sts:AssumeRole",
+      "Condition": { "StringEquals": { "sts:ExternalId": "<external-id>" } }
+    },
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<aws-account-id>:role/<wave-config-name>" },
+      "Action": "sts:TagSession"
+    }
+  ]
+}
+```
+
+The permissions policy of the role of the Wave pod must allow both actions on the ECR role:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["sts:AssumeRole", "sts:TagSession"],
+  "Resource": "arn:aws:iam::<aws-account-id>:role/<ecr-role-name>"
+}
+```
 
 ## Configure EFS storage
 
