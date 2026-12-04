@@ -537,7 +537,7 @@ data:
         reports:
           path: "s3://<s3-bucket>/wave/scan-reports"
       blobCache:
-        enabled: false   # Enabling blob cache needs S3. See Configure Wave.
+        enabled: false   # Enabling blob cache needs S3 and a signing strategy. See the Blob cache reference.
       # ECR registry credentials. Wave exchanges these for ECR auth tokens using
       # the AWS identity of the Wave pod. See "Grant Wave access to AWS APIs".
       registries:
