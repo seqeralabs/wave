@@ -644,6 +644,8 @@ Configure PostgreSQL with the following options.
 
 Configure how Wave caches container blobs to improve client performance. Wave can also delegate transfer tasks to Kubernetes pods for scalability.
 
+Wave only caches the blobs of registries that serve them directly. When a registry answers a blob download with a redirect to a CDN or to object storage, as Docker Hub, Quay.io, and Amazon ECR do, Wave passes the redirect on and never populates the cache.
+
 `wave.blob-cache.base-url` *(optional)*
 : URL that overrides the base URL (the part before the blob path) of blobs sent to the client.
 
@@ -674,10 +676,11 @@ Configure how Wave caches container blobs to improve client performance. Wave ca
 `wave.blob-cache.s5cmd-image` *(optional)*
 : Container image that supplies the [s5cmd tool](https://github.com/peak/s5cmd) for uploading blob binaries to the S3 bucket (default: `public.cr.seqera.io/wave/s5cmd:v2.3.0`).
 
-`wave.blob-cache.signing-strategy` *(optional)*
+`wave.blob-cache.signing-strategy` *(required for the blob cache to be usable)*
 : URL signing strategy for different services.
   Currently supports AWS S3 and Cloudflare service.
   Options include: `aws-presigned-url` and `cloudflare-waf-token`.
+  Use `aws-presigned-url` for an S3 bucket. Without a strategy, Wave redirects clients to the raw `s3://` URI of the cached blob, which they can't download from.
 
 `wave.blob-cache.status.delay` *(optional)*
 : Delay between status checks for blob binary transfers from the repository to the cache (default: `2s`).
