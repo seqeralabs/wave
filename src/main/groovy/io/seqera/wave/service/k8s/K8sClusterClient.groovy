@@ -37,7 +37,7 @@ import jakarta.inject.Singleton
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @CompileStatic
-@Requires(env = 'k8s', missingProperty = 'wave.build.k8s.configPath')
+@Requires(env = 'k8s', missingProperty = 'wave.build.k8s.config-path')
 @Singleton
 class K8sClusterClient implements K8sClient {
 

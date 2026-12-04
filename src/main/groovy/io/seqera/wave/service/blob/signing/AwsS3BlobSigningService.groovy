@@ -36,7 +36,7 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @Slf4j
-@Requires(property = 'wave.blobCache.signing-strategy', value = 'aws-presigned-url')
+@Requires(property = 'wave.blob-cache.signing-strategy', value = 'aws-presigned-url')
 @Singleton
 @CompileStatic
 class AwsS3BlobSigningService implements BlobSigningService {

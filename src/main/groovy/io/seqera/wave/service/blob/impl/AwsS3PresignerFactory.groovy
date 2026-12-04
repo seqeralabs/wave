@@ -33,7 +33,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner
  */
 @Factory
 @CompileStatic
-@Requires(property = 'wave.blobCache.enabled', value = 'true')
+@Requires(property = 'wave.blob-cache.enabled', value = 'true')
 class AwsS3PresignerFactory {
 
     @Inject

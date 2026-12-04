@@ -38,7 +38,7 @@ import jakarta.inject.Singleton
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @Slf4j
-@Requires(property = 'wave.blobCache.signing-strategy', value = 'cloudflare-waf-token')
+@Requires(property = 'wave.blob-cache.signing-strategy', value = 'cloudflare-waf-token')
 @Singleton
 @CompileStatic
 class CloudflareBlobSigningService implements BlobSigningService {
