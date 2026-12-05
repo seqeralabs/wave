@@ -365,7 +365,7 @@ class ContainerAugmenter {
      * and variant normalization (arm64/v8→arm64).
      */
     protected boolean matchesPlatformEntry(Map entryPlatform) {
-        return platform.platforms.any { it.matches(entryPlatform) }
+        return entryPlatform && platform.platforms.any { it.matches(entryPlatform) }
     }
 
     /**
