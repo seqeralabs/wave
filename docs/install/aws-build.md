@@ -18,7 +18,7 @@ You need the following:
 :::
 
 :::tip
-The Kubernetes manifests in this guide assemble into a single file. Save each YAML block into `wave-build.yaml` in the order shown, separated by `---`, then apply the file once at the end. The AWS CLI steps (ECR, S3, and IRSA) run on their own and are not part of this file.
+The Kubernetes manifests in this guide assemble into a single file. Save each YAML block into `wave-build.yaml` in the order shown, separated by `---`, then apply the file once at the end. The AWS CLI steps (ECR, S3, and the IAM role) run on their own and are not part of this file.
 :::
 
 ## Infrastructure requirements
@@ -32,7 +32,7 @@ In addition to the EKS cluster, managed database, and Redis that your Wave Lite 
 | Amazon Elastic File System (EFS) and its CSI driver | ReadWriteMany build workspace shared across build pods. |
 | Amazon Elastic Container Registry (ECR) repositories | One for built images, one for the BuildKit layer cache. |
 | Amazon S3 bucket | Build logs, build lock files, and scan reports. |
-| IAM OpenID Connect (OIDC) provider and IAM Roles for Service Accounts (IRSA) role | The AWS identity for the Wave service, used for S3 access and STS role assumption from the cluster. |
+| IAM role for the Wave service, bound with EKS Pod Identity or IAM Roles for Service Accounts (IRSA) | The AWS identity for the Wave service, used for S3 access and STS role assumption from the cluster. |
 | Dedicated build node group | Isolates build workloads. Label its nodes `service=wave-build` (and `service=wave-build-arm64` for ARM) to match the node selector. |
 
 ## Set the shell variables
@@ -85,35 +85,25 @@ The blob cache bucket and the BuildKit cache bucket have their own region settin
 
 For naming rules and bucket options, see [Creating a bucket](https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html).
 
-## Grant Wave access to AWS APIs with IRSA
+## Grant Wave access to AWS APIs
 
-IRSA gives the Wave pod its AWS identity. Wave uses it directly for S3 (build logs and Conda lock files), and to sign the STS calls it makes when an IAM role ARN is configured as an ECR registry credential. Wave authenticates ECR pushes and pulls with the `wave.registries` credentials you configure in [Enable build features](#enable-build-features), which can be either:
+The Wave pod needs an AWS identity. Wave uses it directly for S3 (build logs and Conda lock files), and to sign the STS calls it makes when an IAM role ARN is configured as an ECR registry credential. Wave authenticates ECR pushes and pulls with the `wave.registries` credentials you configure in [Enable build features](#enable-build-features), which can be either:
 
 - An IAM access key pair. Attach the ECR statements of the policy in this section to that IAM user.
 - The ARN of an IAM role whose trust policy allows the Wave role to call `sts:AssumeRole`. Attach the ECR statements to that role.
 
-IRSA requires an IAM OIDC provider for the cluster. For the mechanics of associating a role with a service account, see [Assign IAM roles to Kubernetes service accounts](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html) in the AWS documentation. This section covers the Wave-specific part: which permissions to grant, and which service account to bind them to.
+Give the `wave-sa` service account an IAM role with EKS Pod Identity or with IAM roles for service accounts (IRSA). Both give the pod the same identity, and Wave needs no configuration change for either. They differ in how the role is bound to the pod:
 
-Author the two policy documents that follow, then create and attach the role. The `describe-cluster` call prints the OIDC issuer URL that `seqera-wave-role.json` needs:
+| | EKS Pod Identity | IRSA |
+| --- | --- | --- |
+| Trust policy | Names the `pods.eks.amazonaws.com` service principal only. The role is reusable across clusters. | Names the cluster's OIDC provider, the namespace, and the service account. |
+| Binding | A Pod Identity association between the role and the service account. | The `eks.amazonaws.com/role-arn` annotation on the service account. |
+| Cluster requirement | The [EKS Pod Identity Agent](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-agent-setup.html) add-on. | An IAM OIDC provider. |
+| Credentials | Temporary credentials that the agent on the node serves to the pod. | A web identity token that the AWS SDK exchanges with STS. |
 
-```bash
-aws --region "$AWS_REGION" eks describe-cluster \
-  --name "$AWS_EKS_CLUSTER_NAME" \
-  --query "cluster.identity.oidc.issuer" \
-  --output text
+Choose EKS Pod Identity when you don't want to manage an OIDC provider, or when you reuse one role in several clusters. It needs Linux nodes on EC2 and isn't available for pods on Fargate. Choose IRSA when the cluster already uses it or when you can't install the add-on. Both options use the same permissions policy, so create it first, then follow the steps for your option.
 
-aws --region "$AWS_REGION" iam create-policy \
-  --policy-name "$WAVE_CONFIG_NAME" \
-  --policy-document file://seqera-wave-policy.json
-
-aws --region "$AWS_REGION" iam create-role \
-  --role-name "$WAVE_CONFIG_NAME" \
-  --assume-role-policy-document file://seqera-wave-role.json
-
-aws --region "$AWS_REGION" iam attach-role-policy \
-  --role-name "$WAVE_CONFIG_NAME" \
-  --policy-arn "arn:aws:iam::$AWS_ACCOUNT:policy/$WAVE_CONFIG_NAME"
-```
+### Create the permissions policy
 
 `seqera-wave-policy.json` grants access to ECR (for built and cached images) and S3 (for build logs, lock files, and scan reports). Replace `<aws-region>`, `<aws-account-id>`, and `<s3-bucket>` with the values you exported earlier:
 
@@ -168,99 +158,139 @@ aws --region "$AWS_REGION" iam attach-role-policy \
 }
 ```
 
-`seqera-wave-role.json` is the trust policy that lets the `wave-sa` service account assume the role through the cluster's OIDC provider. Replace `<oidc-provider>` with the issuer host from the `describe-cluster` output (the URL without `https://`):
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Federated": "arn:aws:iam::<aws-account-id>:oidc-provider/<oidc-provider>"
-      },
-      "Action": "sts:AssumeRoleWithWebIdentity",
-      "Condition": {
-        "StringEquals": {
-          "<oidc-provider>:sub": "system:serviceaccount:wave:wave-sa",
-          "<oidc-provider>:aud": "sts.amazonaws.com"
-        }
-      }
-    }
-  ]
-}
-```
-
-Create the Wave service account, annotated with the role ARN so the Wave pod assumes the role. Replace `<wave-config-name>` with the `$WAVE_CONFIG_NAME` value you exported earlier:
-
-```yaml
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: wave-sa
-  namespace: wave
-  annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::<aws-account-id>:role/<wave-config-name>
-```
-
-Only the Wave service pod uses this role, through the `wave-sa` service account. Build, scan, and mirror pods run as `wave-build-sa`, which needs no AWS identity. Wave writes registry credentials into the shared build workspace for them. If IRSA is unavailable, attach an EC2 instance profile carrying the same policy to the node group that runs the Wave service pod.
-
-Two rules matter here, on top of the [credential sources](kubernetes-lite.md#registry-credentials) Wave Lite already uses:
-
-- Operator-owned targets — the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` — always use the server-side `wave.registries.<host>` credentials, never a user's workspace credentials.
-- The cloud identity does not authenticate to registries by itself. For ECR, Wave exchanges the configured `wave.registries` credentials (an access key pair, or a role ARN it assumes via STS) for an ECR auth token.
-
-### Use EKS Pod Identity instead of IRSA
-
-[EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) gives the Wave pod the same AWS identity as IRSA, and Wave needs no configuration change to use it. The two differ in how the role is bound to the pod:
-
-| | IRSA | EKS Pod Identity |
-| --- | --- | --- |
-| Trust policy | Names the cluster's OIDC provider, the namespace, and the service account. | Names the `pods.eks.amazonaws.com` service principal only. The role is reusable across clusters. |
-| Binding | The `eks.amazonaws.com/role-arn` annotation on the service account. | A Pod Identity association between the role and the service account. |
-| Cluster requirement | An IAM OIDC provider. | The EKS Pod Identity Agent add-on. |
-| Credentials | A web identity token that the AWS SDK exchanges with STS. | Temporary credentials that the agent on the node serves to the pod. |
-
-Choose Pod Identity when you don't want to manage an OIDC provider, or when you reuse one role in several clusters. It needs Linux nodes on EC2 and isn't available for pods on Fargate. Keep IRSA when the cluster already uses it or when you can't install the add-on.
-
-Wave reads and writes S3 and requests ECR tokens with the identity of its pod, so it works the same way with either option. Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for it, described with the ECR registry credentials.
-
-To use Pod Identity, attach the same permissions policy to the role, and replace the trust policy with one for the EKS Pod Identity service principal:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Service": "pods.eks.amazonaws.com"
-      },
-      "Action": ["sts:AssumeRole", "sts:TagSession"]
-    }
-  ]
-}
-```
-
-Create the `wave-sa` service account without the `eks.amazonaws.com/role-arn` annotation, then associate the role with it:
+Create the policy:
 
 ```bash
-aws --region "$AWS_REGION" eks create-pod-identity-association \
-  --cluster-name "$AWS_EKS_CLUSTER_NAME" \
-  --namespace wave \
-  --service-account wave-sa \
-  --role-arn "arn:aws:iam::$AWS_ACCOUNT:role/$WAVE_CONFIG_NAME"
+aws --region "$AWS_REGION" iam create-policy \
+  --policy-name "$WAVE_CONFIG_NAME" \
+  --policy-document file://seqera-wave-policy.json
 ```
 
-Pods read the association when they start. Restart the Wave pod after you create the association. The blob cache uses neither IRSA nor EKS Pod Identity and needs [static credentials](reference.md#blob-cache).
+### Option 1: EKS Pod Identity
 
-To check that the pod has the identity, list the credential variables that the agent injects. You should see `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`:
+1. Create `seqera-wave-role.json`, a trust policy for the EKS Pod Identity service principal, then create the role and attach the policy:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Principal": {
+           "Service": "pods.eks.amazonaws.com"
+         },
+         "Action": ["sts:AssumeRole", "sts:TagSession"]
+       }
+     ]
+   }
+   ```
+
+   ```bash
+   aws --region "$AWS_REGION" iam create-role \
+     --role-name "$WAVE_CONFIG_NAME" \
+     --assume-role-policy-document file://seqera-wave-role.json
+
+   aws --region "$AWS_REGION" iam attach-role-policy \
+     --role-name "$WAVE_CONFIG_NAME" \
+     --policy-arn "arn:aws:iam::$AWS_ACCOUNT:policy/$WAVE_CONFIG_NAME"
+   ```
+
+2. Create the Wave service account. It needs no annotation:
+
+   ```yaml
+   apiVersion: v1
+   kind: ServiceAccount
+   metadata:
+     name: wave-sa
+     namespace: wave
+   ```
+
+3. Associate the role with the service account:
+
+   ```bash
+   aws --region "$AWS_REGION" eks create-pod-identity-association \
+     --cluster-name "$AWS_EKS_CLUSTER_NAME" \
+     --namespace wave \
+     --service-account wave-sa \
+     --role-arn "arn:aws:iam::$AWS_ACCOUNT:role/$WAVE_CONFIG_NAME"
+   ```
+
+Pods read the association when they start. Restart the Wave pod after you create the association. To check that the pod has the identity, list the credential variables that the agent injects. You should see `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`:
 
 ```bash
 kubectl -n wave exec deploy/wave -- env | grep '^AWS_CONTAINER'
 ```
 
-If you migrate from IRSA, remove the `eks.amazonaws.com/role-arn` annotation from the service account. The AWS SDK looks for a web identity token before container credentials, so a leftover annotation keeps the pod on IRSA. Restart the Wave pod after you remove it.
+Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for them, described with the ECR registry credentials.
+
+### Option 2: IRSA
+
+IRSA requires an IAM OIDC provider for the cluster. For the mechanics of associating a role with a service account, see [Assign IAM roles to Kubernetes service accounts](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html) in the AWS documentation. This option covers the Wave-specific part: which permissions to grant, and which service account to bind them to.
+
+1. The `describe-cluster` call prints the OIDC issuer URL that `seqera-wave-role.json` needs:
+
+   ```bash
+   aws --region "$AWS_REGION" eks describe-cluster \
+     --name "$AWS_EKS_CLUSTER_NAME" \
+     --query "cluster.identity.oidc.issuer" \
+     --output text
+   ```
+
+2. `seqera-wave-role.json` is the trust policy that lets the `wave-sa` service account assume the role through the cluster's OIDC provider. Replace `<oidc-provider>` with the issuer host from the `describe-cluster` output (the URL without `https://`), then create the role and attach the policy:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Principal": {
+           "Federated": "arn:aws:iam::<aws-account-id>:oidc-provider/<oidc-provider>"
+         },
+         "Action": "sts:AssumeRoleWithWebIdentity",
+         "Condition": {
+           "StringEquals": {
+             "<oidc-provider>:sub": "system:serviceaccount:wave:wave-sa",
+             "<oidc-provider>:aud": "sts.amazonaws.com"
+           }
+         }
+       }
+     ]
+   }
+   ```
+
+   ```bash
+   aws --region "$AWS_REGION" iam create-role \
+     --role-name "$WAVE_CONFIG_NAME" \
+     --assume-role-policy-document file://seqera-wave-role.json
+
+   aws --region "$AWS_REGION" iam attach-role-policy \
+     --role-name "$WAVE_CONFIG_NAME" \
+     --policy-arn "arn:aws:iam::$AWS_ACCOUNT:policy/$WAVE_CONFIG_NAME"
+   ```
+
+3. Create the Wave service account, annotated with the role ARN so the Wave pod assumes the role. Replace `<wave-config-name>` with the `$WAVE_CONFIG_NAME` value you exported earlier:
+
+   ```yaml
+   apiVersion: v1
+   kind: ServiceAccount
+   metadata:
+     name: wave-sa
+     namespace: wave
+     annotations:
+       eks.amazonaws.com/role-arn: arn:aws:iam::<aws-account-id>:role/<wave-config-name>
+   ```
+
+### How the role is used
+
+Only the Wave service pod uses this role, through the `wave-sa` service account. Build, scan, and mirror pods run as `wave-build-sa`, which needs no AWS identity. Wave writes registry credentials into the shared build workspace for them. If neither option is available, attach an EC2 instance profile carrying the same policy to the node group that runs the Wave service pod. The blob cache uses neither option and needs [static credentials](reference.md#blob-cache).
+
+If you migrate from IRSA to EKS Pod Identity, remove the `eks.amazonaws.com/role-arn` annotation from the service account. The AWS SDK looks for a web identity token before container credentials, so a leftover annotation keeps the pod on IRSA. Restart the Wave pod after you remove it.
+
+Two rules matter here, on top of the [credential sources](kubernetes-lite.md#registry-credentials) Wave Lite already uses:
+
+- Operator-owned targets — the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` — always use the server-side `wave.registries.<host>` credentials, never a user's workspace credentials.
+- The cloud identity does not authenticate to registries by itself. For ECR, Wave exchanges the configured `wave.registries` credentials (an access key pair, or a role ARN it assumes via STS) for an ECR auth token.
 
 ## Configure EFS storage
 
@@ -466,7 +496,7 @@ data:
       blobCache:
         enabled: false   # Enabling blob cache needs S3. See Configure Wave.
       # ECR registry credentials. Wave exchanges these for ECR auth tokens using
-      # its IRSA identity. See "Grant Wave access to AWS APIs with IRSA".
+      # the AWS identity of the Wave pod. See "Grant Wave access to AWS APIs".
       registries:
         <aws-account-id>.dkr.ecr.<aws-region>.amazonaws.com:
           username: "<aws-access-key-id or iam-role-arn>"
@@ -502,7 +532,7 @@ If your build nodes run Bottlerocket, BuildKit needs user namespaces enabled bef
 
 ## Update the Wave deployment
 
-Update your Wave Lite deployment to use the IRSA service account, mount the EFS workspace, and run with the build Micronaut environments. The image pull still uses the `seqera-reg-creds` secret created during the Wave Lite install. Replace `<tag>` with the Wave version to deploy, for example `v1.40.2`. The image has no `latest` tag, so you must specify a version. See [Wave releases](https://github.com/seqeralabs/wave/releases) for available versions. Only the `v*` tags apply to the Wave image; `cli-v*` tags are Wave CLI releases.
+Update your Wave Lite deployment to use the Wave service account, mount the EFS workspace, and run with the build Micronaut environments. The image pull still uses the `seqera-reg-creds` secret created during the Wave Lite install. Replace `<tag>` with the Wave version to deploy, for example `v1.40.2`. The image has no `latest` tag, so you must specify a version. See [Wave releases](https://github.com/seqeralabs/wave/releases) for available versions. Only the `v*` tags apply to the Wave image; `cli-v*` tags are Wave CLI releases.
 
 ```yaml
 apiVersion: apps/v1
