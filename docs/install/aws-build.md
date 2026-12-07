@@ -210,7 +210,20 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 
 ### Use EKS Pod Identity instead of IRSA
 
-[EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) gives the Wave pod the same AWS identity without an OIDC provider or a service account annotation. It requires the EKS Pod Identity Agent add-on on the cluster. Attach the same permissions policy to the role, and replace the trust policy with one for the EKS Pod Identity service principal:
+[EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) gives the Wave pod the same AWS identity as IRSA, and Wave needs no configuration change to use it. The two differ in how the role is bound to the pod:
+
+| | IRSA | EKS Pod Identity |
+| --- | --- | --- |
+| Trust policy | Names the cluster's OIDC provider, the namespace, and the service account. | Names the `pods.eks.amazonaws.com` service principal only. The role is reusable across clusters. |
+| Binding | The `eks.amazonaws.com/role-arn` annotation on the service account. | A Pod Identity association between the role and the service account. |
+| Cluster requirement | An IAM OIDC provider. | The EKS Pod Identity Agent add-on. |
+| Credentials | A web identity token that the AWS SDK exchanges with STS. | Temporary credentials that the agent on the node serves to the pod. |
+
+Choose Pod Identity when you don't want to manage an OIDC provider, or when you reuse one role in several clusters. It needs Linux nodes on EC2 and isn't available for pods on Fargate. Keep IRSA when the cluster already uses it or when you can't install the add-on.
+
+Wave reads and writes S3 and requests ECR tokens with the identity of its pod, so it works the same way with either option. Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for it, described with the ECR registry credentials.
+
+To use Pod Identity, attach the same permissions policy to the role, and replace the trust policy with one for the EKS Pod Identity service principal:
 
 ```json
 {
@@ -238,6 +251,14 @@ aws --region "$AWS_REGION" eks create-pod-identity-association \
 ```
 
 Pods read the association when they start. Restart the Wave pod after you create the association. The blob cache uses neither IRSA nor EKS Pod Identity and needs [static credentials](reference.md#blob-cache).
+
+To check that the pod has the identity, list the credential variables that the agent injects. You should see `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`:
+
+```bash
+kubectl -n wave exec deploy/wave -- env | grep '^AWS_CONTAINER'
+```
+
+If you migrate from IRSA, remove the `eks.amazonaws.com/role-arn` annotation from the service account. The AWS SDK looks for a web identity token before container credentials, so a leftover annotation keeps the pod on IRSA. Restart the Wave pod after you remove it.
 
 ## Configure EFS storage
 
