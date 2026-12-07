@@ -181,7 +181,7 @@ wave:
     cache-bucket-upload-parallelism: 8   # Optional, controls parallel S3 uploads
 ```
 
-S3 cache needs no static credentials. Build pods pick up the AWS identity of their node or service account. Extend the IRSA policy from [Enable Wave builds](aws-build.md#grant-wave-access-to-aws-apis-with-irsa) with `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts`, and `s3:ListBucketMultipartUploads` on the cache path. For the full set of build cache settings, see [Container build process](reference.md#container-build-process).
+S3 cache needs no static credentials. Build pods pick up the AWS identity of their node or service account. Extend the permissions policy from [Enable Wave builds](aws-build.md#create-the-permissions-policy) with `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts`, and `s3:ListBucketMultipartUploads` on the cache path. For the full set of build cache settings, see [Container build process](reference.md#container-build-process).
 
 ## Client IP address resolution
 
