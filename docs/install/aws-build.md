@@ -294,9 +294,9 @@ Configuration notes:
 
 ### File system permissions
 
-The root directory of a new EFS file system is owned by `root` with mode `755`. A pod that runs as a non-root user, for example with `runAsUser` in its `securityContext`, can't write to it, and builds fail with `Permission denied` on the workspace. The Wave pod and the build pods can also run as different users, and all of them write to the same workspace.
+A new EFS file system's root directory is owned by `root` with mode `755`. A pod that runs as a non-root user, for example with `runAsUser` in its `securityContext`, can't write to it, and builds fail with `Permission denied` on the workspace. The Wave pod and the build pods can also run as different users, and all of them write to the same workspace.
 
-The simplest fix is an [EFS access point](https://docs.aws.amazon.com/efs/latest/ug/efs-access-points.html) that sets the POSIX user for every client of the volume, build pods included, and creates its root directory with the right owner. Create it with the user of the Wave pod, and mount it instead of the file system root:
+Create an [EFS access point](https://docs.aws.amazon.com/efs/latest/ug/efs-access-points.html) for the workspace. The access point sets the POSIX user for every client of the volume, build pods included, and creates its root directory owned by that user. Create it with the Wave pod's user, and mount it instead of the file system root:
 
 ```bash
 aws --region "$AWS_REGION" efs create-access-point \
@@ -305,7 +305,7 @@ aws --region "$AWS_REGION" efs create-access-point \
   --root-directory "Path=/wave,CreationInfo={OwnerUid=<wave-uid>,OwnerGid=<wave-gid>,Permissions=755}"
 ```
 
-Replace `<wave-uid>` and `<wave-gid>` with the user and group the Wave pod runs as. Then reference the access point in the `volumeHandle` of both volumes, in the `<efs-id>::<access-point-id>` format of the EFS CSI driver:
+Replace `<wave-uid>` and `<wave-gid>` with the Wave pod's user and group. Then set the `volumeHandle` of both volumes to the access point, using the EFS CSI driver's `<efs-id>::<access-point-id>` format:
 
 ```yaml
   csi:
@@ -313,7 +313,7 @@ Replace `<wave-uid>` and `<wave-gid>` with the user and group the Wave pod runs 
     volumeHandle: "<efs-id>::<access-point-id>"
 ```
 
-If you don't use an access point, mount the file system once from an instance in the VPC and change the owner or the permissions of its root directory so that every user that writes to the workspace can do so.
+Without an access point, mount the file system once from an instance in the VPC. Then change the owner or permissions of its root directory so that the Wave pod's user and the build pods' users can write to it.
 
 ## Create the build RBAC
 
