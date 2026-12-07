@@ -227,7 +227,7 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 }
 ```
 
-Then associate the role with the `wave-sa` service account, and create the service account without the `eks.amazonaws.com/role-arn` annotation:
+Create the `wave-sa` service account without the `eks.amazonaws.com/role-arn` annotation, then associate the role with it:
 
 ```bash
 aws --region "$AWS_REGION" eks create-pod-identity-association \
@@ -237,7 +237,7 @@ aws --region "$AWS_REGION" eks create-pod-identity-association \
   --role-arn "arn:aws:iam::$AWS_ACCOUNT:role/$WAVE_CONFIG_NAME"
 ```
 
-Pods read the association when they start, so restart the Wave pod after creating it. The blob cache doesn't use either option, it needs [static credentials](reference.md#blob-cache).
+Pods read the association when they start. Restart the Wave pod after you create the association. The blob cache uses neither IRSA nor EKS Pod Identity and needs [static credentials](reference.md#blob-cache).
 
 ## Configure EFS storage
 
