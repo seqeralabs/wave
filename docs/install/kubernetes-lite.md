@@ -24,7 +24,7 @@ Seqera publishes an official [Wave Helm chart](https://artifacthub.io/packages/h
 - Create the database first, as described in [Create the database](#create-the-database), and verify the deployment with the same [post-install checks](post-install.md).
 - Add `rate-limit` to the chart's `micronautEnvironments` value to activate the rate limits described in [Set rate limits](configure-wave.md#set-rate-limits).
 - Confirm the `WAVE_SERVER_URL` environment variable on the running pod resolves to the hostname clients use to reach Wave. Override it with the chart's `extraEnvVars` value if it does not.
-- The chart deploys Wave Lite only. To run the full Wave configuration, deploy on Amazon EKS and follow [Enable Wave builds](aws-build.md) on top of the chart release.
+- The chart deploys Wave Lite only. To run the full Wave configuration, deploy on Amazon EKS and follow [Enable Wave builds with the Helm chart](aws-build-helm.md) on top of the chart release.
 :::
 
 ## Create the database
