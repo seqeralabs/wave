@@ -294,7 +294,7 @@ Configuration notes:
 
 ### File system permissions
 
-A new EFS file system's root directory is owned by `root` with mode `755`. A pod that runs as a non-root user, for example with `runAsUser` in its `securityContext`, can't write to it, and builds fail with `Permission denied` on the workspace. The Wave pod and the build pods can also run as different users, and all of them write to the same workspace.
+A new EFS file system's root directory is owned by `root` with mode `755`. A pod that runs as a non-root user, for example with `runAsUser` in its `securityContext`, can't write to it, and builds fail with `Permission denied` on the workspace. The pods that use the workspace can also run as different users: the Wave pod writes the build context, scan pods write their reports and the Trivy cache, and build and mirror pods read it. The wave helm chart runs wave server pods with a non-root user by default and needs a EFS file system configured for it or an EFS access point defined.
 
 Create an [EFS access point](https://docs.aws.amazon.com/efs/latest/ug/efs-access-points.html) for the workspace. The access point sets the POSIX user for every client of the volume, build pods included, and creates its root directory owned by that user. Create it with the Wave pod's user, and mount it instead of the file system root:
 
