@@ -133,6 +133,41 @@ class RetentionServiceTest extends Specification {
         store.periodOf('https://api.tower.nf:42') == null
     }
 
+    def 'should look a period up under the same key the record carries'() {
+        given: 'a store and an owner for the same organisation on the same Platform'
+        def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofHours(24), policyRefreshWindow: Duration.ofMinutes(5))
+        store.init()
+        def owner = new io.seqera.wave.tower.RecordOwner(towerEndpoint: 'https://api.tower.nf', userId: 1L, orgId: 42L)
+        def rows = new ListWorkspacesResponse(orgsAndWorkspaces: [
+                new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L, waveRetentionSeconds: 7_776_000L) ])
+
+        when: 'the submit path records it under a spelling only normalisation folds together'
+        store.save('https://API.TOWER.NF:443/', rows)
+
+        then: 'the pass finds it under the key stamped on the row - the two must not drift apart'
+        store.periodOf(owner.orgKey()) == Duration.ofDays(90)
+    }
+
+    def 'should stop applying a period once it is older than the max age'() {
+        given: 'a period that goes stale almost at once'
+        def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
+        store.@config = new RetentionConfig(policyMaxAge: Duration.ofMillis(200), policyRefreshWindow: Duration.ofMillis(100))
+        store.init()
+        def rows = new ListWorkspacesResponse(orgsAndWorkspaces: [
+                new ListWorkspacesResponse.OrgAndWorkspace(orgId: 42L, workspaceId: 7L, waveRetentionSeconds: 7_776_000L) ])
+
+        when:
+        store.save('https://api.tower.nf', rows)
+        then: 'it applies while it is fresh'
+        store.periodOf('https://api.tower.nf:42') == Duration.ofDays(90)
+
+        when: 'no member of the organisation has used Wave since'
+        sleep 400
+        then: 'the organisation is skipped rather than deleted on a value Wave no longer trusts'
+        store.periodOf('https://api.tower.nf:42') == null
+    }
+
     def 'should ignore a retention period that is not positive'() {
         given: 'a store holding a period Platform should never have sent'
         def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())

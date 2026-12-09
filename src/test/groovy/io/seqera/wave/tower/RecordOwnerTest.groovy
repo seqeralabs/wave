@@ -117,6 +117,24 @@ class RecordOwnerTest extends Specification {
         slashed.towerEndpoint == 'https://api.cloud.seqera.io/'
     }
 
+    def 'should key an organisation by Platform, so two Platforms cannot share one' () {
+        given: 'the same organisation number on two different Platforms'
+        def here = new RecordOwner(towerEndpoint: 'https://api.cloud.seqera.io', userId: 1L, orgId: 42L)
+        def there = new RecordOwner(towerEndpoint: 'https://tower.acme.org', userId: 1L, orgId: 42L)
+
+        expect: 'the keys differ - one Platform period must never reach the other organisation'
+        here.orgKey() != there.orgKey()
+        here.orgKey() == 'https://api.cloud.seqera.io:42'
+
+        and: 'and spellings of one Platform that normalise together give one key'
+        here.orgKey() == new RecordOwner(towerEndpoint: 'https://api.cloud.seqera.io/', userId: 1L, orgId: 42L).orgKey()
+        here.orgKey() == new RecordOwner(towerEndpoint: 'https://API.CLOUD.SEQERA.IO', userId: 1L, orgId: 42L).orgKey()
+        here.orgKey() == new RecordOwner(towerEndpoint: 'https://api.cloud.seqera.io:443', userId: 1L, orgId: 42L).orgKey()
+
+        and: 'a record with no organisation is never selected'
+        new RecordOwner(towerEndpoint: 'https://api.cloud.seqera.io', userId: 1L).orgKey() == null
+    }
+
     def 'should separate a personal workspace from a numbered one' () {
         expect:
         new RecordOwner(towerEndpoint: 'https://foo.com/api', userId: 1L).tenant() == 'https://foo.com/api:user:1'

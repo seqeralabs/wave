@@ -176,4 +176,13 @@ class ScanControllerTest extends Specification {
         and: 'while the stored record still carries it'
         persistenceService.loadScanRecord(scan.id).owner == owner
     }
+
+    def "should answer 404 for the logs of a record retention has removed"() {
+        when: 'the row is gone, so the lookup returns null'
+        client.toBlocking().exchange(HttpRequest.GET('/v1alpha1/scans/sc-removed_1/logs'), String)
+
+        then: 'not a 500 from dereferencing it'
+        def e = thrown(HttpClientResponseException)
+        e.status.code == 404
+    }
 }
