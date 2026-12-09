@@ -294,9 +294,9 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 
 ### Configure the ECR registry role
 
-Wave doesn't push to ECR with its pod's identity. It exchanges the `wave.registries.<ecr-host>` credentials you set in [Enable build features](#enable-build-features) for an ECR token. To use an IAM role, set `username` to the role ARN and `password` to the external ID that Wave passes when it assumes the role. The external ID is optional, but recommended. Attach the ECR statements of the policy above to that role, not to the Wave pod's role.
+Wave doesn't push to ECR with its pod's identity. It exchanges the `wave.registries.<ecr-host>` credentials you set in [Enable build features](#enable-build-features) for an ECR token. To use an IAM role, set `username` to the role ARN and `password` to the external ID that Wave passes when it assumes the role. The external ID is optional, but recommended. Attach the ECR statements of the policy above to that role. The Wave pod's role doesn't use them, so you can remove them from the policy you attach to it.
 
-The role Wave assumes needs a trust policy that allows the Wave pod's role to call `sts:AssumeRole` with the external ID. If the Wave pod uses EKS Pod Identity, its session carries tags, and the trust policy needs a second statement for `sts:TagSession`. Keep `sts:TagSession` in its own statement, without the `sts:ExternalId` condition: in testing with EKS Pod Identity, a single statement that combined both actions with the condition did not work. With IRSA, keep only the first statement:
+The role Wave assumes needs a trust policy that allows the Wave pod's role to call `sts:AssumeRole` with the external ID. If the Wave pod uses EKS Pod Identity, its session carries tags, and the trust policy needs a second statement for `sts:TagSession`. Keep `sts:TagSession` in its own statement, without the `sts:ExternalId` condition: `sts:ExternalId` isn't a condition key of `sts:TagSession`, so a single statement that combines both actions with the condition denies `sts:TagSession`. With IRSA, keep only the first statement:
 
 ```json
 {
@@ -329,7 +329,7 @@ If the ECR role is in another AWS account, the Wave pod's role must also allow t
 }
 ```
 
-If you set `wave.aws.jump-role-arn` for [cross-account role chaining](reference.md#aws-cross-account-role-chaining), Wave assumes the jump role with the Wave pod's role first, then assumes the ECR role with the credentials of the jump role. The trust policy of the ECR role then names the jump role as the principal instead of the Wave pod's role. The trust policy of the jump role allows the Wave pod's role in the same way as above.
+If you set `wave.aws.jump-role-arn` for [cross-account role chaining](reference.md#aws-cross-account-role-chaining), Wave assumes the jump role with the Wave pod's role first, then assumes the ECR role with the credentials of the jump role. The trust policy of the ECR role then names the jump role as the principal instead of the Wave pod's role. The trust policy of the jump role allows the Wave pod's role in the same way as above. With EKS Pod Identity, the session tags are transitive, so both trust policies need the `sts:TagSession` statement.
 
 ## Configure EFS storage
 
