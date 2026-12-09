@@ -83,7 +83,7 @@ class PostgresSchemaServiceTest extends Specification {
         dbInitService.create()
         and: 'another replica holds the lock and is mid-build, which reads the same as invalid'
         def other = dataSourceResolver.resolve(dataSource).getConnection()
-        other.createStatement().execute('SELECT pg_try_advisory_lock(8262962)')
+        other.createStatement().execute("SELECT pg_try_advisory_lock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
         query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_build_org_key_idx'::regclass")
 
         when:
@@ -92,8 +92,31 @@ class PostgresSchemaServiceTest extends Specification {
         then: 'this one does not drop and rebuild the index under it'
         !('wave_build_org_key_idx' in validOrgKeyIndexes())
 
-        cleanup:
+        cleanup: 'the session outlives close(), so the lock has to go back explicitly'
+        other.createStatement().execute("SELECT pg_advisory_unlock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
         other.close()
+    }
+
+    def "should not wait on a reader when the org_key column is already there"() {
+        given: 'the column exists, as it does on every start after the first'
+        dbInitService.create()
+        and: 'a reader holding ACCESS SHARE on wave_build, as a long query would'
+        def reader = dataSourceResolver.resolve(dataSource).getConnection()
+        reader.setAutoCommit(false)
+        reader.createStatement().executeQuery('SELECT 1 FROM wave_build LIMIT 1')
+
+        when: 'the next replica starts while that query is still open'
+        def done = new java.util.concurrent.atomic.AtomicBoolean(false)
+        def t = new Thread({ -> dbInitService.create(); done.set(true) })
+        t.start()
+        t.join(10_000)
+
+        then: 'it does not queue behind the reader - an unguarded ALTER would block here'
+        done.get()
+
+        cleanup:
+        reader.rollback()
+        reader.close()
     }
 
     private List<String> validOrgKeyIndexes() {
