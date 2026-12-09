@@ -119,6 +119,45 @@ class PostgresSchemaServiceTest extends Specification {
         reader.close()
     }
 
+    def "should survive two replicas reaching the org_key column together"() {
+        given: 'the column is missing, as it is on the first start of this version'
+        dbInitService.create()
+        query('ALTER TABLE wave_build DROP COLUMN IF EXISTS org_key CASCADE')
+        and: 'another replica that has queued its ALTER and not committed yet'
+        def other = dataSourceResolver.resolve(dataSource).getConnection()
+        other.setAutoCommit(false)
+        other.createStatement().execute('ALTER TABLE wave_build ADD COLUMN org_key TEXT')
+
+        when: 'this one reads no column either, so it queues behind that ALTER'
+        def error = new java.util.concurrent.atomic.AtomicReference<Throwable>()
+        def t = new Thread({ -> try { dbInitService.create() } catch(Throwable e) { error.set(e) } })
+        t.start()
+        waitUntilBlockedOn('wave_build')
+        and: 'the other replica commits, so the column is there by the time this one has the lock'
+        other.commit()
+        t.join(30_000)
+
+        then: 'the ALTER is a no-op rather than "column already exists", which would fail the start'
+        !t.isAlive()
+        error.get() == null
+
+        cleanup:
+        other.close()
+    }
+
+    /** Returns once the schema init is waiting on a lock, rather than after an arbitrary sleep */
+    private void waitUntilBlockedOn(String table) {
+        for( int i=0; i<300; i++ ) {
+            if( query("""
+                SELECT 1 FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND query ILIKE '%ALTER TABLE ${table}%'
+                """) )
+                return
+            Thread.sleep(100)
+        }
+        throw new IllegalStateException("The schema init never queued behind the ALTER on ${table}")
+    }
+
     private List<String> validOrgKeyIndexes() {
         query('''
             SELECT c.relname FROM pg_index i
