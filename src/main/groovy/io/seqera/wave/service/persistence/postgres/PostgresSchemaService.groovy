@@ -69,11 +69,22 @@ class PostgresSchemaService {
                 END IF;
             END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx
-            ON wave_build USING GIN (data);
+            -- guarded for the same reason as the ALTER above: CREATE INDEX takes a SHARE lock
+            -- before it evaluates IF NOT EXISTS, which a concurrent build of the retention
+            -- indexes blocks, and every writer then queues behind this statement
+            DO $$ BEGIN
+                IF to_regclass('wave_build_data_gin_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx
+                    ON wave_build USING GIN (data);
+                END IF;
+            END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_build_created_at_idx
-            ON wave_build (created_at);
+            DO $$ BEGIN
+                IF to_regclass('wave_build_created_at_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_build_created_at_idx
+                    ON wave_build (created_at);
+                END IF;
+            END $$;
 
             -- REQUEST entity 
             CREATE TABLE IF NOT EXISTS wave_request (
@@ -92,11 +103,19 @@ class PostgresSchemaService {
                 END IF;
             END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx
-            ON wave_request USING GIN (data);
+            DO $$ BEGIN
+                IF to_regclass('wave_request_data_gin_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx
+                    ON wave_request USING GIN (data);
+                END IF;
+            END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_request_created_at_idx
-            ON wave_request (created_at);
+            DO $$ BEGIN
+                IF to_regclass('wave_request_created_at_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_request_created_at_idx
+                    ON wave_request (created_at);
+                END IF;
+            END $$;
 
             -- MIRROR entity 
             CREATE TABLE IF NOT EXISTS wave_mirror (
@@ -115,11 +134,19 @@ class PostgresSchemaService {
                 END IF;
             END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_mirror_data_gin_idx
-            ON wave_mirror USING GIN (data);
+            DO $$ BEGIN
+                IF to_regclass('wave_mirror_data_gin_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_mirror_data_gin_idx
+                    ON wave_mirror USING GIN (data);
+                END IF;
+            END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_mirror_created_at_idx
-            ON wave_mirror (created_at);
+            DO $$ BEGIN
+                IF to_regclass('wave_mirror_created_at_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_mirror_created_at_idx
+                    ON wave_mirror (created_at);
+                END IF;
+            END $$;
 
             -- SCAN entity 
             CREATE TABLE IF NOT EXISTS wave_scan (
@@ -138,11 +165,19 @@ class PostgresSchemaService {
                 END IF;
             END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_scan_start_time_idx
-            ON wave_scan ((data->>'startTime'));
+            DO $$ BEGIN
+                IF to_regclass('wave_scan_start_time_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_scan_start_time_idx
+                    ON wave_scan ((data->>'startTime'));
+                END IF;
+            END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_scan_created_at_idx
-            ON wave_scan (created_at);
+            DO $$ BEGIN
+                IF to_regclass('wave_scan_created_at_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_scan_created_at_idx
+                    ON wave_scan (created_at);
+                END IF;
+            END $$;
 
             '''.stripIndent()
 

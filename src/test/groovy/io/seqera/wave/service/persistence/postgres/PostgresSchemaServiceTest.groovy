@@ -119,6 +119,30 @@ class PostgresSchemaServiceTest extends Specification {
         reader.close()
     }
 
+    def "should not wait on a concurrent build of the retention indexes"() {
+        given:
+        dbInitService.create()
+        and: 'another replica mid-build: it holds the index lock and the table lock such a build takes'
+        def other = dataSourceResolver.resolve(dataSource).getConnection()
+        other.setAutoCommit(false)
+        other.createStatement().execute("SELECT pg_advisory_lock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
+        other.createStatement().execute('LOCK TABLE wave_build IN SHARE UPDATE EXCLUSIVE MODE')
+
+        when: 'a replica starts while that build is still running'
+        def done = new java.util.concurrent.atomic.AtomicBoolean(false)
+        def t = new Thread({ -> dbInitService.create(); done.set(true) })
+        t.start()
+        t.join(10_000)
+
+        then: 'its startup DDL does not queue behind the build - an unguarded CREATE INDEX would block here'
+        done.get()
+
+        cleanup:
+        other.rollback()
+        other.createStatement().execute("SELECT pg_advisory_unlock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
+        other.close()
+    }
+
     def "should survive two replicas reaching the org_key column together"() {
         given: 'the column is missing, as it is on the first start of this version'
         dbInitService.create()
