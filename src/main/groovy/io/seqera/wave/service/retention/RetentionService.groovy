@@ -42,8 +42,9 @@ import jakarta.inject.Singleton
 /**
  * Implements the retention of the Wave records and of the objects they reference.
  *
- * Artifacts are removed before the row that points at them, so an interrupted pass leaves an
- * orphaned row that the next pass collects, rather than an object nothing refers to any more.
+ * Artifacts are removed before the row that points at them, so a pass interrupted between the two
+ * leaves a row the next pass collects. An artifact delete that fails is logged and the row is
+ * removed anyway: its objects then stay in the bucket with nothing left to name them.
  *
  * @author Munish Chouhan <munish.chouhan@seqera.io>
  */
@@ -123,6 +124,7 @@ class RetentionService {
     protected long purgeType(RecordType type, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
         long count = 0
         int skipped = 0
+        int failed = 0
         // shuffled: walked in a fixed order, the organisations in front would spend the whole
         // budget every run and the ones behind would never be reached at all
         final orgKeys = new ArrayList<String>(persistenceService.findOrgKeys(type))
@@ -138,10 +140,22 @@ class RetentionService {
                 skipped++
                 continue
             }
-            count += purge0(type, orgKey, period, before, deadline, artifacts, inUse)
+            // the organisations are shuffled, so a failure that ends the run would take a random
+            // share of the others down with it on every pass
+            try {
+                count += purge0(type, orgKey, period, before, deadline, artifacts, inUse)
+            }
+            catch( Exception e ) {
+                failed++
+                log.error "Retention failed on the ${type} records of '${orgKey}' - the other organisations go on - cause: ${e.message ?: e}", e
+            }
         }
-        if( skipped )
-            log.debug "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
+        if( skipped && skipped == orgKeys.size() )
+            log.warn "Retention removed no ${type} record: all ${skipped} organisation(s) holding them have no period set, or none seen within ${config.policyMaxAge}"
+        else if( skipped )
+            log.info "Retention skipped ${skipped} organisation(s) holding ${type} records - no period set, or none seen within ${config.policyMaxAge}"
+        if( failed )
+            log.warn "Retention failed on ${failed} organisation(s) holding ${type} records - they go on the next run"
         return count
     }
 
@@ -187,6 +201,7 @@ class RetentionService {
     protected long purge0(RecordType type, String orgKey, Duration period, Instant before, Instant deadline, @Nullable Consumer<String> artifacts, @Nullable Predicate<String> inUse=null) {
         long total = 0
         int kept = 0
+        int orphaned = 0
         while( Instant.now(clock) < deadline ) {
             // the query pages oldest first from offset zero, so a record left in place comes back
             // at the head of the next batch: widen the batch by what was kept, or it blocks it
@@ -203,6 +218,7 @@ class RetentionService {
                     artifacts?.accept(id)
                 }
                 catch( Exception e ) {
+                    orphaned++
                     log.error "Unable to delete the artifacts of ${type} record '${id}' - the objects are now orphaned in the object store", e
                 }
             }
@@ -213,6 +229,8 @@ class RetentionService {
         }
         if( kept )
             log.debug "Retention kept ${kept} ${type} record(s) of '${orgKey}' still in use - they go on a later pass"
+        if( orphaned )
+            log.warn "Retention removed ${orphaned} ${type} record(s) of '${orgKey}' whose artifacts could not be deleted - those objects stay in the bucket"
         if( total )
             log.info "Retention removed ${total} ${type} record(s) of '${orgKey}' older than ${period}"
         return total
