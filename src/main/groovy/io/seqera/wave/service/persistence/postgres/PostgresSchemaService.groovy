@@ -59,7 +59,14 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            ALTER TABLE wave_build ADD COLUMN IF NOT EXISTS org_key TEXT;
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
+            -- so on every later start it would queue behind readers and block the table in turn
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = 'wave_build' AND column_name = 'org_key') THEN
+                    ALTER TABLE wave_build ADD COLUMN org_key TEXT;
+                END IF;
+            END $$;
 
             CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx 
             ON wave_build USING GIN (data);
@@ -74,7 +81,14 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            ALTER TABLE wave_request ADD COLUMN IF NOT EXISTS org_key TEXT;
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
+            -- so on every later start it would queue behind readers and block the table in turn
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = 'wave_request' AND column_name = 'org_key') THEN
+                    ALTER TABLE wave_request ADD COLUMN org_key TEXT;
+                END IF;
+            END $$;
 
             CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx 
             ON wave_request USING GIN (data);
@@ -89,7 +103,14 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            ALTER TABLE wave_mirror ADD COLUMN IF NOT EXISTS org_key TEXT;
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
+            -- so on every later start it would queue behind readers and block the table in turn
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = 'wave_mirror' AND column_name = 'org_key') THEN
+                    ALTER TABLE wave_mirror ADD COLUMN org_key TEXT;
+                END IF;
+            END $$;
 
             CREATE INDEX IF NOT EXISTS wave_mirror_data_gin_idx
             ON wave_mirror USING GIN (data);
@@ -104,7 +125,14 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            ALTER TABLE wave_scan ADD COLUMN IF NOT EXISTS org_key TEXT;
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
+            -- so on every later start it would queue behind readers and block the table in turn
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = 'wave_scan' AND column_name = 'org_key') THEN
+                    ALTER TABLE wave_scan ADD COLUMN org_key TEXT;
+                END IF;
+            END $$;
 
             CREATE INDEX IF NOT EXISTS wave_scan_start_time_idx
             ON wave_scan ((data->>'startTime'));
@@ -140,7 +168,7 @@ class PostgresSchemaService {
     }
 
     /** Arbitrary, and only has to differ from the other advisory locks this database takes */
-    final static private long RETENTION_INDEX_LOCK = 8262962
+    final static protected long RETENTION_INDEX_LOCK = 8262962
 
     /**
      * CONCURRENTLY cannot run inside a transaction, and the driver sends a multi-statement string
@@ -194,8 +222,9 @@ class PostgresSchemaService {
             stmt.execute("SELECT pg_advisory_unlock(${RETENTION_INDEX_LOCK})".toString())
         }
         catch (SQLException e) {
-            // the lock is on this connection, so closing it releases the lock anyway
-            log.debug "Unable to release the retention index lock - cause: ${e.message}"
+            // closing a pooled connection returns it to the pool without ending the session, so an
+            // unlock that fails leaves the lock held and no replica builds the indexes again
+            log.warn "Unable to release the retention index lock - no replica will build the retention indexes until this connection is closed - cause: ${e.message}"
         }
     }
 
