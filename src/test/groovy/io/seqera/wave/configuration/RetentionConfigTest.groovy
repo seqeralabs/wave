@@ -95,6 +95,25 @@ class RetentionConfigTest extends Specification {
         ctx?.close()
     }
 
+    def 'should reject a duration that is not positive'() {
+        when: 'a value Micronaut parses happily, but that leaves the pass nothing to work with'
+        def ctx = ApplicationContext.run([(setting): value])
+        ctx.getBean(RetentionConfig)
+        then:
+        def e = thrown(Exception)
+        rootCause(e).message.contains(setting)
+
+        cleanup:
+        ctx?.close()
+
+        where:
+        setting                                | value
+        'wave.retention.interval'              | '0s'
+        'wave.retention.policy-refresh-window' | '0s'
+        'wave.retention.policy-max-age'        | '0s'
+        'wave.retention.interval'              | '-1s'
+    }
+
     private static Throwable rootCause(Throwable e) {
         def result = e
         while( result.cause && result.cause != result )
