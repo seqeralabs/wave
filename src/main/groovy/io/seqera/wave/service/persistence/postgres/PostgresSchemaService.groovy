@@ -59,16 +59,17 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
-            -- so on every later start it would queue behind readers and block the table in turn
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
+            -- on a later start it would block the table; the clause still covers two replicas
+            -- reaching the ALTER together on the first one
             DO $$ BEGIN
                 IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                         WHERE table_schema = current_schema() AND table_name = 'wave_build' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_build ADD COLUMN org_key TEXT;
+                    ALTER TABLE wave_build ADD COLUMN IF NOT EXISTS org_key TEXT;
                 END IF;
             END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx 
+            CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx
             ON wave_build USING GIN (data);
 
             CREATE INDEX IF NOT EXISTS wave_build_created_at_idx
@@ -81,16 +82,17 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
-            -- so on every later start it would queue behind readers and block the table in turn
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
+            -- on a later start it would block the table; the clause still covers two replicas
+            -- reaching the ALTER together on the first one
             DO $$ BEGIN
                 IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                         WHERE table_schema = current_schema() AND table_name = 'wave_request' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_request ADD COLUMN org_key TEXT;
+                    ALTER TABLE wave_request ADD COLUMN IF NOT EXISTS org_key TEXT;
                 END IF;
             END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx 
+            CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx
             ON wave_request USING GIN (data);
 
             CREATE INDEX IF NOT EXISTS wave_request_created_at_idx
@@ -103,12 +105,13 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
-            -- so on every later start it would queue behind readers and block the table in turn
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
+            -- on a later start it would block the table; the clause still covers two replicas
+            -- reaching the ALTER together on the first one
             DO $$ BEGIN
                 IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                         WHERE table_schema = current_schema() AND table_name = 'wave_mirror' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_mirror ADD COLUMN org_key TEXT;
+                    ALTER TABLE wave_mirror ADD COLUMN IF NOT EXISTS org_key TEXT;
                 END IF;
             END $$;
 
@@ -125,12 +128,13 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS,
-            -- so on every later start it would queue behind readers and block the table in turn
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
+            -- on a later start it would block the table; the clause still covers two replicas
+            -- reaching the ALTER together on the first one
             DO $$ BEGIN
                 IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                         WHERE table_schema = current_schema() AND table_name = 'wave_scan' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_scan ADD COLUMN org_key TEXT;
+                    ALTER TABLE wave_scan ADD COLUMN IF NOT EXISTS org_key TEXT;
                 END IF;
             END $$;
 
