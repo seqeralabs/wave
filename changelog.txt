@@ -1,7 +1,8 @@
 # Wave changelog
 1.46.1 - 4 Dec 2026
-- Match the kebab-case spelling of the settings that enable beans, so the blob cache, its signing strategy and the HTTP rate limiter start with the documented names and environment variables (#1341) [86adf561]
-- Default the trusted build timeout to the build timeout, removing a startup warning (#1349)
+- Fix the blob cache, its signing strategy, and the HTTP rate limiter not starting when set with the documented kebab-case names or environment variables (#1341) [86adf561]
+- Default `wave.build.trusted-timeout` to 900s, the default of `wave.build.timeout`, and remove the startup warning. Installs with a build timeout under 15m now allow authenticated freeze builds up to 15m (#1349)
+- Publish a development image on every master push (#1342) [7fd9e9e9b]
 
 1.46.0 - 4 Dec 2026
 - Record the owner and visibility of Wave records, with tenant-scoped build and scan ids (#1280) [42863ed62]
