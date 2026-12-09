@@ -33,7 +33,13 @@ import io.seqera.wave.service.mirror.MirrorResult
 import io.seqera.wave.service.persistence.WaveBuildRecord
 import io.seqera.wave.service.persistence.WaveScanRecord
 import io.seqera.wave.tower.RecordOwner
+import io.seqera.wave.api.SubmitContainerTokenRequest
+import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.service.persistence.PersistenceService
+import io.seqera.wave.service.persistence.WaveContainerRecord
+import io.seqera.wave.service.request.ContainerRequest
+import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.User
 import io.seqera.wave.service.persistence.RecordType
 import io.seqera.wave.service.persistence.postgres.PostgresSchemaService
 import io.seqera.wave.service.persistence.postgres.data.BuildRepository
@@ -134,6 +140,26 @@ class RetentionPersistenceTest extends Specification {
 
         and: 'so organisation A ageing out cannot take the row organisation B is served from'
         persistenceService.findIdsOlderThan(RecordType.BUILD, 'https://api.tower.nf:100', Instant.now().plusSeconds(60), 10) == ['bd-private_1']
+    }
+
+    def 'should stamp the organisation on a container request as the submit path does'() {
+        given: 'an identity carrying the organisation the submit check resolved'
+        def identity = new PlatformId(new User(id: 1L), 10L, 'tok', 'https://api.tower.nf').withOrgId(100L)
+        def req = new SubmitContainerTokenRequest(
+                towerEndpoint: 'https://api.tower.nf',
+                towerWorkspaceId: 10L,
+                containerPlatform: ContainerPlatform.of('amd64'),
+                timestamp: Instant.now().toString() )
+        def data = ContainerRequest.of(requestId: 'rq-stamped', identity: identity, containerImage: 'hello-world')
+
+        when: 'the record is saved through the production path, not a hand-built row'
+        persistenceService.saveContainerRequestAsync(
+                new WaveContainerRecord(req, data, 'wave.io/wt/rq-stamped/hello-world', '10.0.0.1', Instant.now().plusSeconds(3600))).get()
+
+        then: 'the pass finds it under the organisation key'
+        requestRepository.findById('rq-stamped').get().orgKey == ORG
+        and:
+        persistenceService.findIdsOlderThan(RecordType.REQUEST, ORG, Instant.now().plusSeconds(60), 10) == ['rq-stamped']
     }
 
     def 'should hold a scan and a mirror against the organisation only when the record is private'() {
