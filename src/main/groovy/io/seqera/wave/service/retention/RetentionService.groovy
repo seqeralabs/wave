@@ -99,18 +99,32 @@ class RetentionService {
         long count = 0
         // a type whose artifact service is absent is left alone: dropping the row would strand its
         // objects in the bucket with nothing left to name them
-        // shuffled for the same reason as the organisations: a fixed order starves whatever is last
-        final work = new ArrayList<Closure>()
+        final types = new ArrayList<RecordType>([RecordType.REQUEST, RecordType.MIRROR])
         if( buildLogService )
-            work << { -> purgeType(RecordType.BUILD, deadline, id -> buildLogService.deleteArtifacts(id)) }
-        work << { -> purgeType(RecordType.REQUEST, deadline, null) }
-        work << { -> purgeType(RecordType.MIRROR, deadline, null) }
+            types << RecordType.BUILD
         if( scanService )
-            work << { -> purgeType(RecordType.SCAN, deadline, id -> scanService.deleteReports(id), id -> scanService.getScanState(id) != null) }
-        Collections.shuffle(work)
-        for( Closure it : work )
-            count += (long) it.call()
+            types << RecordType.SCAN
+        // shuffled for the same reason as the organisations: a fixed order starves whatever is last
+        Collections.shuffle(types)
+        for( RecordType type : types )
+            count += purgeType(type, deadline, artifactsOf(type), inUseOf(type))
         return count
+    }
+
+    /** The service that owns the objects a record of this type points at, or null when it has none */
+    protected Consumer<String> artifactsOf(RecordType type) {
+        if( type == RecordType.BUILD )
+            return { String id -> buildLogService.deleteArtifacts(id) } as Consumer<String>
+        if( type == RecordType.SCAN )
+            return { String id -> scanService.deleteReports(id) } as Consumer<String>
+        return null
+    }
+
+    /** Only a scan has state outside the row that a later record can renew under the same id */
+    protected Predicate<String> inUseOf(RecordType type) {
+        if( type != RecordType.SCAN )
+            return null
+        return { String id -> scanService.getScanState(id) != null } as Predicate<String>
     }
 
     /**
