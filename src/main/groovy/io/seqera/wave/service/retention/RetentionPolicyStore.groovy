@@ -114,7 +114,7 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
             if( it.orgId == null )
                 continue
             // keyed exactly as the records are, so the pass can look up what it reads off a row
-            final k = new RecordOwner(towerEndpoint: towerEndpoint, orgId: it.orgId).orgKey()
+            final k = orgKeyOf(towerEndpoint, it.orgId)
             // most submits carry a listing straight from its 60s cache, so the value is usually
             // the one already stored; writing it again would cost a Redis round trip per org per
             // submit for an entry good for policy-max-age
@@ -123,6 +123,8 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
             // a period that is not positive would put the cutoff in the future and select every
             // record the organisation owns: it never reaches Redis, and periodOf guards the rest
             final seconds = it.waveRetentionSeconds != null && it.waveRetentionSeconds > 0 ? it.waveRetentionSeconds : NO_PERIOD
+            // before the skip below: every row with an organisation counts as asked, answered or not
+            recentlyAsked.put(k, Boolean.TRUE)
             if( recentlyWritten.getIfPresent(k) == seconds )
                 continue
             if( seconds != NO_PERIOD )
@@ -131,9 +133,6 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
                 remove(k)
             recentlyWritten.put(k, seconds)
         }
-        for( ListWorkspacesResponse.OrgAndWorkspace it : workspaces?.orgsAndWorkspaces ?: [] )
-            if( it.orgId != null )
-                recentlyAsked.put(orgKeyOf(towerEndpoint, it.orgId), Boolean.TRUE)
     }
 
     static private final Long NO_PERIOD = 0L
@@ -175,11 +174,12 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
     /** @return the period, or null when the organisation has none or has not been seen recently */
     Duration periodOf(String orgKey) {
         final seconds = get(orgKey)
+        if( seconds == null )
+            return null
         // a period that is not positive would put the cutoff in the future and select every record
         // the organisation owns: Platform refuses one, and a value that arrives anyway is ignored
-        if( seconds == null || seconds <= 0 ) {
-            if( seconds != null )
-                log.warn "Ignoring an invalid retention period of ${seconds}s for '${orgKey}' - the organisation is left alone"
+        if( seconds <= 0 ) {
+            log.warn "Ignoring an invalid retention period of ${seconds}s for '${orgKey}' - the organisation is left alone"
             return null
         }
         return Duration.ofSeconds(seconds)
