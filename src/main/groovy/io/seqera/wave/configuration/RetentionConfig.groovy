@@ -76,6 +76,16 @@ class RetentionConfig {
     private void init() {
         if( batchSize <= 0 )
             throw new IllegalArgumentException("Config setting 'wave.retention.batch-size' must be greater than zero - offending value: ${batchSize}")
+        // Micronaut rejects a duration that does not parse, but '0s' parses: it would give a zero
+        // ttl on every stored period and a zero lease, so the pass would never have one to apply
+        final durations = [
+                'wave.retention.interval'             : interval,
+                'wave.retention.policy-refresh-window': policyRefreshWindow,
+                'wave.retention.policy-max-age'       : policyMaxAge ] as Map<String,Duration>
+        for( Map.Entry<String,Duration> it : durations.entrySet() ) {
+            if( it.value == null || it.value.isNegative() || it.value.isZero() )
+                throw new IllegalArgumentException("Config setting '${it.key}' must be greater than zero - offending value: ${it.value}")
+        }
         // otherwise the stored period expires while a replica still believes it is fresh, and the
         // organisation is quietly skipped by every pass instead of being refreshed
         if( policyMaxAge < policyRefreshWindow )
