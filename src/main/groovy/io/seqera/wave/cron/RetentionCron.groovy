@@ -50,13 +50,13 @@ class RetentionCron {
 
     @Scheduled(fixedRate = '${wave.retention.interval:1h}', initialDelay = '${wave.retention.interval:1h}')
     void purge() {
-        if( !lockStore.acquire() ) {
-            log.debug "Data retention pass already owned by another replica - skipping"
-            return
-        }
         try {
+            if( !lockStore.acquire() ) {
+                log.debug "Data retention pass already owned by another replica - skipping"
+                return
+            }
             final count = retentionService.purge()
-            log.debug "Data retention pass completed - removed ${count} record(s)"
+            log.info "Data retention pass completed - removed ${count} record(s)"
         }
         catch (Exception e) {
             log.error "Data retention pass failed - cause: ${e.message}", e

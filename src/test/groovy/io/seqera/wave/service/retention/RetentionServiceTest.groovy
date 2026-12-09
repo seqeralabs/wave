@@ -293,6 +293,28 @@ class RetentionServiceTest extends Specification {
         count == 1
     }
 
+    def 'should carry on with the other organisations when one of them fails'() {
+        given: 'two organisations, the first of which errors on every select'
+        def other = 'https://api.tower.nf:200'
+        def persistence = persistenceMock(orgs: [ORG, other])
+        def svc = service(
+                config: config(),
+                persistenceService: persistence,
+                buildLogService: Mock(BuildLogService),
+                scanService: Mock(ContainerScanService),
+                policyStore: policyStore(periods: [(ORG): Duration.ofDays(30), (other): Duration.ofDays(30)]) )
+
+        when:
+        def count = svc.purge()
+
+        then: 'the failure is contained - the shuffle would otherwise take a random share down with it'
+        persistence.findIdsOlderThan(RecordType.BUILD, ORG, _, _) >> { throw new RuntimeException('database is unhappy') }
+        persistence.findIdsOlderThan(RecordType.BUILD, other, _, _) >>> [['bd-1'], []]
+        1 * persistence.deleteByIds(RecordType.BUILD, ['bd-1']) >> 1
+        and:
+        count == 1
+    }
+
     def 'should keep draining a type until it is exhausted'() {
         given: 'more aged records than fit in one batch'
         def persistence = persistenceMock()
