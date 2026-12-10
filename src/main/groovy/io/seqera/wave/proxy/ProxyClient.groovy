@@ -33,6 +33,7 @@ import io.micronaut.reactor.http.client.ReactorStreamingHttpClient
 import io.seqera.wave.exception.RegistryForwardException
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
 import io.seqera.wave.configuration.HttpClientConfig
@@ -62,6 +63,7 @@ class ProxyClient {
     private HttpClientConfig httpConfig
     private List<Integer> retryableHttpErrors = HTTP_RETRYABLE_ERRORS
     private boolean pushMode
+    private RegistryHostGuard hostGuard
 
     ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig) {
         if( httpClient.followRedirects()!= HttpClient.Redirect.NEVER )
@@ -107,6 +109,11 @@ class ProxyClient {
 
     ProxyClient withPushMode(boolean value) {
         this.pushMode = value
+        return this
+    }
+
+    ProxyClient withHostGuard(RegistryHostGuard hostGuard) {
+        this.hostGuard = hostGuard
         return this
     }
 
@@ -209,6 +216,8 @@ class ProxyClient {
                 // the redirect location can be a relative path i.e. without hostname
                 // therefore resolve it against the target registry hostname
                 target = registry.host.resolve(redirect)
+                // the registry passed the guard at lookup time, but it can still redirect to an internal host
+                hostGuard?.checkUri(target)
                 if( target in visited ) {
                     final msg = "Redirect location already visited: $redirect ― origin request '$origin'"
                     throw new ClientResponseException(msg, result.request())

@@ -1,0 +1,80 @@
+/*
+ *  Wave, containers provisioning service
+ *  Copyright (c) 2026, Seqera Labs
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package io.seqera.wave.proxy
+
+import spock.lang.Specification
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import io.seqera.wave.auth.RegistryAuth
+import io.seqera.wave.auth.RegistryAuthService
+import io.seqera.wave.auth.RegistryHostGuardTest
+import io.seqera.wave.auth.RegistryInfo
+import io.seqera.wave.configuration.HttpClientConfig
+import io.seqera.wave.exception.BadRequestException
+import io.seqera.wave.http.HttpClientFactory
+import jakarta.inject.Inject
+
+@MicronautTest
+class ProxyClientSsrfTest extends Specification {
+
+    @Inject
+    HttpClientConfig httpConfig
+
+    HttpServer server
+    List<String> hits = []
+
+    def setup() {
+        server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
+        server.createContext('/') { HttpExchange exchange ->
+            hits << exchange.requestURI.path
+            exchange.responseHeaders.add('Location', 'https://169.254.169.254/latest/meta-data/')
+            exchange.sendResponseHeaders(307, -1)
+            exchange.close()
+        }
+        server.start()
+    }
+
+    def cleanup() {
+        server?.stop(0)
+    }
+
+    private ProxyClient proxyClient() {
+        final endpoint = new URI("http://127.0.0.1:${server.address.port}/v2/")
+        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig)
+                .withImage('library/hello')
+                .withRegistry(new RegistryInfo('127.0.0.1', endpoint, new RegistryAuth(endpoint)))
+                .withLoginService(Mock(RegistryAuthService))
+    }
+
+    def 'should not follow a blob redirect to an internal host' () {
+        given:
+        def client = proxyClient().withHostGuard(new RegistryHostGuardTest.StubAllowingGuard(['127.0.0.1']))
+
+        when:
+        client.getString('/v2/library/hello/blobs/sha256:0000')
+
+        then:
+        def e = thrown(BadRequestException)
+        e.message == 'Invalid registry hostname'
+        and:
+        hits == ['/v2/library/hello/blobs/sha256:0000']
+    }
+}
