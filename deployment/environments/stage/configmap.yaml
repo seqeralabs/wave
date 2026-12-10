@@ -129,8 +129,6 @@ data:
           duration: 1m
         k8s:
           threshold: "1000"
-      trade-monitor:
-        dump-file: '/efs/wave/dump/threads-dump.txt'
       job-manager:
         poll-interval: 25s
         scheduler-interval: 10s
