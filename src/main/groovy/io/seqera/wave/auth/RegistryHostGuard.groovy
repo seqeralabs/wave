@@ -18,7 +18,6 @@
 
 package io.seqera.wave.auth
 
-import java.net.Inet4Address
 import java.net.http.HttpClient
 import java.net.http.HttpHeaders
 import java.net.http.HttpRequest
@@ -176,22 +175,5 @@ class RegistryHostGuard {
             log.warn "SSRF protection rejected registry host '${host}' - reason: ${e.message}"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
-        // the ranges SsrfValidator (lib-util-net 0.2.0) misses; it has already resolved the name, so this hits the JVM DNS cache
-        final blocked = InetAddress.getAllByName(name).find { InetAddress address -> isUnlistedInternalAddress(address) }
-        if( blocked ) {
-            log.warn "SSRF protection rejected registry host '${host}' - address: ${blocked.hostAddress}"
-            throw new BadRequestException(INVALID_HOST_MESSAGE)
-        }
-    }
-
-    /**
-     * The wildcard address ({@code 0}, {@code 0.0.0.0}, {@code ::}) connects to the local host, and the shared
-     * address space {@code 100.64.0.0/10} (RFC 6598) is used for pod networks and some cloud metadata services
-     */
-    static private boolean isUnlistedInternalAddress(InetAddress address) {
-        if( address.isAnyLocalAddress() )
-            return true
-        final bytes = address.address
-        return address instanceof Inet4Address && (bytes[0] & 0xff) == 100 && (bytes[1] & 0xc0) == 64
     }
 }
