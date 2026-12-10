@@ -91,6 +91,7 @@ class RegistryProxyController {
     private RateLimiterService rateLimiterService
 
     @Inject
+    @Nullable
     private PullChargeStore pullChargeStore
 
     @Inject
@@ -122,18 +123,21 @@ class RegistryProxyController {
 
     /**
      * Charge a manifest pull to the caller's pull rate limit. Only the first pull of a digest through
-     * a Wave token is charged, the token request was charged already, see {@link PullChargeStore}
+     * a Wave token in each rate limit window is charged, the token request was charged already,
+     * see {@link PullChargeStore}
      *
      * @param route The requested manifest
      * @param httpRequest The HTTP request
      * @throws io.seqera.wave.exception.SlowDownException when the caller exceeded the pull rate limit
      */
     protected void chargePull(RoutePath route, HttpRequest httpRequest) {
-        if( !rateLimiterService || !pullChargeStore.mustCharge(route) )
+        if( !rateLimiterService )
+            return
+        if( pullChargeStore && !pullChargeStore.mustCharge(route) )
             return
         final ip = addressResolver.resolve(httpRequest)
         rateLimiterService.acquirePull( new AcquireRequest(route.identity.userEmail, ip) )
-        pullChargeStore.charged(route)
+        pullChargeStore?.charged(route)
     }
 
     @Get(uri="/{url:(.+)}", produces = "*/*")
