@@ -35,6 +35,8 @@ import jakarta.inject.Singleton
  * same manifest through the same token: charging only the first pull in each rate limit window makes the
  * cost follow the containers a pipeline uses, not the number of its tasks.
  *
+ * This applies only to pulls by Platform users: anonymous pulls are all charged.
+ *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @Singleton
@@ -61,27 +63,34 @@ class PullChargeStore extends AbstractStateStore<Long> {
 
     /**
      * @param route The requested manifest
-     * @return {@code true} when this manifest pull must be charged: it's not made through a Wave token,
-     * or it's the first pull of this digest through this token in the current rate limit window
+     * @return {@code true} when this manifest pull must be charged: it's anonymous, it's not made through
+     * a Wave token, or it's the first pull of this digest through this token in the current rate limit window
      */
     boolean mustCharge(RoutePath route) {
-        return !route.token || get(chargeKey(route)) == null
+        return !exempted(route) || get(chargeKey(route)) == null
     }
 
     /**
-     * Record that a manifest pull through a Wave token was charged, so that the next pulls of the same digest
-     * through the same token are not, until the window of the pull limit it was charged to ends
+     * Record that a Platform user's manifest pull through a Wave token was charged, so that the next pulls of
+     * the same digest through the same token are not, for one window of the authenticated pull limit
      *
      * @param route The requested manifest
      */
     void charged(RoutePath route) {
-        if( !route.token )
+        if( !exempted(route) )
             return
-        // the record lasts one window of the limit the pull was charged to, so a container costs one pull
-        // per window however many tasks pull it. Note that for any window longer than zero, repeat pulls of
-        // the same digest through the same token aren't counted inside that window
-        final limit = route.identity.userEmail ? config.pull.authenticated : config.pull.anonymous
-        put(chargeKey(route), System.currentTimeMillis(), limit.duration)
+        // the record lasts one window of the authenticated pull limit (1 minute in prod), so a container costs
+        // one pull per window however many tasks pull it. Note that for any window longer than zero, repeat
+        // pulls of the same digest through the same token aren't counted inside that window
+        put(chargeKey(route), System.currentTimeMillis())
+    }
+
+    /**
+     * @return {@code true} when the repeat pulls of this manifest can be exempted: it's pulled by a Platform user
+     * through a Wave token
+     */
+    static protected boolean exempted(RoutePath route) {
+        return route.token && route.identity.userEmail
     }
 
     static protected String chargeKey(RoutePath route) {

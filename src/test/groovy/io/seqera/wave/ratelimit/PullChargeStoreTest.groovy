@@ -43,7 +43,9 @@ class PullChargeStoreTest extends Specification {
     static final String DIGEST = 'sha256:53641cd209a4fecfc68e21a99871ce8c6920b2e7502df0a20671c6fccc73a7c6'
     static final String OTHER = 'sha256:1111111111111111111111111111111111111111111111111111111111111111'
 
-    static RoutePath route(String token, String digest=DIGEST, ContainerRequest request=null) {
+    static final ContainerRequest USER = ContainerRequest.of(new PlatformId(new User(id: 1, email: 'foo@bar.com')))
+
+    static RoutePath route(String token, String digest=DIGEST, ContainerRequest request=USER) {
         RoutePath.v2path('manifests', 'docker.io', 'library/hello-world', digest, request, token)
     }
 
@@ -76,7 +78,17 @@ class PullChargeStoreTest extends Specification {
         store.mustCharge(route(null))
     }
 
-    def 'should keep the record for the window of the limit the pull was charged to' () {
+    def 'should always charge an anonymous pull' () {
+        given:
+        def token = UUID.randomUUID().toString()
+
+        when:
+        store.charged(route(token, DIGEST, null))
+        then:
+        store.mustCharge(route(token, DIGEST, null))
+    }
+
+    def 'should keep the record for the authenticated pull window' () {
         given:
         def provider = Mock(StateProvider)
         def pull = Stub(RateLimiterConfig.RequestLimit) {
@@ -85,18 +97,16 @@ class PullChargeStoreTest extends Specification {
         }
         def config = Stub(RateLimiterConfig) { getPull() >> pull }
         def store = new PullChargeStore(provider, config)
-        and:
-        def user = ContainerRequest.of(new PlatformId(new User(id: 1, email: 'foo@bar.com')))
 
         when: 'a pull by a Platform user is recorded for the authenticated window'
-        store.charged(route('abc', DIGEST, user))
+        store.charged(route('abc'))
         then:
         1 * provider.put(_, _, Duration.ofMinutes(1))
 
-        when: 'an anonymous pull is recorded for the anonymous window'
-        store.charged(route('abc'))
+        when: 'an anonymous pull is not recorded'
+        store.charged(route('abc', DIGEST, null))
         then:
-        1 * provider.put(_, _, Duration.ofHours(1))
+        0 * provider.put(_, _, _)
     }
 
 }
