@@ -40,6 +40,11 @@ import jakarta.inject.Singleton
  * cloud metadata addresses, and Kubernetes cluster names, are rejected.
  *
  * All checks are no-ops unless {@code wave.security.ssrf-protection.enabled} is {@code true}.
+ *
+ * Known limitation: the host is resolved to check it, and the JDK HTTP client resolves it again to connect, so a
+ * DNS rebinding attack can still win the race. The JVM caches positive lookups for 30 seconds and ignores the DNS
+ * TTL, so the connection normally reuses the checked addresses: the window is limited to a cache entry expiring
+ * between the check and the connection.
  */
 @Slf4j
 @Singleton
