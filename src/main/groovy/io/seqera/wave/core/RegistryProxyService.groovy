@@ -85,6 +85,9 @@ import static io.seqera.wave.WaveDefault.HTTP_RETRYABLE_ERRORS
 @CompileStatic
 class RegistryProxyService {
 
+    /** The HTTP client streaming registry blobs, configured under {@code micronaut.http.services} */
+    static final String STREAM_CLIENT_ID = 'stream-client'
+
     @Inject
     private Storage storage
 
@@ -123,7 +126,7 @@ class RegistryProxyService {
     private HttpClientConfig httpConfig
 
     @Inject
-    @Client("stream-client")
+    @Client(STREAM_CLIENT_ID)
     private ReactorStreamingHttpClient streamClient
 
     @Inject
