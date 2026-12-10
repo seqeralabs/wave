@@ -1,0 +1,7 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wave-redis
+data:
+  REDIS_URI: rediss://master.wave-prod.hbjnm6.euw2.cache.amazonaws.com:6379

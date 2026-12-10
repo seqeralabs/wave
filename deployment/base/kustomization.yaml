@@ -1,0 +1,16 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Resources shared by every environment. App resources carry no namespace: each overlay sets
+# wave-<env> on them with a NamespaceTransformer in unsetOnly mode, which leaves the resources
+# pinned to wave-build (build.yaml) where they are.
+resources:
+  - ./storage.yaml
+  - ./build.yaml
+  - ./serviceaccount.yaml
+  - ./rbac.yaml
+  - ./secret-store.yaml
+  - ./deployment.yaml
+  - ./service.yaml
+  - ./pdb.yaml

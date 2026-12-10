@@ -1,0 +1,11 @@
+---
+# the app main namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wave-prod
+  labels:
+    app: wave-app
+    # the ALB controller injects a readiness gate into the wave pods, so a new pod is only
+    # Ready (and a rollout or drain only proceeds) once it is healthy in the ALB target group
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled

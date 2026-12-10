@@ -1,0 +1,196 @@
+---
+# the wave app main config settings
+# The ${...} placeholders resolve from container env vars that ../../base/deployment.yaml and
+# ./patch-deployment.yaml read from the wave-secret Secret (AWS Secrets Manager).
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: wave-cfg
+  labels:
+    app: wave-cfg
+data:
+  config.yml: |
+    wave:
+      debug: false
+      server:
+        url: "https://wave.dev-seqera.io"
+      landing:
+        url: "https://seqera.io/wave/"
+      tokens:
+        cache:
+          duration: "12h"
+      build:
+        timeout: "15m"
+        workspace: "/efs/wave/build"
+        cleanup: "OnSuccess"
+        repo: "128997144437.dkr.ecr.eu-west-2.amazonaws.com/wave/build/dev"
+        cache: "s3://seqera-development-wave-store/layers-cache"
+        cache-bucket-region: "eu-west-2"
+        cache-bucket-upload-parallelism: 10
+        public-repo: "community.wave.dev-seqera.io"
+        k8s:
+          dns:
+            servers:
+              - "1.1.1.1"
+              - "8.8.8.8"
+            policy: 'None'
+          namespace: "wave-build"
+          storage:
+            mountPath: "/efs/wave"
+            claimName: "wave-build-fs"
+          serviceAccount: "wave-build-sa"
+          resources:
+            requests:
+              cpu: '1'
+              memory: '3600Mi'
+          nodeSelector:
+            # this node selector binds the build pods to a separate cluster node group
+            linux/amd64: 'seqera.io/wave-build-amd64=true'
+            linux/arm64: 'seqera.io/wave-build-arm64=true'
+            noarch: 'seqera.io/wave-build=true'
+        logs:
+          bucket: "seqera-development-wave-store"
+          prefix: "build-logs"
+          path: "s3://seqera-development-wave-store/build-logs"
+        locks:
+          path: "s3://seqera-development-wave-store/conda-locks"
+          fallback: true
+      scan:
+        enabled: true
+        severity: "MEDIUM,HIGH,CRITICAL"
+        status:
+          duration: "3h"
+        reports:
+          path: "s3://seqera-development-wave-store/scan-reports"
+        k8s:
+          resources:
+            requests:
+              cpu: '0.5'
+              memory: '2000Mi'
+            limits:
+              cpu: '1.5'
+      mirror:
+        k8s:
+          resources:
+            requests:
+              cpu: '0.5'
+            limits:
+              cpu: '1.5'
+              memory: '2000Mi'
+      soci:
+        enabled: true
+        # dedicated repo, 35-day ECR expiry > default 30d zTOC duration
+        repo: "128997144437.dkr.ecr.eu-west-2.amazonaws.com/wave/soci-ztoc"
+        k8s:
+          resources:
+            requests:
+              cpu: '0.5'
+              memory: '2000Mi'
+            limits:
+              memory: '2000Mi'
+      blobCache:
+        enabled: true
+        baseUrl: "https://wave-cache-dev-cloudflare.seqera.io"
+        signing-strategy: "cloudflare-waf-token"
+        cloudflare:
+          lifetime: "3h"
+          secret-key: "${WAVE_BLOB_CACHE_CLOUDFLARE_SECRET_KEY}"
+        storage:
+          bucket: "s3://wave-cache-dev"
+          region: "auto"
+          endpoint: "https://cb55d6dbe24ce84a89c9df291b7486e4.r2.cloudflarestorage.com"
+          accessKey: "${WAVE_BLOB_CACHE_STORAGE_ACCESS_KEY}"
+          secretKey: "${WAVE_BLOB_CACHE_STORAGE_SECRET_KEY}"
+      proxy-cache:
+        enabled: false
+        max-size: 25000
+      metrics:
+        enabled: true
+      accounts:
+        # SHA-256 digests of the account passwords
+        admin: "${WAVE_ACCOUNTS_ADMIN}"
+      job-manager:
+        poll-interval: 2s
+        scheduler-interval: 2s
+      aws:
+        jump-role-arn: "arn:aws:iam::958373515030:role/SeqeraPlatformCloudAccessRoleDev"
+        jump-external-id: "${WAVE_AWS_JUMP_EXTERNAL_ID}"
+      security:
+        ssrf-protection:
+          enabled: true
+      db:
+        uri: "jdbc:postgresql://dev-postgres.cluster-cedbg7vc0xjg.eu-west-2.rds.amazonaws.com/wave"
+        user: "wave_dev"
+      view:
+        auth:
+          clients:
+            cloud:
+              endpoint: 'https://cloud.dev-seqera.io/api'
+              # registered PUBLIC on Platform, so the code exchange carries no secret
+              client-id: "wave"
+    redis:
+      # Specify a database number, because Platform defaults to database 0 (and can't be customized)
+      uri: "rediss://master.tower-dev.gmzywf.euw2.cache.amazonaws.com:6379/2"
+    rate-limit:
+      build:
+        anonymous: 10/1d
+        authenticated: 100/1h
+      pull:
+        anonymous: 100/1h
+        authenticated: 1000/1m
+    mail:
+      from: "wave-app+dev@seqera.io"
+    tower:
+      endpoint:
+        url: 'https://cloud.dev-seqera.io/api'
+    license:
+      server:
+        url: 'https://licenses.dev-seqera.io'
+    micronaut:
+      application:
+        name: wave-app
+      server:
+        cors:
+          enabled: true
+          configurations:
+            ui:
+              allowed-origins:
+                - https://wave.dev-seqera.io
+                - https://seqera-hub.netlify.app
+                - https://public.cr.seqera.io
+                - https://community.wave.dev-seqera.io
+                - https://registry-dev.nextflow.io
+              allowed-methods:
+                - POST
+                - OPTIONS
+                - GET
+      netty:
+        event-loops:
+          default:
+            num-threads: 64
+      http:
+        services:
+          stream-client:
+            read-timeout: '30s'
+            read-idle-timeout: '5m'
+    endpoints:
+      env:
+        enabled: false
+      bean:
+        enabled: false
+      caches:
+        enabled: false
+      refresh:
+        enabled: false
+      loggers:
+        enabled: false
+      info:
+        enabled: false
+      metrics:
+        enabled: true
+      health:
+        enabled: true
+        disk-space:
+          enabled: false
+        jdbc:
+          enabled: false

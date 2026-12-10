@@ -1,0 +1,17 @@
+---
+# The wave app and the build pods share one EFS file system
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: wave-app-pv
+spec:
+  csi:
+    volumeHandle: fs-0d5e570821657919b
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: wave-build-pv
+spec:
+  csi:
+    volumeHandle: fs-0d5e570821657919b

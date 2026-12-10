@@ -1,0 +1,43 @@
+---
+# defines the storage class for the shared
+# file system used by wave app and build
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: efs-wave-sc
+provisioner: efs.csi.aws.com
+parameters:
+  provisioningMode: efs-ap
+---
+# create a persistent volume used by the wave app
+# to share the build dockerfile and context with the build pod
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: wave-app-pv
+spec:
+  capacity:
+    storage: 50Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: efs-wave-sc
+  csi:
+    driver: efs.csi.aws.com
+    ## EFS storage should be provisioned manually; each overlay sets its file system in patch-efs.yaml
+    volumeHandle: set-in-overlay
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wave-app-fs
+  labels:
+    app: wave-app
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: efs-wave-sc

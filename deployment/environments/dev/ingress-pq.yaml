@@ -1,0 +1,44 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    alb.ingress.kubernetes.io/actions.ssl-redirect: '{"Type": "redirect", "RedirectConfig": { "Protocol": "HTTPS", "Port": "443", "StatusCode": "HTTP_301"}}'
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:eu-west-2:128997144437:certificate/21106604-dd9c-4d41-9d37-f7c73701b453
+    alb.ingress.kubernetes.io/group.name: tower-dev-longtimeout-pq
+    alb.ingress.kubernetes.io/group.order: '40'
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS":443}]'
+    alb.ingress.kubernetes.io/load-balancer-attributes: |-
+      idle_timeout.timeout_seconds=1501, routing.http2.enabled=true
+      , deletion_protection.enabled=false
+      , routing.http.drop_invalid_header_fields.enabled=true
+      , access_logs.s3.enabled=true,access_logs.s3.bucket=development-tower-alb-access-log,access_logs.s3.prefix=tower
+    alb.ingress.kubernetes.io/load-balancer-name: tower-dev-longtimeout-pq
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+    alb.ingress.kubernetes.io/ssl-redirect: '443'
+    # route to pod IPs instead of node ports, so a reclaimed spot node or a terminating pod
+    # leaves the target group directly rather than after failed health checks
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+    # the default health check path `/` answers a 302 redirect to the landing page
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: '10'
+    alb.ingress.kubernetes.io/healthy-threshold-count: '2'
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: '2'
+    alb.ingress.kubernetes.io/tags: CreatedBy=DevOps, VantaOwner=sa-it@seqera.io, VantaDescription=Nextflow Tower ALB, Environment=development
+    kubernetes.io/ingress.class: alb
+  name: wave-ingress-pq
+spec:
+  ingressClassName: alb
+  rules:
+    - host: wave.dev-seqera.io
+      http:
+        paths:
+          - backend:
+              service:
+                name: wave
+                port:
+                  number: 80
+            path: /*
+            pathType: ImplementationSpecific
