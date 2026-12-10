@@ -18,16 +18,32 @@
 
 package io.seqera.wave.exception
 
-import groovy.transform.CompileStatic
-import groovy.transform.InheritConstructors
+import java.time.Duration
 
+import groovy.transform.CompileStatic
 
 /**
+ * Thrown when a caller exceeds one of Wave's rate limits. It's reported as HTTP 429
+ *
  * @author : jorge <jorge.aguilera@seqera.io>
  *
  */
 @CompileStatic
-@InheritConstructors
 class SlowDownException extends WaveException implements HttpError{
+
+    /**
+     * How long the caller should wait before retrying, sent as the {@code Retry-After} header.
+     * {@code null} when unknown
+     */
+    final Duration retryAfter
+
+    SlowDownException(String message) {
+        this(message, null)
+    }
+
+    SlowDownException(String message, Duration retryAfter) {
+        super(message)
+        this.retryAfter = retryAfter
+    }
 
 }

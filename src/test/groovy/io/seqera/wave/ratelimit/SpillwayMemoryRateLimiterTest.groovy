@@ -19,6 +19,10 @@
 package io.seqera.wave.ratelimit
 
 import spock.lang.Specification
+import spock.lang.Unroll
+
+import java.time.Duration
+import java.time.Instant
 
 import io.micronaut.context.ApplicationContext
 import io.seqera.wave.configuration.RateLimiterConfig
@@ -75,7 +79,42 @@ class SpillwayMemoryRateLimiterTest extends Specification {
         rateLimiter.acquireBuild(new AcquireRequest("test", null))
 
         then:
-        thrown(SlowDownException)
+        def e = thrown(SlowDownException)
+        e.retryAfter != null
+        e.retryAfter >= Duration.ofSeconds(1)
+        e.retryAfter <= config.build.authenticated.duration
+    }
+
+    void "should report retry-after when the pull limit is exceeded"() {
+        given:
+        RateLimiterConfig config = applicationContext.getBean(RateLimiterConfig)
+
+        when:
+        (0..config.pull.authenticated.max).each {
+            rateLimiter.acquirePull(new AcquireRequest("test", null))
+        }
+
+        then:
+        def e = thrown(SlowDownException)
+        e.retryAfter >= Duration.ofSeconds(1)
+        e.retryAfter <= config.pull.authenticated.duration
+    }
+
+    @Unroll
+    void "should compute the time left in the window"() {
+        expect:
+        SpillwayRateLimiter.retryAfter(WINDOW, Instant.ofEpochMilli(NOW)) == EXPECTED
+
+        where:
+        WINDOW                  | NOW               | EXPECTED
+        Duration.ofMinutes(1)   | 0                 | Duration.ofSeconds(60)
+        Duration.ofMinutes(1)   | 1_000             | Duration.ofSeconds(59)
+        Duration.ofMinutes(1)   | 59_000            | Duration.ofSeconds(1)
+        Duration.ofMinutes(1)   | 59_999            | Duration.ofSeconds(1)
+        Duration.ofMinutes(1)   | 60_500            | Duration.ofSeconds(60)
+        Duration.ofMinutes(1)   | 1_500             | Duration.ofSeconds(59)
+        Duration.ofHours(1)     | 3_000_000         | Duration.ofSeconds(600)
+        Duration.ofDays(1)      | 86_400_000 + 1    | Duration.ofSeconds(86_400)
     }
 
     void "can acquire 1 error retry"() {
