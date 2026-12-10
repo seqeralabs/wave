@@ -83,6 +83,9 @@ class PostgresPersistentService implements PersistenceService {
     @EventListener
     void onApplicationStartup(ApplicationStartupEvent event) {
         dbInitService.create()
+        // the listeners share one synchronous publication, so a first build on a large table would
+        // hold up every other one - and nothing serves a request off these indexes
+        ioExecutor.execute(() -> dbInitService.createRetentionIndexes())
     }
 
     // ===== --- build records ---- =====

@@ -58,8 +58,8 @@ class PostgresSchemaServiceTest extends Specification {
 
     def "should create the retention indexes and leave them valid when run again"() {
         when: 'the schema is initialised twice, as a restart of the same version does'
-        dbInitService.create()
-        dbInitService.create()
+        start()
+        start()
 
         then: 'each one exists and is valid, so the planner can use it'
         validOrgKeyIndexes() == ['wave_build_org_key_idx', 'wave_mirror_org_key_idx', 'wave_request_org_key_idx', 'wave_scan_org_key_idx']
@@ -67,12 +67,12 @@ class PostgresSchemaServiceTest extends Specification {
 
     def "should rebuild an index left invalid by a failed concurrent build"() {
         given:
-        dbInitService.create()
+        start()
         and: 'the state a failed CREATE INDEX CONCURRENTLY leaves behind'
         query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_build_org_key_idx'::regclass")
 
         when: 'the next start finds it'
-        dbInitService.create()
+        start()
 
         then: 'it is dropped and built again, rather than skipped by IF NOT EXISTS for good'
         'wave_build_org_key_idx' in validOrgKeyIndexes()
@@ -80,14 +80,14 @@ class PostgresSchemaServiceTest extends Specification {
 
     def "should leave the indexes to the replica already building them"() {
         given:
-        dbInitService.create()
+        start()
         and: 'another replica holds the lock and is mid-build, which reads the same as invalid'
         def other = dataSourceResolver.resolve(dataSource).getConnection()
         other.createStatement().execute("SELECT pg_try_advisory_lock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
         query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_build_org_key_idx'::regclass")
 
         when:
-        dbInitService.create()
+        start()
 
         then: 'this one does not drop and rebuild the index under it'
         !('wave_build_org_key_idx' in validOrgKeyIndexes())
@@ -167,6 +167,12 @@ class PostgresSchemaServiceTest extends Specification {
 
         cleanup:
         other.close()
+    }
+
+    /** A start: the DDL, then the retention indexes the startup listener submits separately */
+    private void start() {
+        dbInitService.create()
+        dbInitService.createRetentionIndexes()
     }
 
     /** Returns once the schema init is waiting on a lock, rather than after an arbitrary sleep */
