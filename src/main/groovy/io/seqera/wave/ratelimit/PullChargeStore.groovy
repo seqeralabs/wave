@@ -21,29 +21,32 @@ package io.seqera.wave.ratelimit
 import java.time.Duration
 
 import groovy.transform.CompileStatic
+import io.micronaut.context.annotation.Requires
 import io.seqera.data.store.state.AbstractStateStore
 import io.seqera.data.store.state.impl.StateProvider
 import io.seqera.serde.moshi.MoshiEncodeStrategy
+import io.seqera.wave.configuration.RateLimiterConfig
 import io.seqera.wave.core.RoutePath
 import jakarta.inject.Singleton
 /**
  * Remembers which manifests have already been charged to the pull rate limit, by Wave token and digest.
  *
  * The request that created the token was charged already. When a pipeline fans out, every task pulls the
- * same manifest through the same token: charging only the first pull makes the cost follow the containers
- * a pipeline uses, not the number of its tasks.
+ * same manifest through the same token: charging only the first pull in each rate limit window makes the
+ * cost follow the containers a pipeline uses, not the number of its tasks.
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @Singleton
+@Requires(env = 'rate-limit')
 @CompileStatic
 class PullChargeStore extends AbstractStateStore<Long> {
 
-    // a long running pipeline pays again once per period for each container it keeps pulling
-    static final private Duration DURATION = Duration.ofHours(1)
+    private RateLimiterConfig config
 
-    PullChargeStore(StateProvider<String, String> provider) {
+    PullChargeStore(StateProvider<String, String> provider, RateLimiterConfig config) {
         super(provider, new MoshiEncodeStrategy<Long>() {})
+        this.config = config
     }
 
     @Override
@@ -53,13 +56,13 @@ class PullChargeStore extends AbstractStateStore<Long> {
 
     @Override
     protected Duration getDuration() {
-        return DURATION
+        return config.pull.authenticated.duration
     }
 
     /**
      * @param route The requested manifest
      * @return {@code true} when this manifest pull must be charged: it's not made through a Wave token,
-     * or it's the first pull of this digest through this token
+     * or it's the first pull of this digest through this token in the current rate limit window
      */
     boolean mustCharge(RoutePath route) {
         return !route.token || get(chargeKey(route)) == null
@@ -67,13 +70,18 @@ class PullChargeStore extends AbstractStateStore<Long> {
 
     /**
      * Record that a manifest pull through a Wave token was charged, so that the next pulls of the same digest
-     * through the same token are not
+     * through the same token are not, until the window of the pull limit it was charged to ends
      *
      * @param route The requested manifest
      */
     void charged(RoutePath route) {
-        if( route.token )
-            put(chargeKey(route), System.currentTimeMillis())
+        if( !route.token )
+            return
+        // the record lasts one window of the limit the pull was charged to, so a container costs one pull
+        // per window however many tasks pull it. Note that for any window longer than zero, repeat pulls of
+        // the same digest through the same token aren't counted inside that window
+        final limit = route.identity.userEmail ? config.pull.authenticated : config.pull.anonymous
+        put(chargeKey(route), System.currentTimeMillis(), limit.duration)
     }
 
     static protected String chargeKey(RoutePath route) {

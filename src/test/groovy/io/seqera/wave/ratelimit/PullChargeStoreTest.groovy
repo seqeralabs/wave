@@ -20,14 +20,22 @@ package io.seqera.wave.ratelimit
 
 import spock.lang.Specification
 
+import java.time.Duration
+
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import io.seqera.data.store.state.impl.StateProvider
+import io.seqera.wave.configuration.LimitConfig
+import io.seqera.wave.configuration.RateLimiterConfig
 import io.seqera.wave.core.RoutePath
+import io.seqera.wave.service.request.ContainerRequest
+import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.User
 import jakarta.inject.Inject
 /**
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
-@MicronautTest
+@MicronautTest(environments = ['rate-limit', 'rate-limit-test'])
 class PullChargeStoreTest extends Specification {
 
     @Inject PullChargeStore store
@@ -35,8 +43,8 @@ class PullChargeStoreTest extends Specification {
     static final String DIGEST = 'sha256:53641cd209a4fecfc68e21a99871ce8c6920b2e7502df0a20671c6fccc73a7c6'
     static final String OTHER = 'sha256:1111111111111111111111111111111111111111111111111111111111111111'
 
-    static RoutePath route(String token, String digest=DIGEST) {
-        RoutePath.v2path('manifests', 'docker.io', 'library/hello-world', digest, null, token)
+    static RoutePath route(String token, String digest=DIGEST, ContainerRequest request=null) {
+        RoutePath.v2path('manifests', 'docker.io', 'library/hello-world', digest, request, token)
     }
 
     def 'should return entry key' () {
@@ -66,6 +74,29 @@ class PullChargeStoreTest extends Specification {
         store.charged(route(null))
         then:
         store.mustCharge(route(null))
+    }
+
+    def 'should keep the record for the window of the limit the pull was charged to' () {
+        given:
+        def provider = Mock(StateProvider)
+        def pull = Stub(RateLimiterConfig.RequestLimit) {
+            getAuthenticated() >> new LimitConfig(max: 2000, duration: Duration.ofMinutes(1))
+            getAnonymous() >> new LimitConfig(max: 250, duration: Duration.ofHours(1))
+        }
+        def config = Stub(RateLimiterConfig) { getPull() >> pull }
+        def store = new PullChargeStore(provider, config)
+        and:
+        def user = ContainerRequest.of(new PlatformId(new User(id: 1, email: 'foo@bar.com')))
+
+        when: 'a pull by a Platform user is recorded for the authenticated window'
+        store.charged(route('abc', DIGEST, user))
+        then:
+        1 * provider.put(_, _, Duration.ofMinutes(1))
+
+        when: 'an anonymous pull is recorded for the anonymous window'
+        store.charged(route('abc'))
+        then:
+        1 * provider.put(_, _, Duration.ofHours(1))
     }
 
 }

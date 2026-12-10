@@ -136,6 +136,20 @@ class RegistryProxyControllerTest extends Specification {
         thrown(SlowDownException)
     }
 
+    def 'should charge every pull when there is no charge store'() {
+        given:
+        def limiter = Mock(RateLimiterService)
+        def resolver = Mock(HttpClientAddressResolver)
+        def controller = new RegistryProxyController(rateLimiterService: limiter, addressResolver: resolver)
+
+        when:
+        controller.chargePull(digestRoute(augmentedRequest()), someGetRequest())
+        controller.chargePull(digestRoute(augmentedRequest()), someGetRequest())
+
+        then:
+        2 * limiter.acquirePull(_)
+    }
+
     def 'should not charge anything when rate limiting is disabled'() {
         given:
         def charges = Mock(PullChargeStore)
