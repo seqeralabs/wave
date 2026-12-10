@@ -52,7 +52,9 @@ read from `wave-secret` with a `secretKeyRef`. To add one:
 1. Add the key to the Secrets Manager secret of every environment that needs it.
 2. Add the env var in `base/deployment.yaml` (all environments) or the environment's
    `patch-deployment.yaml`, and list the key in its `external-secret.yaml` comment.
-3. Write the placeholder in `config.yml`.
+3. Write the placeholder in `config.yml`. For a list setting such as `wave.denyPaths`, store the
+   value comma-separated with no spaces: Micronaut splits it on the commas without trimming, so
+   `a, b` yields the entry `" b"`.
 
 A missing key keeps new pods in `CreateContainerConfigError` while the old ones keep serving. A key
 added to Secrets Manager reaches `wave-secret` only on the next ExternalSecret refresh (`refreshInterval:

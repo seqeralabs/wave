@@ -120,7 +120,8 @@ data:
         - ngrok.app
         - ngrok-free.app
         - //localhost
-      # comma-separated: the paths name customer registries, so they are kept out of this public repo
+      # The paths name customer registries, so they are kept out of this public repo. Comma-separated
+      # with no spaces: Micronaut doesn't trim the entries, and a path must match the request exactly.
       denyPaths: "${WAVE_DENY_PATHS}"
       metrics:
         enabled: true
