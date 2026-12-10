@@ -20,6 +20,7 @@ package io.seqera.wave.auth
 
 import java.net.Inet4Address
 import java.net.http.HttpClient
+import java.net.http.HttpHeaders
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
@@ -87,37 +88,69 @@ class RegistryHostGuard {
     /**
      * Send a request to a URI supplied by a caller or by a registry, following redirects.
      *
+     * @see #send(HttpRequest, HttpResponse.BodyHandler)
+     */
+    HttpResponse<String> send(HttpRequest request) {
+        return send(request, HttpResponse.BodyHandlers.ofString())
+    }
+
+    /**
+     * Send a request to a URI supplied by a caller or by a registry, following redirects.
+     *
      * With SSRF protection enabled the request target and every redirect location are validated before
      * connecting to them. Otherwise the redirects are followed by the JDK HTTP client, as before.
      *
      * @param request The request to send
+     * @param handler The handler of the body of the last response
      * @return The response of the last request sent
      * @throws BadRequestException when SSRF protection is enabled and a host is not allowed
      * @throws UnknownHostException when SSRF protection is enabled and a host doesn't resolve
      */
-    HttpResponse<String> send(HttpRequest request) {
+    def <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
         if( !config.ssrfProtectionEnabled )
-            return HttpClientFactory.followRedirectsHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
-        return sendWithCheckedRedirects(request)
+            return HttpClientFactory.followRedirectsHttpClient().send(request, handler)
+        return sendWithCheckedRedirects(request, handler)
     }
 
-    private HttpResponse<String> sendWithCheckedRedirects(HttpRequest origin) {
+    private <T> HttpResponse<T> sendWithCheckedRedirects(HttpRequest origin, HttpResponse.BodyHandler<T> handler) {
         final HttpClient client = HttpClientFactory.neverRedirectsHttpClient()
         HttpRequest request = origin
-        int redirects = 0
-        while( true ) {
+        for( int redirects = 0; ; redirects++ ) {
             checkHost(request.uri().host)
-            final response = client.send(request, HttpResponse.BodyHandlers.ofString())
-            final location = response.headers().firstValue('Location').orElse(null)
-            if( response.statusCode() !in REDIRECT_CODES || !location || redirects == MAX_REDIRECTS )
-                return response
-            final target = request.uri().resolve(location)
-            // like the JDK client 'NORMAL' policy, never downgrade from https to http
-            if( request.uri().scheme == 'https' && target.scheme != 'https' )
+            final URI current = request.uri()
+            final boolean canFollow = redirects < MAX_REDIRECTS
+            // the body of a redirect that is followed is discarded, so that e.g. no stream is left open
+            final HttpResponse.BodyHandler<T> discardFollowed = (HttpResponse.ResponseInfo info) ->
+                    canFollow && redirectTarget(current, info.statusCode(), info.headers()) != null
+                            ? HttpResponse.BodySubscribers.<T>replacing(null)
+                            : handler.apply(info)
+            final response = client.send(request, discardFollowed)
+            final target = canFollow ? redirectTarget(current, response.statusCode(), response.headers()) : null
+            if( target == null )
                 return response
             request = redirectRequest(request, target)
-            redirects++
         }
+    }
+
+    /**
+     * @return The URI the response redirects to, or {@code null} when it must not be followed. Like the JDK client
+     *      'NORMAL' policy, a redirect from https to http is not followed.
+     */
+    static private URI redirectTarget(URI from, int status, HttpHeaders headers) {
+        final location = headers.firstValue('Location').orElse(null)
+        if( status !in REDIRECT_CODES || !location )
+            return null
+        final URI target
+        try {
+            target = from.resolve(location)
+        }
+        catch( IllegalArgumentException e ) {
+            log.debug "Ignoring invalid redirect location '${location}' from '${from}' - cause: ${e.message}"
+            return null
+        }
+        if( from.scheme == 'https' && target.scheme != 'https' )
+            return null
+        return target
     }
 
     /**
