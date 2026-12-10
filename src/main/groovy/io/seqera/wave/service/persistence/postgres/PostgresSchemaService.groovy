@@ -203,7 +203,6 @@ class PostgresSchemaService {
                 throw new RuntimeException("Failed to initialize PostgreSQL tables", e)
             }
         })
-        createRetentionIndexes()
     }
 
     /** Arbitrary, and only has to differ from the other advisory locks this database takes */
