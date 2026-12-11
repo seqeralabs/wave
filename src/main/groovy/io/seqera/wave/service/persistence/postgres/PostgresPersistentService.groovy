@@ -33,8 +33,6 @@ import io.micronaut.scheduling.TaskExecutors
 import io.seqera.wave.core.ContainerDigestPair
 import io.seqera.wave.service.mirror.MirrorResult
 import io.seqera.wave.service.persistence.PersistenceService
-import io.seqera.wave.service.persistence.RecordType
-import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.service.persistence.WaveBuildRecord
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.persistence.WaveScanRecord
@@ -44,7 +42,6 @@ import io.seqera.wave.service.persistence.postgres.data.MirrorRepository
 import io.seqera.wave.service.persistence.postgres.data.MirrorRow
 import io.seqera.wave.service.persistence.postgres.data.RequestRepository
 import io.seqera.wave.service.persistence.postgres.data.RequestRow
-import io.seqera.wave.service.persistence.postgres.data.RetentionRepository
 import io.seqera.wave.service.persistence.postgres.data.ScanRepository
 import io.seqera.wave.service.persistence.postgres.data.ScanRow
 import jakarta.inject.Inject
@@ -110,7 +107,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveBuildAsync(WaveBuildRecord data) {
         log.trace "Saving build record=$data"
         final json = Mapper.toJson(data)
-        final row = new BuildRow(id:data.buildId, data:json, createdAt: Instant.now(), orgKey: RecordOwner.orgKeyOf(data.owner, data.visibility))
+        final row = new BuildRow(id:data.buildId, data:json, createdAt: Instant.now())
         CompletableFuture.runAsync(safeRun(()->
                 buildRepository.save(row),
                 "Unable to save build record=$data"))
@@ -194,7 +191,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveScanRecordAsync(WaveScanRecord data) {
         log.trace "Saving scan record data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new ScanRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: RecordOwner.orgKeyOf(data.owner, data.visibility))
+        final entity = new ScanRow(id: data.id, data:json, createdAt: Instant.now())
         CompletableFuture.runAsync(safeRun(()->
                 scanRepository.save(entity),
                 "Unable to save scan record data=${data}"))
@@ -248,33 +245,24 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveMirrorResultAsync(MirrorResult data) {
         log.trace "Saving mirror result data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new MirrorRow(id: data.mirrorId, data:json, createdAt: Instant.now(), orgKey: RecordOwner.orgKeyOf(data.owner, data.visibility))
+        final entity = new MirrorRow(id: data.mirrorId, data:json, createdAt: Instant.now())
         CompletableFuture.runAsync(safeRun(()->
                 mirrorRepository.save(entity),
                 "Unable to save mirror result data=${data}"))
     }
 
-    private RetentionRepository<?> retentionRepo(RecordType type) {
-        switch (type) {
-            case RecordType.BUILD: return buildRepository
-            case RecordType.REQUEST: return requestRepository
-            case RecordType.MIRROR: return mirrorRepository
-            case RecordType.SCAN: return scanRepository
-        }
+    @Override
+    List<String> findRequestIdsOlderThan(String orgKey, Instant before, int limit) {
+        requestRepository.findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(orgKey, before, Pageable.from(0, limit))
     }
 
     @Override
-    List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit) {
-        retentionRepo(type).findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(orgKey, before, Pageable.from(0, limit))
+    List<String> findRequestOrgKeys() {
+        requestRepository.findDistinctOrgKeyByOrgKeyIsNotNull()
     }
 
     @Override
-    List<String> findOrgKeys(RecordType type) {
-        retentionRepo(type).findDistinctOrgKeyByOrgKeyIsNotNull()
-    }
-
-    @Override
-    long deleteByIds(RecordType type, Collection<String> ids) {
-        ids ? retentionRepo(type).deleteByIdIn(ids) : 0
+    long deleteRequestsByIds(Collection<String> ids) {
+        ids ? requestRepository.deleteByIdIn(ids) : 0
     }
 }

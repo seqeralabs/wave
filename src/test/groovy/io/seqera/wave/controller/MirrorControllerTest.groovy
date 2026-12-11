@@ -184,13 +184,4 @@ class MirrorControllerTest extends Specification {
         mirrorResult.owner != null
         persistenceService.loadMirrorResult(mirrorRequest.mirrorId).owner == mirrorResult.owner
     }
-
-    def "should answer 404 for the logs of a record retention has removed"() {
-        when: 'the row is gone, so the lookup returns null'
-        client.toBlocking().exchange(HttpRequest.GET('/v1alpha1/mirrors/mr-removed/logs'), String)
-
-        then: 'not a 500 from dereferencing it'
-        def e = thrown(HttpClientResponseException)
-        e.status.code == 404
-    }
 }

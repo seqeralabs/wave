@@ -61,21 +61,21 @@ class PostgresSchemaServiceTest extends Specification {
         start()
         start()
 
-        then: 'each one exists and is valid, so the planner can use it'
-        validOrgKeyIndexes() == ['wave_build_org_key_idx', 'wave_mirror_org_key_idx', 'wave_request_org_key_idx', 'wave_scan_org_key_idx']
+        then: 'it exists and is valid, so the planner can use it'
+        validOrgKeyIndexes() == ['wave_request_org_key_idx']
     }
 
     def "should rebuild an index left invalid by a failed concurrent build"() {
         given:
         start()
         and: 'the state a failed CREATE INDEX CONCURRENTLY leaves behind'
-        query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_build_org_key_idx'::regclass")
+        query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_request_org_key_idx'::regclass")
 
         when: 'the next start finds it'
         start()
 
         then: 'it is dropped and built again, rather than skipped by IF NOT EXISTS for good'
-        'wave_build_org_key_idx' in validOrgKeyIndexes()
+        'wave_request_org_key_idx' in validOrgKeyIndexes()
     }
 
     def "should leave the indexes to the replica already building them"() {
@@ -84,13 +84,13 @@ class PostgresSchemaServiceTest extends Specification {
         and: 'another replica holds the lock and is mid-build, which reads the same as invalid'
         def other = dataSourceResolver.resolve(dataSource).getConnection()
         other.createStatement().execute("SELECT pg_try_advisory_lock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
-        query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_build_org_key_idx'::regclass")
+        query("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'wave_request_org_key_idx'::regclass")
 
         when:
         start()
 
         then: 'this one does not drop and rebuild the index under it'
-        !('wave_build_org_key_idx' in validOrgKeyIndexes())
+        !('wave_request_org_key_idx' in validOrgKeyIndexes())
 
         cleanup: 'the session outlives close(), so the lock has to go back explicitly'
         other.createStatement().execute("SELECT pg_advisory_unlock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
@@ -100,10 +100,10 @@ class PostgresSchemaServiceTest extends Specification {
     def "should not wait on a reader when the org_key column is already there"() {
         given: 'the column exists, as it does on every start after the first'
         dbInitService.create()
-        and: 'a reader holding ACCESS SHARE on wave_build, as a long query would'
+        and: 'a reader holding ACCESS SHARE on wave_request, as a long query would'
         def reader = dataSourceResolver.resolve(dataSource).getConnection()
         reader.setAutoCommit(false)
-        reader.createStatement().executeQuery('SELECT 1 FROM wave_build LIMIT 1')
+        reader.createStatement().executeQuery('SELECT 1 FROM wave_request LIMIT 1')
 
         when: 'the next replica starts while that query is still open'
         def done = new java.util.concurrent.atomic.AtomicBoolean(false)
@@ -126,7 +126,7 @@ class PostgresSchemaServiceTest extends Specification {
         def other = dataSourceResolver.resolve(dataSource).getConnection()
         other.setAutoCommit(false)
         other.createStatement().execute("SELECT pg_advisory_lock(${PostgresSchemaService.RETENTION_INDEX_LOCK})".toString())
-        other.createStatement().execute('LOCK TABLE wave_build IN SHARE UPDATE EXCLUSIVE MODE')
+        other.createStatement().execute('LOCK TABLE wave_request IN SHARE UPDATE EXCLUSIVE MODE')
 
         when: 'a replica starts while that build is still running'
         def done = new java.util.concurrent.atomic.AtomicBoolean(false)
@@ -146,17 +146,17 @@ class PostgresSchemaServiceTest extends Specification {
     def "should survive two replicas reaching the org_key column together"() {
         given: 'the column is missing, as it is on the first start of this version'
         dbInitService.create()
-        query('ALTER TABLE wave_build DROP COLUMN IF EXISTS org_key CASCADE')
+        query('ALTER TABLE wave_request DROP COLUMN IF EXISTS org_key CASCADE')
         and: 'another replica that has queued its ALTER and not committed yet'
         def other = dataSourceResolver.resolve(dataSource).getConnection()
         other.setAutoCommit(false)
-        other.createStatement().execute('ALTER TABLE wave_build ADD COLUMN org_key TEXT')
+        other.createStatement().execute('ALTER TABLE wave_request ADD COLUMN org_key TEXT')
 
         when: 'this one reads no column either, so it queues behind that ALTER'
         def error = new java.util.concurrent.atomic.AtomicReference<Throwable>()
         def t = new Thread({ -> try { dbInitService.create() } catch(Throwable e) { error.set(e) } })
         t.start()
-        waitUntilBlockedOn('wave_build')
+        waitUntilBlockedOn('wave_request')
         and: 'the other replica commits, so the column is there by the time this one has the lock'
         other.commit()
         t.join(30_000)

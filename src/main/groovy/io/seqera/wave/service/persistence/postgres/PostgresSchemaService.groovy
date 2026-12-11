@@ -59,32 +59,11 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
-            -- on a later start it would block the table; the clause still covers two replicas
-            -- reaching the ALTER together on the first one
-            DO $$ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                        WHERE table_schema = current_schema() AND table_name = 'wave_build' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_build ADD COLUMN IF NOT EXISTS org_key TEXT;
-                END IF;
-            END $$;
+            CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx 
+            ON wave_build USING GIN (data);
 
-            -- guarded for the same reason as the ALTER above: CREATE INDEX takes a SHARE lock
-            -- before it evaluates IF NOT EXISTS, which a concurrent build of the retention
-            -- indexes blocks, and every writer then queues behind this statement
-            DO $$ BEGIN
-                IF to_regclass('wave_build_data_gin_idx') IS NULL THEN
-                    CREATE INDEX IF NOT EXISTS wave_build_data_gin_idx
-                    ON wave_build USING GIN (data);
-                END IF;
-            END $$;
-
-            DO $$ BEGIN
-                IF to_regclass('wave_build_created_at_idx') IS NULL THEN
-                    CREATE INDEX IF NOT EXISTS wave_build_created_at_idx
-                    ON wave_build (created_at);
-                END IF;
-            END $$;
+            CREATE INDEX IF NOT EXISTS wave_build_created_at_idx
+            ON wave_build (created_at);
 
             -- REQUEST entity 
             CREATE TABLE IF NOT EXISTS wave_request (
@@ -103,6 +82,9 @@ class PostgresSchemaService {
                 END IF;
             END $$;
 
+            -- guarded for the same reason as the ALTER above: CREATE INDEX takes a SHARE lock
+            -- before it evaluates IF NOT EXISTS, which the concurrent build of the retention
+            -- index blocks, and every writer then queues behind this statement
             DO $$ BEGIN
                 IF to_regclass('wave_request_data_gin_idx') IS NULL THEN
                     CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx
@@ -124,29 +106,11 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
-            -- on a later start it would block the table; the clause still covers two replicas
-            -- reaching the ALTER together on the first one
-            DO $$ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                        WHERE table_schema = current_schema() AND table_name = 'wave_mirror' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_mirror ADD COLUMN IF NOT EXISTS org_key TEXT;
-                END IF;
-            END $$;
+            CREATE INDEX IF NOT EXISTS wave_mirror_data_gin_idx
+            ON wave_mirror USING GIN (data);
 
-            DO $$ BEGIN
-                IF to_regclass('wave_mirror_data_gin_idx') IS NULL THEN
-                    CREATE INDEX IF NOT EXISTS wave_mirror_data_gin_idx
-                    ON wave_mirror USING GIN (data);
-                END IF;
-            END $$;
-
-            DO $$ BEGIN
-                IF to_regclass('wave_mirror_created_at_idx') IS NULL THEN
-                    CREATE INDEX IF NOT EXISTS wave_mirror_created_at_idx
-                    ON wave_mirror (created_at);
-                END IF;
-            END $$;
+            CREATE INDEX IF NOT EXISTS wave_mirror_created_at_idx
+            ON wave_mirror (created_at);
 
             -- SCAN entity 
             CREATE TABLE IF NOT EXISTS wave_scan (
@@ -155,43 +119,22 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
-            -- on a later start it would block the table; the clause still covers two replicas
-            -- reaching the ALTER together on the first one
-            DO $$ BEGIN
-                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                        WHERE table_schema = current_schema() AND table_name = 'wave_scan' AND column_name = 'org_key') THEN
-                    ALTER TABLE wave_scan ADD COLUMN IF NOT EXISTS org_key TEXT;
-                END IF;
-            END $$;
+            CREATE INDEX IF NOT EXISTS wave_scan_start_time_idx
+            ON wave_scan ((data->>'startTime'));
 
-            DO $$ BEGIN
-                IF to_regclass('wave_scan_start_time_idx') IS NULL THEN
-                    CREATE INDEX IF NOT EXISTS wave_scan_start_time_idx
-                    ON wave_scan ((data->>'startTime'));
-                END IF;
-            END $$;
-
-            DO $$ BEGIN
-                IF to_regclass('wave_scan_created_at_idx') IS NULL THEN
-                    CREATE INDEX IF NOT EXISTS wave_scan_created_at_idx
-                    ON wave_scan (created_at);
-                END IF;
-            END $$;
+            CREATE INDEX IF NOT EXISTS wave_scan_created_at_idx
+            ON wave_scan (created_at);
 
             '''.stripIndent()
 
     /**
      * Partial: most rows have no organisation and are never selected by retention.
      *
-     * These are built on tables that already hold data, unlike the indexes above, so each is
-     * created concurrently - a plain CREATE INDEX holds a write lock for the whole build.
+     * Built on a table that already holds data, unlike the indexes above, so it is created
+     * concurrently - a plain CREATE INDEX holds a write lock for the whole build.
      */
     final static private Map<String,String> retentionIndexes = [
-            wave_build_org_key_idx  : 'CREATE INDEX CONCURRENTLY IF NOT EXISTS wave_build_org_key_idx ON wave_build (org_key, created_at) WHERE org_key IS NOT NULL',
             wave_request_org_key_idx: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS wave_request_org_key_idx ON wave_request (org_key, created_at) WHERE org_key IS NOT NULL',
-            wave_mirror_org_key_idx : 'CREATE INDEX CONCURRENTLY IF NOT EXISTS wave_mirror_org_key_idx ON wave_mirror (org_key, created_at) WHERE org_key IS NOT NULL',
-            wave_scan_org_key_idx   : 'CREATE INDEX CONCURRENTLY IF NOT EXISTS wave_scan_org_key_idx ON wave_scan (org_key, created_at) WHERE org_key IS NOT NULL',
     ]
 
     void create() {

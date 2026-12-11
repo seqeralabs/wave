@@ -382,18 +382,18 @@ Wave deletes build job resources and work directories after builds complete. Con
 
 ### Data retention
 
-Wave can delete build, container request, mirror and scan records once they pass their organization's retention period, together with the build logs, Conda lock files and scan reports they point at.
+Wave can delete container request records once they pass their organization's retention period.
 
 **The period is not set here.** An organization administrator sets it in Seqera Platform, and Wave is told it on the workspace listing it already calls while serving a request. There is no deployment-wide period: a record that belongs to no organization, or to one that has set no period, is never deleted, at any age. That covers anonymous requests, personal workspaces and any Wave not paired with a Platform.
 
 It also covers three cases worth knowing before you turn it on:
 
-- **Public builds, mirrors and scans are never deleted.** One row is shared by every organization and every anonymous user asking for the same image, and no organization's period may remove it. Only private records expire under a period - together with container request records, which are one per token and never shared. Community images are public by definition and so are always exempt. A private mirror is the exception to the rule that a record belongs to one organization: its id is random and its reuse goes by target image and digest, so two organizations writing the same image to the same repository share one row, and the first one's period deletes it.
+- **Only container request records are deleted.** Build, mirror and scan records are kept whatever their age. One of those rows is shared by every organization and every anonymous user asking for the same image, so no organization's period may remove it. A container request record is one per token and never shared.
 - **Records written before this release are never deleted.** The organization is recorded when the request is served, and there is no backfill, so an existing backlog stays where it is. Retention applies to what Wave stores from now on.
 - **A record whose organization could not be resolved is never deleted.** If Seqera Platform does not answer within the lookup budget while a request is being served, that record is stored without an organization, permanently.
 
 :::warning
-Deletion is permanent. Records and objects removed by retention cannot be recovered, and Wave keeps no copy of them elsewhere. Shortening an organization's period deletes data already held.
+Deletion is permanent. Records removed by retention cannot be recovered, and Wave keeps no copy of them elsewhere. Shortening an organization's period deletes data already held.
 :::
 
 `wave.retention.enabled` *(optional)*
@@ -418,12 +418,6 @@ These two settings bound how long a **replaced** period keeps being applied; the
 :::note
 Wave only learns an organization's period while its members are using Wave, and only from requests made under one of its workspaces - a request against a personal workspace refreshes nothing. An organization none of whose members has made such a request within `wave.retention.policy-max-age` is skipped until one does.
 :::
-
-:::note
-A record type is skipped when the service that owns its objects is disabled, so that the objects are not left behind: build records are kept when `wave.build.enabled` is `false`, and scan records when `wave.scan.enabled` is `false`.
-:::
-
-When Wave deletes a record but the object it points at cannot be removed, the object is left behind and nothing collects it later. A bucket lifecycle rule is not a backstop for it: object keys carry no organization, so an age-based rule on `wave.build.logs.path`, `wave.build.locks.path` or the scan reports path would also delete the logs, lock files and reports of the public builds, community images and unowned records that retention keeps. Collecting the leftovers needs a sweep that checks whether the record still exists.
 
 ### Build process logs
 

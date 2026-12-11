@@ -50,7 +50,4 @@ interface ContainerScanService {
 
     StreamedFile fetchReportStream(String scanId, ScanType type)
 
-    // missing objects are ignored; a failure throws, and the caller logs the orphan it leaves
-    void deleteReports(String scanId)
-
 }
