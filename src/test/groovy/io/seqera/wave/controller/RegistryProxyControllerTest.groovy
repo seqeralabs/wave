@@ -23,13 +23,18 @@ import spock.lang.Unroll
 
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpStatus
+import io.micronaut.http.server.util.HttpClientAddressResolver
 import io.seqera.wave.api.ContainerConfig
 import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.DockerRegistryException
+import io.seqera.wave.exception.SlowDownException
 import io.seqera.wave.model.ContentType
 import io.seqera.wave.proxy.DelegateResponse
+import io.seqera.wave.ratelimit.AcquireRequest
+import io.seqera.wave.ratelimit.PullChargeStore
+import io.seqera.wave.ratelimit.RateLimiterService
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.Storage
@@ -75,6 +80,87 @@ class RegistryProxyControllerTest extends Specification {
     def storage = Mock(Storage)
     def proxyService = Mock(RegistryProxyService)
     def controller = new RegistryProxyController(storage: storage, proxyService: proxyService)
+
+    def 'should charge a manifest pull and record it'() {
+        given:
+        def limiter = Mock(RateLimiterService)
+        def charges = Mock(PullChargeStore)
+        def resolver = Mock(HttpClientAddressResolver)
+        def controller = new RegistryProxyController(rateLimiterService: limiter, pullChargeStore: charges, addressResolver: resolver)
+        def route = digestRoute(augmentedRequest())
+
+        when:
+        controller.chargePull(route, someGetRequest())
+
+        then:
+        1 * charges.mustCharge(route) >> true
+        1 * resolver.resolve(_) >> '10.0.0.1'
+        1 * limiter.acquirePull({ AcquireRequest it -> it.ip == '10.0.0.1' })
+        1 * charges.charged(route)
+    }
+
+    def 'should not charge a manifest already charged through the same token'() {
+        given:
+        def limiter = Mock(RateLimiterService)
+        def charges = Mock(PullChargeStore)
+        def resolver = Mock(HttpClientAddressResolver)
+        def controller = new RegistryProxyController(rateLimiterService: limiter, pullChargeStore: charges, addressResolver: resolver)
+        def route = digestRoute(augmentedRequest())
+
+        when:
+        controller.chargePull(route, someGetRequest())
+
+        then:
+        1 * charges.mustCharge(route) >> false
+        0 * limiter.acquirePull(_)
+        0 * charges.charged(_)
+    }
+
+    def 'should not record a pull refused by the rate limit'() {
+        given:
+        def limiter = Mock(RateLimiterService)
+        def charges = Mock(PullChargeStore)
+        def resolver = Mock(HttpClientAddressResolver)
+        def controller = new RegistryProxyController(rateLimiterService: limiter, pullChargeStore: charges, addressResolver: resolver)
+        def route = digestRoute(augmentedRequest())
+
+        when:
+        controller.chargePull(route, someGetRequest())
+
+        then:
+        1 * charges.mustCharge(route) >> true
+        1 * resolver.resolve(_) >> '10.0.0.1'
+        1 * limiter.acquirePull(_) >> { throw new SlowDownException('Request exceeded pull rate limit') }
+        0 * charges.charged(_)
+        and:
+        thrown(SlowDownException)
+    }
+
+    def 'should charge every pull when there is no charge store'() {
+        given:
+        def limiter = Mock(RateLimiterService)
+        def resolver = Mock(HttpClientAddressResolver)
+        def controller = new RegistryProxyController(rateLimiterService: limiter, addressResolver: resolver)
+
+        when:
+        controller.chargePull(digestRoute(augmentedRequest()), someGetRequest())
+        controller.chargePull(digestRoute(augmentedRequest()), someGetRequest())
+
+        then:
+        2 * limiter.acquirePull(_)
+    }
+
+    def 'should not charge anything when rate limiting is disabled'() {
+        given:
+        def charges = Mock(PullChargeStore)
+        def controller = new RegistryProxyController(pullChargeStore: charges)
+
+        when:
+        controller.chargePull(digestRoute(augmentedRequest()), someGetRequest())
+
+        then:
+        0 * charges._
+    }
 
     def 'should rebuild the augmented manifest when the by-digest request misses the cache'() {
         given:

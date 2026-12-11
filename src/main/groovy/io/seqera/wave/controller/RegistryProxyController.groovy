@@ -47,6 +47,7 @@ import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.exchange.RegistryErrorResponse
 import io.seqera.wave.proxy.DelegateResponse
 import io.seqera.wave.ratelimit.AcquireRequest
+import io.seqera.wave.ratelimit.PullChargeStore
 import io.seqera.wave.ratelimit.RateLimiterService
 import io.seqera.wave.service.blob.BlobCacheService
 import io.seqera.wave.service.builder.ContainerBuildService
@@ -90,6 +91,10 @@ class RegistryProxyController {
     private RateLimiterService rateLimiterService
 
     @Inject
+    @Nullable
+    private PullChargeStore pullChargeStore
+
+    @Inject
     private ErrorHandler errorHandler
 
     @Inject
@@ -116,15 +121,32 @@ class RegistryProxyController {
         )
     }
 
+    /**
+     * Charge a manifest pull to the caller's pull rate limit. Only the first pull of a digest through
+     * a Wave token in each rate limit window is charged, the token request was charged already,
+     * see {@link PullChargeStore}
+     *
+     * @param route The requested manifest
+     * @param httpRequest The HTTP request
+     * @throws io.seqera.wave.exception.SlowDownException when the caller exceeded the pull rate limit
+     */
+    protected void chargePull(RoutePath route, HttpRequest httpRequest) {
+        if( !rateLimiterService )
+            return
+        if( pullChargeStore && !pullChargeStore.mustCharge(route) )
+            return
+        final ip = addressResolver.resolve(httpRequest)
+        rateLimiterService.acquirePull( new AcquireRequest(route.identity.userEmail, ip) )
+        pullChargeStore?.charged(route)
+    }
+
     @Get(uri="/{url:(.+)}", produces = "*/*")
     CompletableFuture<MutableHttpResponse<?>> handleGet(String url, HttpRequest httpRequest) {
         log.info "> Request [$httpRequest.method] $httpRequest.path"
         final route = routeHelper.parse("/v2/" + url)
 
-        if( route.manifest && route.digest ){
-            String ip = addressResolver.resolve(httpRequest)
-            rateLimiterService?.acquirePull( new AcquireRequest(route.identity.userEmail, ip) )
-        }
+        if( route.manifest && route.digest )
+            chargePull(route, httpRequest)
 
         // check if it's a container under build
         final future = handleFutureBuild0(route, httpRequest)
