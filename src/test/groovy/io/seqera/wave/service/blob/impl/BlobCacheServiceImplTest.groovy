@@ -192,6 +192,7 @@ class BlobCacheServiceImplTest extends Specification implements AwsS3TestContain
         'aws-presigned-url'     | null                  | false
         null                    | 'http://foo.com'      | false
         'cloudflare-waf-token'  | 'http://foo.com'      | false
+        'cloudflare-waf-token'  | null                  | true
     }
 
 }

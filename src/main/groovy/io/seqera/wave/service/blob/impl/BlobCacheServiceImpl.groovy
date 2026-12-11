@@ -86,12 +86,12 @@ class BlobCacheServiceImpl implements BlobCacheService, JobHandler<BlobEntry> {
     private void init() {
         log.info "Creating Blob cache service - $blobConfig"
         if( unsignedDownloadUri() )
-            log.warn "Blob cache is enabled without a signing strategy - clients will be redirected to the cached blob 's3://' URI; set 'wave.blob-cache.signing-strategy' for a private bucket, or 'wave.blob-cache.base-url' for a public endpoint"
+            log.warn "Blob cache is enabled without a downloadable blob location - clients and builds will be given the cached blob 's3://' URI; set 'wave.blob-cache.signing-strategy' to 'aws-presigned-url' for a private bucket, or 'wave.blob-cache.base-url' for a public endpoint"
     }
 
-    /** Neither setting rewrites the bucket path, so {@link #blobDownloadUri} hands the client the raw 's3://' URI */
+    /** Only a presigned URL or a base URL rewrites the bucket path, otherwise {@link #blobDownloadUri} hands the client the raw 's3://' URI */
     protected boolean unsignedDownloadUri() {
-        return !blobConfig.signingStrategy && !blobConfig.baseUrl
+        return !blobConfig.baseUrl && blobConfig.signingStrategy != 'aws-presigned-url'
     }
 
     @Override
