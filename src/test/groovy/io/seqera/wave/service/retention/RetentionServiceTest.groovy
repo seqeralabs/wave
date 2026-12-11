@@ -26,6 +26,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 
+import io.seqera.wave.configuration.ContainerRequestConfig
 import io.seqera.wave.configuration.RetentionConfig
 import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.service.persistence.PersistenceService
@@ -62,6 +63,9 @@ class RetentionServiceTest extends Specification {
         def result = new RetentionService()
         result.@config = beans.config
         result.@persistenceService = beans.persistenceService
+        result.@requestConfig = beans.containsKey('requestConfig')
+                ? beans.requestConfig
+                : new ContainerRequestConfig(cacheMaxDuration: Duration.ofSeconds(1))
         result.@policyStore = beans.containsKey('policyStore') ? beans.policyStore : policyStore()
         result.@clock = beans.clock ?: Clock.systemUTC()
         return result
@@ -173,6 +177,28 @@ class RetentionServiceTest extends Specification {
 
         where:
         seconds << [0L, -1L, -86_400L]
+    }
+
+    def 'should not remove a request while a token can still resolve through it'() {
+        given: 'the shortest period Platform allows, against the default token ceiling'
+        def persistence = persistenceMock()
+        def svc = service(
+                config: config(),
+                persistenceService: persistence,
+                requestConfig: new ContainerRequestConfig(cacheMaxDuration: Duration.ofDays(2)),
+                policyStore: policyStore(periods: [(ORG): Duration.ofDays(1)]) )
+        def now = Instant.now()
+
+        when:
+        svc.purge()
+
+        then: 'the cutoff is the ceiling, not the period - a one-day-old row still has a live token'
+        1 * persistence.findRequestIdsOlderThan(ORG, { it < now.minus(Duration.ofHours(47)) }, _) >> []
+
+        and: 'a period longer than the ceiling is left alone'
+        svc.floorFor(Duration.ofDays(30)) == Duration.ofDays(30)
+        and: 'and an organisation with no period is still skipped'
+        svc.floorFor(null) == null
     }
 
     def 'should skip an organisation whose period is longer than time itself, without abandoning the pass'() {

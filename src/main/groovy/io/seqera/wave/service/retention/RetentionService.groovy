@@ -26,6 +26,7 @@ import java.time.Instant
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Requires
+import io.seqera.wave.configuration.ContainerRequestConfig
 import io.seqera.wave.configuration.RetentionConfig
 import io.seqera.wave.configuration.RetentionEnabled
 import io.seqera.wave.service.persistence.PersistenceService
@@ -54,6 +55,9 @@ class RetentionService {
 
     @Inject
     private RetentionPolicyStore policyStore
+
+    @Inject
+    private ContainerRequestConfig requestConfig
 
     // replaced by the tests so the pass budget does not depend on wall time
     private Clock clock = Clock.systemUTC()
@@ -84,7 +88,7 @@ class RetentionService {
                 log.warn "Retention ran out of time - the organisations behind this point go on the next run"
                 break
             }
-            final period = policyStore.periodOf(orgKey)
+            final period = floorFor(policyStore.periodOf(orgKey))
             final before = period != null ? cutoffOf(period) : null
             if( before == null ) {
                 skipped++
@@ -107,6 +111,20 @@ class RetentionService {
         if( failed )
             log.warn "Retention failed on ${failed} organisation(s) - they go on the next run"
         return count
+    }
+
+    /**
+     * A request row must not be removed while a token still resolves through it: the describe and
+     * view endpoints would answer 404 for a run still going, and its expiry extension would do
+     * nothing. {@code wave.tokens.cache.max-duration} is measured from the row's creation, so a row
+     * older than it can have no live token - and Platform's minimum period is shorter than the
+     * default ceiling, so a short period would otherwise reach rows still in use.
+     */
+    protected Duration floorFor(Duration period) {
+        if( period == null )
+            return null
+        final floor = requestConfig?.cacheMaxDuration
+        return floor != null && floor > period ? floor : period
     }
 
     /**

@@ -416,6 +416,10 @@ These two settings bound how long a **replaced** period keeps being applied; the
 :::
 
 :::note
+A record is never removed while a token could still resolve through it: the cutoff is never shorter than `wave.tokens.cache.max-duration`, whatever the organization's period. That ceiling is measured from the record's creation, so a record older than it can have no live token. Seqera Platform's minimum period is one day and the ceiling defaults to two days, so a short period is raised to it.
+:::
+
+:::note
 Wave only learns an organization's period while its members are using Wave, and only from requests made under one of its workspaces - a request against a personal workspace refreshes nothing. An organization none of whose members has made such a request within `wave.retention.policy-max-age` is skipped until one does.
 :::
 
