@@ -226,6 +226,52 @@ class RegistryHostGuardTest extends Specification {
         authorizations == ['Basic c2VjcmV0', 'Basic c2VjcmV0', null]
     }
 
+    def 'should not send the credentials to another port of the same host' () {
+        given:
+        def other = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
+        def otherAuthorizations = []
+        other.createContext('/') { HttpExchange exchange ->
+            otherAuthorizations << exchange.requestHeaders.getFirst('Authorization')
+            reply(exchange, 200, [:], 'ok')
+        }
+        other.start()
+        and:
+        def port = startServer { reply(it, 302, [Location: "http://127.0.0.1:${other.address.port}/other-port".toString()]) }
+        def request = HttpRequest.newBuilder(new URI("http://127.0.0.1:$port/v2/"))
+                .GET()
+                .header('Authorization', 'Basic c2VjcmV0')
+                .build()
+
+        when:
+        def response = stubAllowingGuard().send(request)
+
+        then:
+        response.statusCode() == 200
+        authorizations == ['Basic c2VjcmV0']
+        otherAuthorizations == [null]
+
+        cleanup:
+        other?.stop(0)
+    }
+
+    @Unroll
+    def 'should check whether #source and #target have the same origin' () {
+        expect:
+        RegistryHostGuard.isSameOrigin(new URI(source), new URI(target)) == expected
+
+        where:
+        source                          | target                            | expected
+        'https://quay.io/v2/'           | 'https://quay.io/token'           | true
+        'https://quay.io/v2/'           | 'https://QUAY.IO/token'           | true
+        'https://quay.io/v2/'           | 'https://quay.io:443/token'       | true
+        'http://quay.io/v2/'            | 'http://quay.io:80/token'         | true
+        'https://quay.io:5000/v2/'      | 'https://quay.io:5000/token'      | true
+        'https://quay.io/v2/'           | 'https://quay.io:8443/token'      | false
+        'https://quay.io:5000/v2/'      | 'https://quay.io/token'           | false
+        'http://quay.io/v2/'            | 'https://quay.io/token'           | false
+        'https://quay.io/v2/'           | 'https://cdn.quay.io/token'       | false
+    }
+
     def 'should stop following redirects after the limit' () {
         given:
         def port = startServer { HttpExchange exchange ->

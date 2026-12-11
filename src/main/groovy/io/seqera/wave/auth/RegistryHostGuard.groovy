@@ -24,6 +24,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
 import groovy.transform.CompileStatic
+import groovy.transform.PackageScope
 import groovy.util.logging.Slf4j
 import io.seqera.util.net.SsrfValidationException
 import io.seqera.util.net.SsrfValidator
@@ -59,6 +60,8 @@ class RegistryHostGuard {
     static private final List<Integer> REDIRECT_CODES = [301, 302, 303, 307, 308]
 
     static private final List<String> CLUSTER_DOMAIN_SUFFIXES = ['.svc', '.cluster.local']
+
+    static private final Map<String,Integer> DEFAULT_PORTS = [http: 80, https: 443]
 
     private final SsrfConfig config
 
@@ -118,15 +121,28 @@ class RegistryHostGuard {
     }
 
     /**
-     * Credentials are only sent again to the host they were meant for, like {@link io.seqera.wave.proxy.ProxyClient} does.
+     * Credentials are only sent again to the origin they were meant for: same scheme, host and port.
      */
     static private HttpRequest redirectRequest(HttpRequest request, URI target) {
-        final sameHost = request.uri().host == target.host
+        final sameOrigin = isSameOrigin(request.uri(), target)
         return HttpRequest
-                .newBuilder(request, (name, value) -> sameHost || !name.equalsIgnoreCase('Authorization'))
+                .newBuilder(request, (name, value) -> sameOrigin || !name.equalsIgnoreCase('Authorization'))
                 .uri(target)
                 .GET()
                 .build()
+    }
+
+    @PackageScope
+    static boolean isSameOrigin(URI source, URI target) {
+        return source.scheme?.toLowerCase() == target.scheme?.toLowerCase()
+                && source.host?.toLowerCase() == target.host?.toLowerCase()
+                && effectivePort(source) == effectivePort(target)
+    }
+
+    static private int effectivePort(URI uri) {
+        if( uri.port != -1 )
+            return uri.port
+        return DEFAULT_PORTS.getOrDefault(uri.scheme?.toLowerCase(), -1)
     }
 
     protected void checkHost(String host) throws UnknownHostException {
