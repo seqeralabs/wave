@@ -79,9 +79,6 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
         return config.policyMaxAge
     }
 
-    /** What this replica last wrote for each organisation, so a repeated value costs nothing */
-    private Cache<String,Long> recentlyWritten
-
     /**
      * The organisations this replica has already asked Platform about within the window.
      *
@@ -92,10 +89,6 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
 
     @PostConstruct
     void init() {
-        recentlyWritten = Caffeine.newBuilder()
-                .expireAfterWrite(config.policyRefreshWindow)
-                .maximumSize(10_000)
-                .build()
         recentlyAsked = Caffeine.newBuilder()
                 .expireAfterWrite(config.policyRefreshWindow)
                 .maximumSize(10_000)
@@ -115,27 +108,17 @@ class RetentionPolicyStore extends AbstractStateStore<Long> {
                 continue
             // keyed exactly as the records are, so the pass can look up what it reads off a row
             final k = orgKeyOf(towerEndpoint, it.orgId)
-            // most submits carry a listing straight from its 60s cache, so the value is usually
-            // the one already stored; writing it again would cost a Redis round trip per org per
-            // submit for an entry good for policy-max-age
-            // Caffeine stores no nulls, so "no period" is held as zero - a real period is always
-            // positive, so the two cannot be confused
             // a period that is not positive would put the cutoff in the future and select every
             // record the organisation owns: it never reaches Redis, and periodOf guards the rest
-            final seconds = it.waveRetentionSeconds != null && it.waveRetentionSeconds > 0 ? it.waveRetentionSeconds : NO_PERIOD
-            // before the skip below: every row with an organisation counts as asked, answered or not
+            final seconds = it.waveRetentionSeconds != null && it.waveRetentionSeconds > 0 ? it.waveRetentionSeconds : null
+            // every row with an organisation counts as asked, answered or not
             recentlyAsked.put(k, Boolean.TRUE)
-            if( recentlyWritten.getIfPresent(k) == seconds )
-                continue
-            if( seconds != NO_PERIOD )
+            if( seconds != null )
                 put(k, seconds)
             else
                 remove(k)
-            recentlyWritten.put(k, seconds)
         }
     }
-
-    static private final Long NO_PERIOD = 0L
 
     /**
      * @return true when this replica has asked Platform about this organisation within
