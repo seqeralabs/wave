@@ -35,8 +35,11 @@ class RegistryInfo {
     final String indexHost
 
     RegistryInfo(String name, URI endpoint, RegistryAuth auth) {
+        if( !endpoint.host )
+            throw new IllegalArgumentException("Invalid registry endpoint '$endpoint' - it has no valid host name")
         this.name = name
-        this.host = new URI("${endpoint.scheme}://${endpoint.authority}")
+        // only the host and port that were checked: the decoded authority can carry userinfo that turns into another host
+        this.host = new URI(endpoint.scheme, null, endpoint.host, endpoint.port, null, null, null)
         this.auth = auth
         this.indexHost = indexHostname0(endpoint)
     }

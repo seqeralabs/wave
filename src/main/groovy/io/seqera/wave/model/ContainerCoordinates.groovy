@@ -18,6 +18,8 @@
 
 package io.seqera.wave.model
 
+import java.util.regex.Pattern
+
 import groovy.transform.Canonical
 import groovy.transform.CompileStatic
 import io.seqera.wave.core.ContainerPath
@@ -49,6 +51,11 @@ class ContainerCoordinates implements ContainerPath {
         final sep = reference.startsWith('sha256:') ? '@' : ':'
         return image + sep + reference
     }
+
+    /**
+     * Characters that would end the host of the registry URI: userinfo, percent-encoding, query and fragment
+     */
+    static private final Pattern URI_DELIMITERS = ~/[@%?#]/
 
     static ContainerCoordinates parse(String path) {
         if( !path )
@@ -95,7 +102,7 @@ class ContainerCoordinates implements ContainerPath {
     }
 
     static boolean isValidRegistry(String name) {
-        if( !name )
+        if( !name || URI_DELIMITERS.matcher(name).find() )
             return false
         final p = name.indexOf(':')
         return p==-1 || name.substring(p+1).isInteger()

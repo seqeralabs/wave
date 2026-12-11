@@ -943,7 +943,7 @@ class ContainerAugmenterTest extends Specification {
         client.head("/v2/$IMAGE/manifests/$TAG", _) >> response1
         client.getString(_, _ ) >> response2
         client.route >> new RoutePath('docker', REGISTRY, IMAGE)
-        client.getRegistry() >> new RegistryInfo(REGISTRY, new URI(REGISTRY), Mock(RegistryAuth))
+        client.getRegistry() >> new RegistryInfo(REGISTRY, new URI("https://$REGISTRY/v2/"), Mock(RegistryAuth))
         then:
         spec.registry == 'mockreg.io'
         spec.imageName == 'repo/image'

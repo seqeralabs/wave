@@ -25,6 +25,7 @@ import com.sun.net.httpserver.HttpServer
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.auth.RegistryAuth
 import io.seqera.wave.auth.RegistryAuthService
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryHostGuardTest
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.configuration.HttpClientConfig
@@ -85,5 +86,20 @@ class ProxyClientSsrfTest extends Specification {
         e.message == 'Invalid registry hostname'
         and:
         hits == ['/v2/library/hello/blobs/sha256:0000']
+    }
+
+    def 'should send the first request to the host the guard checked' () {
+        given:
+        def endpoint = new URI('https://10.0.0.1%3A8080%2F@registry.example/v2/')
+        def client = new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, Mock(RegistryHostGuard))
+                .withRegistry(new RegistryInfo('registry.example', endpoint, new RegistryAuth(endpoint)))
+
+        when:
+        def target = client.makeUri('/v2/library/hello/manifests/latest')
+
+        then:
+        target.host == endpoint.host
+        target.port == -1
+        target.path == '/v2/library/hello/manifests/latest'
     }
 }

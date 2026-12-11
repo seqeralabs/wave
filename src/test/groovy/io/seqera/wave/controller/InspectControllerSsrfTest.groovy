@@ -83,6 +83,23 @@ class InspectControllerSsrfTest extends Specification {
         ]
     }
 
+    /** Refused as an invalid image name; like any invalid image name, inspect answers it with a 500 */
+    @Unroll
+    def 'should reject the encoded registry name #image' () {
+        when:
+        inspect(image)
+
+        then:
+        def e = thrown(HttpClientResponseException)
+        e.response.getBody(String).get().contains('Invalid container image name')
+
+        where:
+        image << [
+                '10.0.0.1%3A8080%2F@quay.io/probe:1',
+                '169.254.169.254%2Flatest%2Fmeta-data%2F%3F@quay.io/probe:1',
+        ]
+    }
+
     def 'should not fetch an internal authentication realm' () {
         given:
         def hits = []
