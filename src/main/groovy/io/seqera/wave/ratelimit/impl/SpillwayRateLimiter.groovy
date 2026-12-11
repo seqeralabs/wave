@@ -102,7 +102,7 @@ class SpillwayRateLimiter implements RateLimiterService {
      * @param now The current time
      * @return The time until the next window starts, rounded up to the second and at least one second
      */
-    static protected Duration retryAfter(Duration window, Instant now) {
+    static Duration retryAfter(Duration window, Instant now) {
         final millis = window.toMillis()
         final left = millis - Math.floorMod(now.toEpochMilli(), millis)
         return Duration.ofSeconds(Math.max(1L, Math.ceilDiv(left, 1000L)))
