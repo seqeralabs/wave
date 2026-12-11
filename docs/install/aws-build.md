@@ -79,6 +79,10 @@ Wave writes build logs, build lock files, and scan reports to S3:
 aws --region "$AWS_REGION" s3 mb "s3://$WAVE_S3_BUCKET"
 ```
 
+Create the bucket in the same AWS region as the Wave pod. Wave reads and writes these objects with an S3 client bound to the region in the `AWS_REGION` environment variable (the `aws.region` setting), which defaults to `eu-west-1` when the variable isn't set. Requests to a bucket in another region fail. IRSA and EKS pod identity set `AWS_REGION` in the pod.EC2 instance profiles don't, so set `AWS_REGION` in the `env` of the Wave deployment.
+
+The blob cache bucket and the BuildKit cache bucket have their own region settings. Set them with [`wave.blob-cache.storage.region`](reference.md#blob-cache) and [`wave.build.cache-bucket-region`](reference.md#container-build-process).
+
 For naming rules and bucket options, see [Creating a bucket](https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html).
 
 ## Grant Wave access to AWS APIs with IRSA
