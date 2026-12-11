@@ -69,7 +69,18 @@ aws --region "$AWS_REGION" ecr create-repository --repository-name wave/build
 aws --region "$AWS_REGION" ecr create-repository --repository-name wave/cache
 ```
 
-ECR does not auto-create repositories. Both must exist before Wave first pushes to them. If you point builds or mirroring at a registry other than ECR, check its rules first. See [Registry pre-creation](reference.md#registry-pre-creation) for the per-registry matrix, and [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) when a push fails partway through.
+ECR doesn't create a repository on push unless a repository creation template matches it. Without a template, both repositories must exist before Wave first pushes to them.
+
+Mirroring needs one more repository for each mirrored image. Wave pushes a mirrored image to the request's `buildRepository` followed by the source image path. For example, a `buildRepository` of `<aws-account-id>.dkr.ecr.<aws-region>.amazonaws.com/wave/mirror` and a source image of `library/alpine:3.20` push to the repository `wave/mirror/library/alpine`. If that repository doesn't exist, the mirror job fails with `name unknown: repository <repository-name> does not exist`.
+
+Wave drops the source registry host from the target path. Images such as `docker.io/foo/x` and `quay.io/foo/x` push to the same repository and can overwrite each other's tags. Use a different `buildRepository` for each source registry.
+
+To provide these repositories, do one of the following:
+
+- Create each repository before you request the mirror. Keep them under the `repository/wave/*` resource of the policy below, or adapt the policy.
+- Configure an [ECR repository creation template](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-creation-templates.html) and grant the `ecr:CreateRepository` permission. The first push then creates the repository. The template must apply to `CREATE_ON_PUSH` and its prefix must match the repository path, for example `wave/mirror`. If the template sets resource tags or KMS encryption, it also needs a repository creation role. Without a matching template, ECR doesn't create the repository.
+
+If you point builds or mirroring at a registry other than ECR, check its rules first. See [Registry pre-creation](reference.md#registry-pre-creation) for the per-registry matrix, and [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) when a push fails partway through.
 
 ## Create the S3 bucket
 
