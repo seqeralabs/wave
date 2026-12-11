@@ -120,6 +120,14 @@ class RegistryHostGuardTest extends Specification {
         ]
     }
 
+    def 'should report a host that does not resolve as an IO error, not as a blocked host' () {
+        when:
+        guard(true).checkUri(new URI('https://registry.invalid/v2/'))
+
+        then:
+        thrown(UnknownHostException)
+    }
+
     def 'should reject a URI without host' () {
         when:
         guard(true).checkUri(new URI('https:///v2/'))

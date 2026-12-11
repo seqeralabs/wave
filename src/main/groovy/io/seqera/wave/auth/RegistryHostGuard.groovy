@@ -72,8 +72,10 @@ class RegistryHostGuard {
      *
      * @param uri The URI Wave is about to connect to
      * @throws BadRequestException when SSRF protection is enabled and the host is not allowed
+     * @throws UnknownHostException when SSRF protection is enabled and the host doesn't resolve. It is an
+     *      {@link IOException}, so callers retry it like a connection failure: the DNS failure can be transient
      */
-    void checkUri(URI uri) {
+    void checkUri(URI uri) throws UnknownHostException {
         if( !config.ssrfProtectionEnabled )
             return
         checkHost(uri.host)
@@ -88,6 +90,7 @@ class RegistryHostGuard {
      * @param request The request to send
      * @return The response of the last request sent
      * @throws BadRequestException when SSRF protection is enabled and a host is not allowed
+     * @throws UnknownHostException when SSRF protection is enabled and a host doesn't resolve
      */
     HttpResponse<String> send(HttpRequest request) {
         if( !config.ssrfProtectionEnabled )
@@ -126,7 +129,7 @@ class RegistryHostGuard {
                 .build()
     }
 
-    protected void checkHost(String host) {
+    protected void checkHost(String host) throws UnknownHostException {
         final name = host?.toLowerCase()?.replaceAll(/\.$/, '')
         if( !name ) {
             log.warn "SSRF protection rejected a registry URI with no host"
@@ -136,6 +139,9 @@ class RegistryHostGuard {
             log.warn "SSRF protection rejected cluster-internal registry host '${host}'"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
+        // resolve before SsrfValidator, which reports a host that doesn't resolve as blocked, so that a transient
+        // DNS failure stays an IOException that callers retry; SsrfValidator then hits the JVM DNS cache
+        final addresses = InetAddress.getAllByName(name)
         try {
             SsrfValidator.validateHost(name)
         }
@@ -143,8 +149,8 @@ class RegistryHostGuard {
             log.warn "SSRF protection rejected registry host '${host}' - reason: ${e.message}"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
-        // the ranges SsrfValidator (lib-util-net 0.2.0) misses; it has already resolved the name, so this hits the JVM DNS cache
-        final blocked = InetAddress.getAllByName(name).find { InetAddress address -> isUnlistedInternalAddress(address) }
+        // the ranges SsrfValidator (lib-util-net 0.2.0) misses
+        final blocked = addresses.find { InetAddress address -> isUnlistedInternalAddress(address) }
         if( blocked ) {
             log.warn "SSRF protection rejected registry host '${host}' - address: ${blocked.hostAddress}"
             throw new BadRequestException(INVALID_HOST_MESSAGE)

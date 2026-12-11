@@ -94,10 +94,20 @@ class RegistryLookupServiceImpl implements RegistryLookupService {
     @Override
     RegistryInfo lookup(String registry) {
         final endpoint = registryEndpoint(registry)
-        // check before the cache, so a cached entry can't be used to reach a blocked host
-        hostGuard.checkUri(endpoint)
+        checkHost(endpoint)
         final auth = cache.getOrCompute(endpoint.toString(), (k) -> lookup0(endpoint), cache.duration)
         return new RegistryInfo(registry, endpoint, auth)
+    }
+
+    /**
+     * Check the host before the cache, so a cached entry can't be used to reach a blocked host.
+     * A host that doesn't resolve is retried like the lookup request, because the DNS failure can be transient.
+     */
+    private void checkHost(URI endpoint) {
+        Retryable
+                .<Boolean>of(httpConfig)
+                .onRetry((event) -> log.warn("Unable to resolve '$endpoint' - attempt: ${event.attempt}; cause: ${event.failure?.message}"))
+                .apply(() -> { hostGuard.checkUri(endpoint); return true })
     }
 
     /**
