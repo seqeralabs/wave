@@ -43,9 +43,10 @@ import jakarta.inject.Singleton
  * All checks are no-ops unless {@code wave.security.ssrf-protection.enabled} is {@code true}.
  *
  * Known limitation: the host is resolved to check it, and the JDK HTTP client resolves it again to connect, so a
- * DNS rebinding attack can still win the race. The JVM caches positive lookups for 30 seconds and ignores the DNS
- * TTL, so the connection normally reuses the checked addresses: the window is limited to a cache entry expiring
- * between the check and the connection.
+ * DNS rebinding attack can still win the race. The JVM caches positive lookups for 30 seconds, keyed by the host
+ * exactly as spelled, and ignores the DNS TTL. The check resolves the same spelling the client connects to, so the
+ * connection normally reuses the checked addresses: the window is limited to a cache entry expiring between the
+ * check and the connection.
  */
 @Slf4j
 @Singleton
@@ -146,29 +147,38 @@ class RegistryHostGuard {
     }
 
     protected void checkHost(String host) throws UnknownHostException {
-        final name = host?.toLowerCase()?.replaceAll(/\.$/, '')
-        if( !name ) {
+        if( !host ) {
             log.warn "SSRF protection rejected a registry URI with no host"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
-        if( CLUSTER_DOMAIN_SUFFIXES.any { String suffix -> name.endsWith(suffix) } ) {
+        final normalizedName = host.toLowerCase().replaceAll(/\.$/, '')
+        if( CLUSTER_DOMAIN_SUFFIXES.any { String suffix -> normalizedName.endsWith(suffix) } ) {
             log.warn "SSRF protection rejected cluster-internal registry host '${host}'"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
-        // resolve before SsrfValidator, which reports a host that doesn't resolve as blocked, so that a transient
-        // DNS failure stays an IOException that callers retry; SsrfValidator then hits the JVM DNS cache
-        final addresses = InetAddress.getAllByName(name)
+        // resolve the host exactly as the URI spells it, like the JDK HTTP client does: the JVM DNS cache is keyed
+        // by that spelling, so the connection reuses these addresses instead of making a fresh lookup. A host that
+        // doesn't resolve stays an UnknownHostException, an IOException that callers retry: the failure can be transient
+        for( InetAddress address : resolve(host) )
+            checkAddress(host, address)
+    }
+
+    protected InetAddress[] resolve(String host) throws UnknownHostException {
+        return InetAddress.getAllByName(host)
+    }
+
+    static private void checkAddress(String host, InetAddress address) {
         try {
-            SsrfValidator.validateHost(name)
+            // an IP literal, so SsrfValidator checks this address and doesn't resolve the name again
+            SsrfValidator.validateHost(address.hostAddress)
         }
         catch( SsrfValidationException e ) {
-            log.warn "SSRF protection rejected registry host '${host}' - reason: ${e.message}"
+            log.warn "SSRF protection rejected registry host '${host}' - address: ${address.hostAddress}; reason: ${e.message}"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
         // the ranges SsrfValidator (lib-util-net 0.2.0) misses
-        final blocked = addresses.find { InetAddress address -> isUnlistedInternalAddress(address) }
-        if( blocked ) {
-            log.warn "SSRF protection rejected registry host '${host}' - address: ${blocked.hostAddress}"
+        if( isUnlistedInternalAddress(address) ) {
+            log.warn "SSRF protection rejected registry host '${host}' - address: ${address.hostAddress}"
             throw new BadRequestException(INVALID_HOST_MESSAGE)
         }
     }

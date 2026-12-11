@@ -128,6 +128,49 @@ class RegistryHostGuardTest extends Specification {
         thrown(UnknownHostException)
     }
 
+    /**
+     * Resolves every host to the given address and records the names it was asked to resolve
+     */
+    static class RecordingGuard extends RegistryHostGuard {
+        final List<String> resolved = []
+        final byte[] address
+
+        RecordingGuard(List<Integer> address) {
+            super(new SsrfConfig(ssrfProtectionEnabled: true))
+            this.address = address as byte[]
+        }
+
+        @Override
+        protected InetAddress[] resolve(String host) throws UnknownHostException {
+            resolved << host
+            return [InetAddress.getByAddress(host, address)] as InetAddress[]
+        }
+    }
+
+    def 'should resolve the host as the URI spells it, like the HTTP client' () {
+        given:
+        def guard = new RecordingGuard([1, 1, 1, 1])
+
+        when:
+        guard.checkUri(new URI('http://Rebind.Attacker.Example./x'))
+
+        then:
+        guard.resolved == ['Rebind.Attacker.Example.']
+    }
+
+    def 'should reject a host whose resolved address is internal' () {
+        given:
+        def guard = new RecordingGuard([10, 0, 0, 1])
+
+        when:
+        guard.checkUri(new URI('http://Rebind.Attacker.Example./x'))
+
+        then:
+        def e = thrown(BadRequestException)
+        e.message == 'Invalid registry hostname'
+        guard.resolved == ['Rebind.Attacker.Example.']
+    }
+
     def 'should reject a URI without host' () {
         when:
         guard(true).checkUri(new URI('https:///v2/'))
