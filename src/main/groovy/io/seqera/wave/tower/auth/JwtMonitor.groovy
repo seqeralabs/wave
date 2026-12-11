@@ -52,6 +52,9 @@ class JwtMonitor implements Runnable {
     private JwtTimeStore jwtTimeStore
 
     @Inject
+    private JwtStopStore jwtStopStore
+
+    @Inject
     private TaskScheduler scheduler
 
     @Inject
@@ -108,6 +111,11 @@ class JwtMonitor implements Runnable {
         }
         if( !entry.endpoint ) {
             log.warn "JWT record has no endpoint field - entry=$entry"
+            return
+        }
+        // the workflow that sent this token has completed, no more refresh is needed
+        if( jwtStopStore.isStopped(key) ) {
+            log.debug "JWT record refresh stopped, workflow completed - entry=$entry"
             return
         }
         // check if the JWT record is expired

@@ -40,6 +40,7 @@ import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.request.ContainerRequestRange.Entry
 import io.seqera.wave.tower.auth.JwtAuth
+import io.seqera.wave.tower.auth.JwtStopStore
 import io.seqera.wave.tower.client.TowerClient
 import io.seqera.wave.tower.client.Workflow
 import jakarta.annotation.PostConstruct
@@ -120,6 +121,9 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
 
     @Inject
     private TowerClient towerClient
+
+    @Inject
+    private JwtStopStore jwtStopStore
 
     @Inject
     @Nullable
@@ -286,6 +290,22 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
         // 4. Renew only while the workflow is still active. The max lifetime cap still applies.
         if( shouldRenew(entry, request) )
             renew(entry, request, now, maxExpire)
+        else
+            stopJwtRefresh(request)
+    }
+
+    /**
+     * The workflow has completed: the Platform token it sent to Wave no longer needs to be kept
+     * fresh by {@link io.seqera.wave.tower.auth.JwtMonitor}. Its record stays in the store, so a
+     * late call can still refresh it on demand.
+     */
+    protected void stopJwtRefresh(ContainerRequest request) {
+        final identity = request.identity
+        if( !identity?.accessToken || !identity.towerEndpoint )
+            return
+        final key = JwtAuth.of(identity).key
+        jwtStopStore.stop(key)
+        log.debug "Container request '${request.requestId}' - stopped JWT refresh for workflow ${identity.workflowId}; key=${key}"
     }
 
     protected boolean shouldRenew(Entry entry, ContainerRequest request) {
