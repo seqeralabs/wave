@@ -23,6 +23,7 @@ import java.util.regex.Pattern
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Value
+import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpResponse
 import io.micronaut.http.HttpResponseFactory
@@ -134,7 +135,11 @@ class ErrorHandler {
 
         if( t instanceof SlowDownException ) {
             final resp = responseFactory.apply(msg, 'TOOMANYREQUESTS')
-            return HttpResponseFactory.INSTANCE.status(HttpStatus.TOO_MANY_REQUESTS).body(resp)
+            final result = HttpResponseFactory.INSTANCE.status(HttpStatus.TOO_MANY_REQUESTS).body(resp)
+            // tell the client when its quota resets, so it can back off instead of guessing
+            if( t.retryAfter )
+                result.header(HttpHeaders.RETRY_AFTER, String.valueOf(t.retryAfter.toSeconds()))
+            return result
         }
 
         if( t instanceof BuildTimeoutException ) {
