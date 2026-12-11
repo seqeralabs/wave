@@ -79,6 +79,10 @@ class BlobCacheConfig {
     @Value('${wave.blob-cache.base-url}')
     String baseUrl
 
+    @Nullable
+    @Value('${wave.blob-cache.signing-strategy}')
+    String signingStrategy
+
     @Value('${wave.blob-cache.s5cmd-image}')
     String s5Image
 

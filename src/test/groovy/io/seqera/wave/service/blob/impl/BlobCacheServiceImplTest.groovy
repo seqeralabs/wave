@@ -176,4 +176,21 @@ class BlobCacheServiceImplTest extends Specification implements AwsS3TestContain
         1 * blobStore.storeBlob(OBJECT, { BlobEntry it -> it.state==BlobEntry.State.ERRORED && it.logs=='curl failed' })
     }
 
+    def 'should detect an unsigned download uri' () {
+        given:
+        def config = new BlobCacheConfig(signingStrategy: STRATEGY, baseUrl: BASE_URL)
+        def service = new BlobCacheServiceImpl(blobConfig: config)
+
+        expect:
+        service.unsignedDownloadUri() == EXPECTED
+
+        where:
+        STRATEGY                | BASE_URL              | EXPECTED
+        null                    | null                  | true
+        'aws-presigned-url'     | null                  | false
+        null                    | 'http://foo.com'      | false
+        'cloudflare-waf-token'  | 'http://foo.com'      | false
+        'cloudflare-waf-token'  | null                  | true
+    }
+
 }
