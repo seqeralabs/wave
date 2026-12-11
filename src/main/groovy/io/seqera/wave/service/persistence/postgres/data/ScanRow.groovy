@@ -22,7 +22,6 @@ import java.time.Instant
 
 import groovy.transform.CompileStatic
 import io.micronaut.core.annotation.Introspected
-import io.micronaut.core.annotation.Nullable
 import io.micronaut.data.annotation.Id
 import io.micronaut.data.annotation.MappedEntity
 import io.micronaut.data.annotation.TypeDef
@@ -46,9 +45,5 @@ class ScanRow {
     String data  // JSONB data will be retrieved as a string
 
     Instant createdAt
-
-    /** The organisation retention selects on, as '<platform endpoint>:<org id>'; null is never selected */
-    @Nullable
-    String orgKey
 
 }

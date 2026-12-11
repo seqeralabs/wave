@@ -27,7 +27,6 @@ import io.micronaut.context.annotation.Secondary
 import io.seqera.wave.core.ContainerDigestPair
 import io.seqera.wave.service.mirror.MirrorResult
 import io.seqera.wave.service.persistence.PersistenceService
-import io.seqera.wave.service.persistence.RecordType
 import io.seqera.wave.service.persistence.WaveBuildRecord
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.persistence.WaveScanRecord
@@ -159,17 +158,17 @@ class LocalPersistenceService implements PersistenceService {
 
     // this store is in-memory and lives only as long as the process, so it has nothing to retain
     @Override
-    List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit) {
+    List<String> findRequestIdsOlderThan(String orgKey, Instant before, int limit) {
         return List.<String>of()
     }
 
     @Override
-    List<String> findOrgKeys(RecordType type) {
+    List<String> findRequestOrgKeys() {
         return List.<String>of()
     }
 
     @Override
-    long deleteByIds(RecordType type, Collection<String> ids) {
+    long deleteRequestsByIds(Collection<String> ids) {
         return 0
     }
 

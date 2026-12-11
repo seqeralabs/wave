@@ -167,33 +167,30 @@ interface PersistenceService {
     List<WaveScanRecord> allScans(String scanId)
 
     /**
-     * Find the ids of the oldest records of the given type and organisation created before the
+     * Find the ids of the oldest container requests of the given organisation created before the
      * given instant.
      *
-     * @param type The kind of record to select
-     * @param orgKey The organisation whose records to select
-     * @param before Records created strictly before this instant are selected
+     * @param orgKey The organisation whose requests to select
+     * @param before Requests created strictly before this instant are selected
      * @param limit Max number of ids to return, to bound a single retention pass
-     * @return The matching record ids, oldest first, or an empty list
+     * @return The matching request ids, oldest first, or an empty list
      */
-    List<String> findIdsOlderThan(RecordType type, String orgKey, Instant before, int limit)
+    List<String> findRequestIdsOlderThan(String orgKey, Instant before, int limit)
 
     /**
-     * The organisations holding records of the given type, so a pass only looks up periods for
+     * The organisations holding container requests, so a pass only looks up periods for
      * organisations it actually has data for.
      *
-     * @param type The kind of record to scan
      * @return The organisation keys, or an empty list
      */
-    List<String> findOrgKeys(RecordType type)
+    List<String> findRequestOrgKeys()
 
     /**
-     * Delete the records of the given type matching the given ids.
+     * Delete the container requests matching the given ids.
      *
-     * @param type The kind of record to remove
-     * @param ids The ids of the records to be removed
-     * @return The number of records removed
+     * @param ids The ids of the requests to be removed
+     * @return The number of requests removed
      */
-    long deleteByIds(RecordType type, Collection<String> ids)
+    long deleteRequestsByIds(Collection<String> ids)
 
 }
