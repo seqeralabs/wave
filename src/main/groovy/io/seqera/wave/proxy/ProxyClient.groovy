@@ -30,6 +30,7 @@ import io.micronaut.http.HttpMethod
 import io.micronaut.http.MutableHttpRequest
 import io.micronaut.http.server.exceptions.InternalServerException
 import io.micronaut.reactor.http.client.ReactorStreamingHttpClient
+import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.exception.RegistryForwardException
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
@@ -253,7 +254,7 @@ class ProxyClient {
             // just re-throw it so that it's managed by the retry policy
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | BadRequestException e) {
             // just re-throw it because it's a known error condition
             throw e
         }
@@ -351,7 +352,7 @@ class ProxyClient {
         catch (IOException e) {
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | BadRequestException e) {
             throw e
         }
         catch (Exception e) {

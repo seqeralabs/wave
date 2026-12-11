@@ -19,6 +19,7 @@
 package io.seqera.wave.proxy
 
 import spock.lang.Specification
+import spock.lang.Unroll
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -101,5 +102,27 @@ class ProxyClientSsrfTest extends Specification {
         target.host == endpoint.host
         target.port == -1
         target.path == '/v2/library/hello/manifests/latest'
+    }
+
+    @Unroll
+    def 'should report a blocked authentication realm as a bad request on #method' () {
+        given:
+        def loginService = Mock(RegistryAuthService) {
+            getAuthorization(_, _, _) >> { throw new BadRequestException('Invalid registry hostname') }
+        }
+        def client = proxyClient().withLoginService(loginService)
+
+        when:
+        request.call(client)
+
+        then:
+        def e = thrown(BadRequestException)
+        e.message == 'Invalid registry hostname'
+        hits == []
+
+        where:
+        method  | request
+        'GET'   | { ProxyClient c -> c.getString('/v2/library/hello/manifests/latest') }
+        'PUT'   | { ProxyClient c -> c.put('/v2/library/hello/manifests/latest', 'x'.bytes, 'application/json') }
     }
 }
