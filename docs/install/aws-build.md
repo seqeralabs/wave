@@ -90,7 +90,7 @@ For naming rules and bucket options, see [Creating a bucket](https://docs.aws.am
 The Wave pod needs an AWS identity. Wave uses it directly for S3 (build logs and Conda lock files), and to sign the STS calls it makes when an IAM role ARN is configured as an ECR registry credential. Wave authenticates ECR pushes and pulls with the `wave.registries` credentials you configure in [Enable build features](#enable-build-features), which can be either:
 
 - An IAM access key pair. Attach the ECR statements of the policy in this section to that IAM user.
-- The ARN of an IAM role whose trust policy allows the Wave role to call `sts:AssumeRole`. Attach the ECR statements to that role.
+- The ARN of an IAM role that Wave assumes, with an optional external ID. Attach the ECR statements to that role. See [Configure the ECR registry role](#configure-the-ecr-registry-role).
 
 Give the `wave-sa` service account an IAM role with EKS Pod Identity or with IAM roles for service accounts (IRSA). Both give the pod the same identity, and Wave needs no configuration change for either. They differ in how the role is bound to the pod:
 
@@ -221,7 +221,7 @@ Pods read the association when they start. Restart the Wave pod after you create
 kubectl -n wave exec deploy/wave -- env | grep '^AWS_CONTAINER'
 ```
 
-Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for them, described with the ECR registry credentials.
+Pod Identity sessions carry tags. When the ECR registry credentials of `wave.registries` are an IAM role, that role's trust policy needs an extra statement for them, described in [Configure the ECR registry role](#configure-the-ecr-registry-role).
 
 ### Option 2: IRSA
 
@@ -291,6 +291,45 @@ Two rules matter here, on top of the [credential sources](kubernetes-lite.md#reg
 
 - Operator-owned targets — the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` — always use the server-side `wave.registries.<host>` credentials, never a user's workspace credentials.
 - The cloud identity does not authenticate to registries by itself. For ECR, Wave exchanges the configured `wave.registries` credentials (an access key pair, or a role ARN it assumes via STS) for an ECR auth token.
+
+### Configure the ECR registry role
+
+Wave doesn't push to ECR with its pod's identity. It exchanges the `wave.registries.<ecr-host>` credentials you set in [Enable build features](#enable-build-features) for an ECR token. To use an IAM role, set `username` to the role ARN and `password` to the external ID that Wave passes when it assumes the role. The external ID is optional, but recommended. Attach the ECR statements of the policy above to that role. The Wave pod's role doesn't use them, so you can remove them from the policy you attach to it.
+
+The role Wave assumes needs a trust policy that allows the Wave pod's role to call `sts:AssumeRole` with the external ID. If the Wave pod uses EKS Pod Identity, its session carries tags, and the trust policy needs a second statement for `sts:TagSession`. Keep `sts:TagSession` in its own statement, without the `sts:ExternalId` condition: `sts:ExternalId` isn't a condition key of `sts:TagSession`, so a single statement that combines both actions with the condition denies `sts:TagSession`. With IRSA, keep only the first statement:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<aws-account-id>:role/<wave-config-name>" },
+      "Action": "sts:AssumeRole",
+      "Condition": { "StringEquals": { "sts:ExternalId": "<external-id>" } }
+    },
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<aws-account-id>:role/<wave-config-name>" },
+      "Action": "sts:TagSession"
+    }
+  ]
+}
+```
+
+To avoid the `sts:TagSession` statements altogether, create the Pod Identity association with `--disable-session-tags`. EKS Pod Identity then adds no tags to the session.
+
+If the ECR role is in another AWS account, the Wave pod's role must also allow the actions on it in its permissions policy. In the same account, the trust policy above is enough. Drop `sts:TagSession` when you don't use EKS Pod Identity:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["sts:AssumeRole", "sts:TagSession"],
+  "Resource": "arn:aws:iam::<aws-account-id>:role/<ecr-role-name>"
+}
+```
+
+If you set `wave.aws.jump-role-arn` for [cross-account role chaining](reference.md#aws-cross-account-role-chaining), Wave assumes the jump role with the Wave pod's role first, then assumes the ECR role with the credentials of the jump role. The trust policy of the ECR role then names the jump role as the principal instead of the Wave pod's role. The trust policy of the jump role allows the Wave pod's role in the same way as above. With EKS Pod Identity, the session tags are transitive, so both trust policies need the `sts:TagSession` statement.
 
 ## Configure EFS storage
 
