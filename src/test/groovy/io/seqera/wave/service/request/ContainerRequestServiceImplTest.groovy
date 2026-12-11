@@ -37,6 +37,7 @@ import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.User
 import io.seqera.wave.tower.auth.JwtAuth
+import io.seqera.wave.tower.auth.JwtStopStore
 import io.seqera.wave.tower.client.DescribeWorkflowResponse
 import io.seqera.wave.tower.client.TowerClient
 import io.seqera.wave.tower.client.Workflow
@@ -164,6 +165,41 @@ class ContainerRequestServiceImplTest extends Specification {
 
         where:
         STATUS << [Workflow.WorkflowStatus.SUCCEEDED, Workflow.WorkflowStatus.FAILED, Workflow.WorkflowStatus.CANCELLED]
+    }
+
+    def 'check0 should stop the JWT refresh of the workflow token when the workflow completes'() {
+        given:
+        def store = Mock(ContainerRequestStore)
+        def range = Mock(ContainerRequestRange)
+        def persistence = Mock(PersistenceService)
+        def stopStore = Mock(JwtStopStore)
+        def service = Spy(new ContainerRequestServiceImpl(
+                containerRequestStore: store, containerRequestRange: range,
+                persistenceService: persistence, config: watcherConfig(), jwtStopStore: stopStore))
+        and:
+        def user = new User(id: 1, userName: 'foo', email: 'foo@gmail.com')
+        def request = ContainerRequest.of(
+                requestId: 'req-1',
+                type: ContainerRequest.Type.Container,
+                identity: new PlatformId(user, 100L, 'token-1', 'https://tower.io', 'wf-1'),
+                containerImage: 'hello-world',
+                creationTime: Instant.now() )
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when:
+        service.check0(entry, Instant.now())
+        then:
+        1 * store.get('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: Workflow.WorkflowStatus.SUCCEEDED)
+        and: 'the token is marked using the same key the controller stored it with'
+        1 * stopStore.stop(JwtAuth.key('https://tower.io', 'token-1'))
+
+        when:
+        service.check0(entry, Instant.now())
+        then: 'an active workflow keeps the JWT refresh going'
+        1 * store.get('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: Workflow.WorkflowStatus.RUNNING)
+        0 * stopStore.stop(_)
     }
 
     def 'check0 should stop tracking (fail-closed) when the workflow lookup returns nothing'() {
