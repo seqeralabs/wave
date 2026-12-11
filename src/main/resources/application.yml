@@ -101,6 +101,8 @@ wave:
     condasplit-image: "public.cr.seqera.io/wave/condasplit:v5"
     # note changing this should be matching the micronaut.server.idle-timeout (see above)
     timeout: 900s
+    # used for authenticated freeze builds, and only when longer than `timeout`
+    trusted-timeout: 900s
     status:
       delay: 5s
       duration: 90m
