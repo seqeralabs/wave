@@ -18,7 +18,6 @@
 package io.seqera.wave.service.blob.impl
 
 import spock.lang.Specification
-import spock.lang.Unroll
 
 import java.time.Duration
 import java.time.Instant
@@ -177,7 +176,6 @@ class BlobCacheServiceImplTest extends Specification implements AwsS3TestContain
         1 * blobStore.storeBlob(OBJECT, { BlobEntry it -> it.state==BlobEntry.State.ERRORED && it.logs=='curl failed' })
     }
 
-    @Unroll
     def 'should detect an unsigned download uri' () {
         given:
         def config = new BlobCacheConfig(signingStrategy: STRATEGY, baseUrl: BASE_URL)
