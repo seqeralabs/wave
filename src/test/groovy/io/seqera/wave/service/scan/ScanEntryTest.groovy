@@ -301,4 +301,14 @@ class ScanEntryTest extends Specification {
         entry.logs == recrd.logs
         entry.workDir == Path.of('/some/work/dir')
     }
+
+    def 'should not include the registry credentials in the string representation' () {
+        given:
+        def entry = ScanEntry.of(scanId: 'sc-123', containerImage: 'docker.io/foo/bar:latest', configJson: '{"auths":{"docker.io":{"auth":"c2VjcmV0"}}}')
+
+        expect:
+        entry.toString().contains('sc-123')
+        !entry.toString().contains('configJson')
+        !entry.toString().contains('c2VjcmV0')
+    }
 }
