@@ -24,6 +24,7 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.util.RegHelper
@@ -59,6 +60,9 @@ class ManifestAssembler {
 
     @Inject
     private RegistryAuthService loginService
+
+    @Inject
+    private RegistryHostGuard hostGuard
 
     @Inject
     private HttpClientConfig httpConfig
@@ -209,7 +213,7 @@ class ManifestAssembler {
         final httpClient = HttpClientFactory.neverRedirectsHttpClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = credentialsProvider.getCredentials(route, identity)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpClient, httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

@@ -29,6 +29,7 @@ import io.seqera.wave.WaveDefault
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.configuration.HttpClientConfig
@@ -82,6 +83,9 @@ class ContainerInspectServiceImpl implements ContainerInspectService {
 
     @Inject
     private RegistryAuthService loginService
+
+    @Inject
+    private RegistryHostGuard hostGuard
 
     @Inject
     private HttpClientConfig httpConfig
@@ -241,7 +245,7 @@ class ContainerInspectServiceImpl implements ContainerInspectService {
     private ProxyClient client0(ContainerPath route, RegistryCredentials creds) {
         final registry = lookupService.lookup(route.registry)
         final httpClient = HttpClientFactory.neverRedirectsHttpClient()
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpClient, httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

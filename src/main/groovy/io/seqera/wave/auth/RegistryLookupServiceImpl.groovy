@@ -27,7 +27,6 @@ import groovy.util.logging.Slf4j
 import io.micronaut.scheduling.TaskExecutors
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.exception.RegistryForwardException
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.util.retry.Retryable
 import jakarta.inject.Inject
 import jakarta.inject.Named
@@ -57,8 +56,10 @@ class RegistryLookupServiceImpl implements RegistryLookupService {
     @Inject
     private RegistryLookupCache cache
 
+    @Inject
+    private RegistryHostGuard hostGuard
+
     protected RegistryAuth lookup0(URI endpoint) {
-        final httpClient = HttpClientFactory.followRedirectsHttpClient()
         final request = HttpRequest.newBuilder() .uri(endpoint) .GET() .build()
         // retry strategy
         // note: do not retry on 429 error code because it just continues to report the error
@@ -69,7 +70,7 @@ class RegistryLookupServiceImpl implements RegistryLookupService {
                 .retryIf((response) -> isServerError(response))
                 .onRetry((event) -> log.warn("Unable to connect '$endpoint' - attempt: ${event.attempt} status: ${event.result?.statusCode()}; body: ${event.result?.body()}"))
         // submit the request
-        final response = retryable.apply(()-> httpClient.send(request, HttpResponse.BodyHandlers.ofString()))
+        final response = retryable.apply(()-> hostGuard.send(request))
         // check response
         final code = response.statusCode()
         if( code == 401 ) {
@@ -93,8 +94,20 @@ class RegistryLookupServiceImpl implements RegistryLookupService {
     @Override
     RegistryInfo lookup(String registry) {
         final endpoint = registryEndpoint(registry)
+        checkHost(endpoint)
         final auth = cache.getOrCompute(endpoint.toString(), (k) -> lookup0(endpoint), cache.duration)
         return new RegistryInfo(registry, endpoint, auth)
+    }
+
+    /**
+     * Check the host before the cache, so a cached entry can't be used to reach a blocked host.
+     * A host that doesn't resolve is retried like the lookup request, because the DNS failure can be transient.
+     */
+    private void checkHost(URI endpoint) {
+        Retryable
+                .<Boolean>of(httpConfig)
+                .onRetry((event) -> log.warn("Unable to resolve '$endpoint' - attempt: ${event.attempt}; cause: ${event.failure?.message}"))
+                .apply(() -> { hostGuard.checkUri(endpoint); return true })
     }
 
     /**
