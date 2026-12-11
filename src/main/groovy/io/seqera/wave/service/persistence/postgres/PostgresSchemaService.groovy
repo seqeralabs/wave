@@ -18,11 +18,16 @@
 
 package io.seqera.wave.service.persistence.postgres
 
+import java.sql.Connection
 import java.sql.SQLException
+import java.sql.Statement
+import javax.sql.DataSource
 
 import groovy.transform.CompileStatic
+import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Requires
 import io.micronaut.data.jdbc.runtime.JdbcOperations
+import io.micronaut.jdbc.DataSourceResolver
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 
@@ -31,6 +36,7 @@ import jakarta.inject.Singleton
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
+@Slf4j
 @Requires(env='postgres')
 @Singleton
 @CompileStatic
@@ -38,6 +44,12 @@ class PostgresSchemaService {
 
     @Inject
     private JdbcOperations jdbcOperations
+
+    @Inject
+    private DataSource dataSource
+
+    @Inject
+    private DataSourceResolver dataSourceResolver
 
     final static private String ddl = '''
             -- BUILD entity 
@@ -60,11 +72,32 @@ class PostgresSchemaService {
                 data JSONB NOT NULL
             );
 
-            CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx 
-            ON wave_request USING GIN (data);
+            -- guarded: ALTER takes an ACCESS EXCLUSIVE lock before it evaluates IF NOT EXISTS, so
+            -- on a later start it would block the table; the clause still covers two replicas
+            -- reaching the ALTER together on the first one
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = 'wave_request' AND column_name = 'org_key') THEN
+                    ALTER TABLE wave_request ADD COLUMN IF NOT EXISTS org_key TEXT;
+                END IF;
+            END $$;
 
-            CREATE INDEX IF NOT EXISTS wave_request_created_at_idx
-            ON wave_request (created_at);
+            -- guarded for the same reason as the ALTER above: CREATE INDEX takes a SHARE lock
+            -- before it evaluates IF NOT EXISTS, which the concurrent build of the retention
+            -- index blocks, and every writer then queues behind this statement
+            DO $$ BEGIN
+                IF to_regclass('wave_request_data_gin_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_request_data_gin_idx
+                    ON wave_request USING GIN (data);
+                END IF;
+            END $$;
+
+            DO $$ BEGIN
+                IF to_regclass('wave_request_created_at_idx') IS NULL THEN
+                    CREATE INDEX IF NOT EXISTS wave_request_created_at_idx
+                    ON wave_request (created_at);
+                END IF;
+            END $$;
 
             -- MIRROR entity 
             CREATE TABLE IF NOT EXISTS wave_mirror (
@@ -94,6 +127,15 @@ class PostgresSchemaService {
 
             '''.stripIndent()
 
+    /**
+     * Partial: most rows have no organisation and are never selected by retention.
+     *
+     * Built on a table that already holds data, unlike the indexes above, so it is created
+     * concurrently - a plain CREATE INDEX holds a write lock for the whole build.
+     */
+    final static private Map<String,String> retentionIndexes = [
+            wave_request_org_key_idx: 'CREATE INDEX CONCURRENTLY IF NOT EXISTS wave_request_org_key_idx ON wave_request (org_key, created_at) WHERE org_key IS NOT NULL',
+    ]
 
     void create() {
         jdbcOperations.execute((conn)-> {
@@ -104,6 +146,75 @@ class PostgresSchemaService {
                 throw new RuntimeException("Failed to initialize PostgreSQL tables", e)
             }
         })
+    }
+
+    /** Arbitrary, and only has to differ from the other advisory locks this database takes */
+    final static protected long RETENTION_INDEX_LOCK = 8262962
+
+    /**
+     * CONCURRENTLY cannot run inside a transaction, and the driver sends a multi-statement string
+     * as one, so each statement goes on its own. A build that fails leaves the index behind marked
+     * invalid, where IF NOT EXISTS would skip it for good - so an invalid one is dropped first.
+     */
+    protected void createRetentionIndexes() {
+        // the injected connection is transaction-bound, so this one comes from the pool itself
+        try(final conn = dataSourceResolver.resolve(dataSource).getConnection()) {
+            conn.setAutoCommit(true)
+            // an index still being built also reads invalid, so one builder at a time: without this
+            // every other replica of a rolling deploy waits for that build, drops it and starts again
+            if( !acquireIndexLock(conn) ) {
+                log.debug "Another replica is building the retention indexes - skipping"
+                return
+            }
+            try {
+                for( Map.Entry<String,String> entry : retentionIndexes.entrySet() ) {
+                    try(final stmt = conn.createStatement()) {
+                        if( invalidIndex(stmt, entry.key) )
+                            stmt.execute("DROP INDEX CONCURRENTLY IF EXISTS ${entry.key}".toString())
+                        stmt.execute(entry.value)
+                    }
+                    catch (SQLException e) {
+                        // the index only makes the retention queries fast, and the next start retries
+                        // it: refusing to boot would take down a deployment not even using retention
+                        log.warn "Unable to create the index '${entry.key}' - retention queries will do a sequential scan - cause: ${e.message}"
+                    }
+                }
+            }
+            finally {
+                releaseIndexLock(conn)
+            }
+        }
+        // Exception, not SQLException: this runs on the blocking executor, so anything narrower
+        // would reach the thread's uncaught handler instead of saying why the queries got slower
+        catch (Exception e) {
+            log.warn "Unable to create the retention indexes - retention queries will do a sequential scan - cause: ${e.message}"
+        }
+    }
+
+    /** Not the blocking lock: a replica that waited would hold up the deploy for a build it does not need */
+    private static boolean acquireIndexLock(Connection conn) {
+        try(final stmt = conn.createStatement()) {
+            try(final rs = stmt.executeQuery("SELECT pg_try_advisory_lock(${RETENTION_INDEX_LOCK})".toString())) {
+                return rs.next() && rs.getBoolean(1)
+            }
+        }
+    }
+
+    private static void releaseIndexLock(Connection conn) {
+        try(final stmt = conn.createStatement()) {
+            stmt.execute("SELECT pg_advisory_unlock(${RETENTION_INDEX_LOCK})".toString())
+        }
+        catch (SQLException e) {
+            // closing a pooled connection returns it to the pool without ending the session, so an
+            // unlock that fails leaves the lock held and no replica builds the indexes again
+            log.warn "Unable to release the retention index lock - no replica will build the retention indexes until this connection is closed - cause: ${e.message}"
+        }
+    }
+
+    private static boolean invalidIndex(Statement stmt, String name) {
+        try(final rs = stmt.executeQuery("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('${name}')".toString())) {
+            return rs.next() && !rs.getBoolean(1)
+        }
     }
 
     void deleteAll() {

@@ -156,4 +156,20 @@ class LocalPersistenceService implements PersistenceService {
         CompletableFuture.<Void>completedFuture(null)
     }
 
+    // this store is in-memory and lives only as long as the process, so it has nothing to retain
+    @Override
+    List<String> findRequestIdsOlderThan(String orgKey, Instant before, int limit) {
+        return List.<String>of()
+    }
+
+    @Override
+    List<String> findRequestOrgKeys() {
+        return List.<String>of()
+    }
+
+    @Override
+    long deleteRequestsByIds(Collection<String> ids) {
+        return 0
+    }
+
 }

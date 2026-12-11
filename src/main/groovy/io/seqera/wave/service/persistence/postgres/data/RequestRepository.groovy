@@ -18,8 +18,11 @@
 
 package io.seqera.wave.service.persistence.postgres.data
 
+import java.time.Instant
+
 import io.micronaut.data.annotation.Query
 import io.micronaut.data.jdbc.annotation.JdbcRepository
+import io.micronaut.data.model.Pageable
 import io.micronaut.data.model.query.builder.sql.Dialect
 import io.micronaut.data.repository.CrudRepository
 /**
@@ -47,4 +50,13 @@ interface RequestRepository extends CrudRepository<RequestRow, String> {
             id = :id
     ''')
     void updateContainerExpiration(String id, String expiration)
+
+    // oldest first, so a bounded retention pass always makes progress from the far end
+    List<String> findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(String orgKey, Instant createdAt, Pageable pageable)
+
+    // every organisation holding requests, not a page of them: a fixed page would never reach the
+    // ones sorting last. A row with no organisation never matches.
+    List<String> findDistinctOrgKeyByOrgKeyIsNotNull()
+
+    long deleteByIdIn(Collection<String> ids)
 }
