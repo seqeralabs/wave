@@ -35,7 +35,13 @@ import jakarta.inject.Singleton
  * same manifest through the same token: charging only the first pull in each rate limit window makes the
  * cost follow the containers a pipeline uses, not the number of its tasks.
  *
- * This applies only to pulls by Platform users: anonymous pulls are all charged.
+ * Charging the first pull in each window, rather than none, keeps a cost on long-lived tokens.
+ *
+ * This applies only to pulls by Platform users: anonymous pulls are all charged, because an anonymous
+ * token is the cheap one to mint.
+ *
+ * The check and the record are not atomic: the pulls in flight before the first one is recorded are all
+ * charged. This over-charges only the opening of a fan-out, and keeps a refused pull charged again on retry.
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
@@ -79,9 +85,8 @@ class PullChargeStore extends AbstractStateStore<Long> {
     void charged(RoutePath route) {
         if( !exempted(route) )
             return
-        // the record lasts one window of the authenticated pull limit (1 minute in prod), so a container costs
-        // one pull per window however many tasks pull it. Note that for any window longer than zero, repeat
-        // pulls of the same digest through the same token aren't counted inside that window
+        // the record lasts one window of the authenticated pull limit (1 minute in prod) from this pull, so a
+        // container costs at most one pull per window however many tasks pull it
         put(chargeKey(route), System.currentTimeMillis())
     }
 
