@@ -261,6 +261,20 @@ abstract class TowerConnector {
     }
 
     /**
+     * Get a new access token with the given refresh token, without first sending a request
+     * that the expired access token would fail. The new token is stored in place of the old one.
+     *
+     * @param endpoint The target endpoint
+     * @param auth A {@link JwtAuth} object holding the JWT access and refresh token
+     * @return The refreshed {@link JwtAuth} object
+     */
+    CompletableFuture<JwtAuth> refreshToken(String endpoint, JwtAuth auth) {
+        if( !auth?.refresh )
+            throw new IllegalArgumentException("Missing JWT refresh token - key=${auth?.key}")
+        return refreshJwtToken(endpoint, auth)
+    }
+
+    /**
      * POST request to refresh the client JWT refresh token
      *
      * @param endpoint The target endpoint

@@ -47,7 +47,7 @@ class JwtMonitorTest extends Specification {
         then:
         1 * authStore.get('key-1') >> entry
         1 * stopStore.isStopped('key-1') >> false
-        1 * client.userInfo('https://tower.io', entry, true)
+        1 * client.refreshToken('https://tower.io', entry)
         1 * timeStore.setRefreshTimer('key-1')
     }
 

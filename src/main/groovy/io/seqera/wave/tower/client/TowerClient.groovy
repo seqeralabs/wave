@@ -71,14 +71,20 @@ class TowerClient {
         return cache.getOrCompute(cacheKey, (k)-> getAsync(uri, endpoint, auth, type).get(), ttl)
     }
 
-    GetUserInfoResponse userInfo(String towerEndpoint, JwtAuth authorization, boolean force=false) {
+    GetUserInfoResponse userInfo(String towerEndpoint, JwtAuth authorization) {
         final uri = userInfoEndpoint(towerEndpoint)
-        if( force )
-            return getAsync(uri, towerEndpoint, authorization, GetUserInfoResponse).get()
         final k = RegHelper.sipHash(uri, authorization.key, null, null)
         // NOTE: it assumes the user info metadata does nor change over time
         // and therefore the *long* expiration cached is used
         get0(uri, towerEndpoint, authorization, GetUserInfoResponse, k, cacheLongDuration) as GetUserInfoResponse
+    }
+
+    /**
+     * Get a new access token with the refresh token of the given record. The new token
+     * is stored in place of the old one.
+     */
+    JwtAuth refreshToken(String towerEndpoint, JwtAuth authorization) {
+        return connector.refreshToken(towerEndpoint, authorization).get()
     }
 
     /** The token is validated as presented, and cached briefly so a revoked one stops working */

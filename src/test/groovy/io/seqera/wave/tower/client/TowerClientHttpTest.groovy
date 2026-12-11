@@ -189,6 +189,38 @@ class TowerClientHttpTest extends Specification{
         (e.cause as HttpResponseException).statusCode() == HttpStatus.BAD_REQUEST
     }
 
+    def 'should refresh a token directly with its refresh token'() {
+        given:
+        def auth = JwtAuth.of(hostName, 'expired', 'refresh')
+        when:
+        def result = towerClient.refreshToken(hostName, auth)
+        then:
+        result.key == auth.key
+        result.bearer == 'refreshed'
+        result.refresh == 'refresh'
+        and: 'the new token is stored in place of the old one'
+        jwtAuthStore.get(auth.key).bearer == 'refreshed'
+    }
+
+    def 'should fail to refresh a token that cannot be refreshed'() {
+        given:
+        def auth = JwtAuth.of(hostName, 'expired', 'unrefreshable')
+        when:
+        towerClient.refreshToken(hostName, auth)
+        then:
+        def e = thrown(ExecutionException)
+        (e.cause as HttpResponseException).statusCode() == HttpStatus.BAD_REQUEST
+        and:
+        jwtAuthStore.get(auth.key) == null
+    }
+
+    def 'should not refresh a token without a refresh token'() {
+        when:
+        towerClient.refreshToken(hostName, JwtAuth.of(hostName, 'expired'))
+        then:
+        thrown(IllegalArgumentException)
+    }
+
     def 'test list-credentials'() {
         given:
         def auth = JwtAuth.of(hostName, 'token')
