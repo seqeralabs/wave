@@ -1,0 +1,224 @@
+---
+# the wave app main config settings
+# The ${...} placeholders resolve from container env vars that ../../base/deployment.yaml and
+# ./patch-deployment.yaml read from the wave-secret Secret (AWS Secrets Manager).
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: wave-cfg
+  labels:
+    app: wave-cfg
+data:
+  config.yml: |
+    wave:
+      debug: false
+      server:
+        url: "https://wave.stage-seqera.io"
+      landing:
+        url: "https://seqera.io/wave/"
+      tokens:
+        cache:
+          duration: "12h"
+      build:
+        timeout: "15m"
+        trusted-timeout: "25m"
+        workspace: "/efs/wave/build"
+        cleanup: "OnSuccess"
+        repo: "private.cr.stage-seqera.io/wave/build/stage"
+        cache: "s3://seqera-staging-wave-store/layers-cache"
+        cache-bucket-region: "eu-west-2"
+        cache-bucket-upload-parallelism: 10
+        public-repo: "community.wave.stage-seqera.io"
+        k8s:
+          namespace: "wave-build"
+          storage:
+            mountPath: "/efs/wave"
+            claimName: "wave-build-fs"
+          serviceAccount: "wave-build-sa"
+          resources:
+            requests:
+              cpu: '1'
+              memory: '3600Mi'
+          nodeSelector:
+            # this node selector binds the build pods to a separate cluster node group
+            linux/amd64: 'seqera.io/wave-build-amd64=true'
+            linux/arm64: 'seqera.io/wave-build-arm64=true'
+            noarch: 'seqera.io/wave-build=true'
+          dns:
+            servers:
+              - 1.1.1.1
+              - 8.8.8.8
+            policy: 'None'
+        logs:
+          bucket: "seqera-staging-wave-store"
+          prefix: "build-logs"
+          path: "s3://seqera-staging-wave-store/build-logs"
+        locks:
+          path: "s3://seqera-staging-wave-store/conda-locks"
+          fallback: true
+      scan:
+        enabled: true
+        severity: "MEDIUM,HIGH,CRITICAL"
+        status:
+          duration: "1h"
+        reports:
+          path: "s3://seqera-staging-wave-store/scan-reports"
+        k8s:
+          resources:
+            requests:
+             cpu: '0.5'
+             memory: '2000Mi'
+            limits:
+             cpu: '1.5'
+        ## check for github-token in AWS params store
+      mirror:
+        k8s:
+          resources:
+            requests:
+              cpu: '0.5'
+            limits:
+              cpu: '1.5'
+              memory: '2000Mi'
+      soci:
+        enabled: true
+        # dedicated repo, 35-day ECR expiry > default 30d zTOC duration
+        repo: "private.cr.stage-seqera.io/wave/soci-ztoc"
+        k8s:
+          resources:
+            requests:
+              cpu: '0.5'
+              memory: '2000Mi'
+            limits:
+              memory: '2000Mi'
+      blobCache:
+        enabled: true
+        baseUrl: "https://wave-cache-stage-cloudflare.seqera.io"
+        signing-strategy: "cloudflare-waf-token"
+        cloudflare:
+          lifetime: "3h"
+          secret-key: "${WAVE_BLOB_CACHE_CLOUDFLARE_SECRET_KEY}"
+        storage:
+          bucket: "s3://wave-cache-stage"
+          region: "auto"
+          endpoint: "https://cb55d6dbe24ce84a89c9df291b7486e4.r2.cloudflarestorage.com"
+          accessKey: "${WAVE_BLOB_CACHE_STORAGE_ACCESS_KEY}"
+          secretKey: "${WAVE_BLOB_CACHE_STORAGE_SECRET_KEY}"
+        timeout: "10m"
+        status:
+          duration: "1h"
+        k8s:
+          resources:
+            requests:
+              cpu: '0.5'
+            limits:
+              cpu: '1.5'
+              memory: '2000Mi'
+      proxy-cache:
+        enabled: false
+        max-size: 25000
+      # The paths name customer registries, so they are kept out of this public repo. Comma-separated
+      # with no spaces: Micronaut doesn't trim the entries, and a path must match the request exactly.
+      denyPaths: "${WAVE_DENY_PATHS}"
+      metrics:
+        enabled: true
+      accounts:
+        # SHA-256 digests of the account passwords
+        admin: "${WAVE_ACCOUNTS_ADMIN}"
+      trace:
+        slow-endpoint:
+          duration: 1m
+        k8s:
+          threshold: "1000"
+      job-manager:
+        poll-interval: 25s
+        scheduler-interval: 10s
+      message-stream:
+        claim-timeout: "45s"
+        consume-warn-timeout-millis: "45000"
+      aws:
+        jump-role-arn: "arn:aws:iam::898507537698:role/SeqeraPlatformCloudAccessRoleStage"
+        jump-external-id: "${WAVE_AWS_JUMP_EXTERNAL_ID}"
+      security:
+        ssrf-protection:
+          enabled: true
+      db:
+        uri: "jdbc:postgresql://platform.cluster-cusgumwwq8q9.eu-west-2.rds.amazonaws.com:5432/wave"
+        user: "wave_user"
+        migrate:
+          requests:
+            enabled: true
+          builds:
+            enabled: false
+          scans:
+            enabled: false
+          mirrors:
+            enabled: false
+    rate-limit:
+      build:
+        anonymous: 25/1d
+        authenticated: 100/1h
+      pull:
+        anonymous: 250/1h
+        authenticated: 2000/1m
+      timeout-errors:
+        max-rate: 100/1m
+    mail:
+      from: "wave-app+stage@seqera.io"
+    tower:
+      endpoint:
+        url: 'https://api.cloud.stage-seqera.io'
+    license:
+      server:
+        url: 'https://licenses.stage-seqera.io'
+    micronaut:
+      server:
+        cors:
+          enabled: true
+          configurations:
+            ui:
+              allowed-origins:
+                - https://seqera.io
+                - https://seqera-hub.netlify.app
+                - https://public.cr.stage-seqera.io
+                - https://community.wave.stage-seqera.io
+                - https://registry-stage.nextflow.io
+              allowed-methods:
+                - POST
+                - OPTIONS
+                - GET
+      metrics:
+        binders:
+          netty:
+            # the queue histograms make up most of the /prometheus payload
+            queues:
+              enabled: false
+      netty:
+        event-loops:
+          default:
+            num-threads: 64
+      http:
+        services:
+          stream-client:
+            read-timeout: '30s'
+            read-idle-timeout: '5m'
+    endpoints:
+      env:
+        enabled: false
+      bean:
+        enabled: false
+      caches:
+        enabled: false
+      refresh:
+        enabled: false
+      loggers:
+        enabled: false
+      info:
+        enabled: false
+      metrics:
+        enabled: true
+      health:
+        enabled: true
+        disk-space:
+          enabled: false
+        jdbc:
+          enabled: false

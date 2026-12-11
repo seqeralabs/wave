@@ -1,0 +1,48 @@
+---
+# Memory requests and limits are set per environment in the overlay's patch-redis-exporter.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wave-app-redis
+  template:
+    metadata:
+      annotations:
+        k8s.grafana.com/scrape: 'true'
+        k8s.grafana.com/metrics.path: /metrics
+        k8s.grafana.com/metrics.portNumber: '9121'
+      labels:
+        app: wave-app-redis
+    spec:
+      containers:
+        - name: redis-exporter-container
+          image: oliver006/redis_exporter
+          securityContext:
+            runAsUser: 59000
+            runAsGroup: 59000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+          args:
+            - --redis.addr=$(REDIS_URI)
+          env:
+            - name: REDIS_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: wave-redis
+                  key: REDIS_URI
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wave-redis-secret
+                  key: password
+            - name: REDIS_EXPORTER_CHECK_KEYS
+              value: '*/v[1-9]'

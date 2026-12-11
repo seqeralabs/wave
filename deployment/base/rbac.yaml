@@ -1,0 +1,23 @@
+---
+#  authorization for wave app
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wave-role
+rules:
+  - apiGroups: ['', batch]
+    resources: [pods, pods/status, pods/log, pods/exec, jobs, jobs/status]
+    verbs: [get, list, watch, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wave-rolebind
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: wave-role
+subjects:
+  # namespace set to wave-<env> by the overlay's NamespaceTransformer
+  - kind: ServiceAccount
+    name: wave-sa

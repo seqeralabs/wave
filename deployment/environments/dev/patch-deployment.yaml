@@ -1,0 +1,46 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wave
+spec:
+  template:
+    spec:
+      containers:
+        - name: wave-app
+          env:
+            # dev shares the tower-dev Redis (URI in config.yml), so its password is in wave-secret
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_REDIS_PASSWORD
+            # must come before WAVE_JVM_OPTS, which reads $(POD_NAME): see ../../base/deployment.yaml
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: MICRONAUT_ENVIRONMENTS
+              value: 'mail,aws-ses,ec2,rate-limit,redis,prometheus,postgres'
+            - name: WAVE_JVM_OPTS
+              value: '-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders -Xms512m -Xmx850m -XX:MaxDirectMemorySize=200m -Dio.netty.allocator.type=pooled -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/efs/wave/dump/java-$(POD_NAME).hprof -Djdk.httpclient.keepalive.timeout=10 -Djdk.tracePinnedThreads=short -Djdk.traceVirtualThreadInThreadDump=full -Dio.netty.leakDetection.level=advanced -Dio.netty.leakDetection.targetRecords=20 -XX:NativeMemoryTracking=detail -Xlog:gc*:file=/efs/wave/dump/wave-gc-$(POD_NAME).log:time,uptime,level,tags:filecount=5,filesize=10m -Dio.netty.noUnsafe=false --sun-misc-unsafe-memory-access=allow'
+            - name: WAVE_ACCOUNTS_ADMIN
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_ACCOUNTS_ADMIN
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1500Mi
+            limits:
+              memory: 1500Mi
+          # a cold start on a fresh spot node (image pull, bootstrap config) can take minutes:
+          # hold off liveness/readiness until the app is up, instead of restarting it mid-boot
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 9090
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36

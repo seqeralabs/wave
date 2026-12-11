@@ -1,0 +1,19 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wave
+spec:
+  template:
+    spec:
+      containers:
+        - name: wave-app
+          envFrom:
+            - configMapRef:
+                name: wave-redis
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wave-redis-secret
+                  key: password

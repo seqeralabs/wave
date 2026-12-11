@@ -1,0 +1,122 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wave
+  labels:
+    app: wave-app
+spec:
+  selector:
+    matchLabels:
+      app: wave-app
+  template:
+    metadata:
+      annotations:
+        k8s.grafana.com/scrape: 'true'
+        k8s.grafana.com/metrics.path: /prometheus
+        k8s.grafana.com/metrics.portNumber: '9090'
+      labels:
+        app: wave-app
+    spec:
+      serviceAccountName: wave-sa
+      nodeSelector:
+        service: tower
+        kubernetes.io/arch: amd64
+      # spread replicas so a single node drain, failure or spot reclaim can't take down all of them
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: wave-app
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: wave-app
+          matchLabelKeys:
+            - pod-template-hash
+      # Shutdown budget. On SIGTERM Wave drains its job queues (wave.job-manager.drain-timeout, 15s)
+      # and in-flight HTTP requests before destroying any bean, so the pod must be allowed to finish
+      # rather than be SIGKILLed mid-drain:
+      #   preStop 15s + graceful-shutdown grace-period 20s + ~15s bean destruction and JVM exit
+      # Raise this together with micronaut.lifecycle.graceful-shutdown.grace-period; the default
+      # 30s would cut a worst-case drain short.
+      terminationGracePeriodSeconds: 50
+      containers:
+        - image: wave:set-in-kustomize
+          name: wave-app
+          ports:
+            - containerPort: 9090
+          # Each overlay's patch-deployment.yaml adds POD_NAME, MICRONAUT_ENVIRONMENTS, WAVE_JVM_OPTS,
+          # the Redis password and its own secrets. WAVE_JVM_OPTS reads $(POD_NAME), which only expands
+          # for a variable defined earlier in the list. A kustomize patch moves every env entry it names
+          # to the front, in the patch's order, so POD_NAME is declared in the same patch, before
+          # WAVE_JVM_OPTS, rather than here.
+          env:
+            - name: WAVE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: POSTGRES_DB_PASSWORD
+            # Secrets for the ${...} placeholders in the wave-cfg config.yml. They are kept out of
+            # the config map because this repository is public.
+            - name: WAVE_BLOB_CACHE_CLOUDFLARE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_BLOB_CACHE_CLOUDFLARE_SECRET_KEY
+            - name: WAVE_BLOB_CACHE_STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_BLOB_CACHE_STORAGE_ACCESS_KEY
+            - name: WAVE_BLOB_CACHE_STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_BLOB_CACHE_STORAGE_SECRET_KEY
+            - name: WAVE_AWS_JUMP_EXTERNAL_ID
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_AWS_JUMP_EXTERNAL_ID
+          workingDir: /work
+          volumeMounts:
+            - name: vol-build
+              mountPath: /efs/wave
+            - name: wave-cfg
+              mountPath: /work/config.yml
+              subPath: config.yml
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 9090
+            initialDelaySeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9090
+            initialDelaySeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          # preStop runs before SIGTERM, giving the endpoint controller and the ALB target group a
+          # head start on deregistration. Without it the app can start draining (and refusing new
+          # requests) while traffic is still being routed here. 15s covers the ALB deregistration lag.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "15"]
+      volumes:
+        - name: vol-build
+          persistentVolumeClaim:
+            claimName: wave-app-fs
+        - name: wave-cfg
+          configMap:
+            name: wave-cfg
+      restartPolicy: Always

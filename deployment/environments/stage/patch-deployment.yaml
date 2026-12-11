@@ -1,0 +1,40 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wave
+spec:
+  template:
+    spec:
+      containers:
+        - name: wave-app
+          env:
+            # must come before WAVE_JVM_OPTS, which reads $(POD_NAME): see ../../base/deployment.yaml
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: MICRONAUT_ENVIRONMENTS
+              value: "mail,aws-ses,ec2,rate-limit,redis,postgres,prometheus,reserved-words"
+            # jemalloc is LD_PRELOAD'ed by the base image and defaults to narenas=4*ncpus
+            # with no background purge thread, so dirty pages in idle arenas are never
+            # returned to the OS. Bound the arena count and enable decay-based purging.
+            - name: MALLOC_CONF
+              value: "background_thread:true,narenas:4,dirty_decay_ms:5000,muzzy_decay_ms:0"
+            - name: WAVE_JVM_OPTS
+              value: "-XX:+UseG1GC -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders -Xms512m -Xmx750m -XX:MaxDirectMemorySize=200m -XX:MaxMetaspaceSize=320m -Dio.netty.allocator.type=pooled -Dio.netty.allocator.maxOrder=8 -Dio.netty.allocator.cacheTrimIntervalMillis=60000 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/efs/wave/dump/java-$(POD_NAME).hprof -Djdk.httpclient.keepalive.timeout=10 -Djdk.tracePinnedThreads=short -Djdk.traceVirtualThreadInThreadDump=full -XX:NativeMemoryTracking=summary -Xlog:gc*:file=/efs/wave/dump/wave-gc-$(POD_NAME).log:time,uptime,level,tags:filecount=5,filesize=10m -Dio.netty.noUnsafe=false --sun-misc-unsafe-memory-access=allow"
+            - name: WAVE_ACCOUNTS_ADMIN
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_ACCOUNTS_ADMIN
+            - name: WAVE_DENY_PATHS
+              valueFrom:
+                secretKeyRef:
+                  name: wave-secret
+                  key: WAVE_DENY_PATHS
+          resources:
+            requests:
+              memory: 2Gi
+            limits:
+              memory: 2Gi

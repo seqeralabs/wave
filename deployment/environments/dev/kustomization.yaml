@@ -1,0 +1,36 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+images:
+  - name: wave
+    newName: 232933512461.dkr.ecr.eu-west-2.amazonaws.com/internal/seqeralabs/wave/server/development
+    # set by argocd-image-updater to the newest master build, see argo-config/applicationset-wave.yaml
+    # in seqeralabs/platform-deployment
+    newTag: updated-by-argocd-image-updater
+
+resources:
+  - ../../base
+  - ./namespace.yaml
+  - ./configmap.yaml
+  - ./external-secret.yaml
+  - ./hpa.yaml
+  - ./ingress.yaml
+  - ./ingress-pq.yaml
+
+patches:
+  - path: ./patch-efs.yaml
+  - path: ./patch-deployment.yaml
+  - path: ./patch-otel-tracing.yaml
+
+# Sets wave-dev on every resource without a namespace, and on the wave-sa subject of the
+# ClusterRoleBinding. unsetOnly keeps the wave-build resources in wave-build.
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: app-namespace
+      namespace: wave-dev
+    unsetOnly: true
+    setRoleBindingSubjects: allServiceAccounts

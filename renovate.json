@@ -9,6 +9,7 @@
     "docker-compose",
     "pre-commit",
     "github-actions",
+    "kustomize",
     "custom.regex"
   ],
   "schedule": [
@@ -174,6 +175,17 @@
       ],
       "matchPackageNames": [
         "<wave-container-image>"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Wave's own image in deployment/: stage and prod are bumped by hand in a release PR, dev by argocd-image-updater",
+      "matchManagers": [
+        "kustomize"
+      ],
+      "matchPackageNames": [
+        "232933512461.dkr.ecr.eu-west-2.amazonaws.com/wave/server",
+        "232933512461.dkr.ecr.eu-west-2.amazonaws.com/internal/seqeralabs/wave/server/development"
       ],
       "enabled": false
     },

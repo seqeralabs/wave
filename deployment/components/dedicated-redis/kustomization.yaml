@@ -1,0 +1,20 @@
+---
+# For environments with a Redis cluster of their own (stage, prod). Dev shares the tower-dev Redis,
+# whose URI is in its config.yml and whose password comes from the wave-secret Secret.
+#
+# The overlay that uses this component provides, since both differ per environment:
+#   - the `wave-redis` ConfigMap with REDIS_URI
+#   - the `wave-redis-secret` ExternalSecret, whose `password` key holds the Redis password
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+images:
+  - name: oliver006/redis_exporter
+    newName: 232933512461.dkr.ecr.eu-west-2.amazonaws.com/thirdparty/dockerhub/oliver006/redis_exporter
+    newTag: v1.99.0-alpine
+
+resources:
+  - ./redis-exporter.yaml
+
+patches:
+  - path: ./patch-deployment.yaml

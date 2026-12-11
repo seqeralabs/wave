@@ -1,0 +1,80 @@
+---
+# Container build pods launched by Wave run in the wave-build namespace. These resources keep their
+# explicit namespace: the overlays' NamespaceTransformer only fills in a missing one.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wave-build
+  labels:
+    app: wave-app
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: wave-build-pv
+spec:
+  capacity:
+    storage: 50Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: efs-wave-sc
+  csi:
+    driver: efs.csi.aws.com
+    ## EFS storage should be provisioned manually; each overlay sets its file system in patch-efs.yaml
+    volumeHandle: set-in-overlay
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: wave-build
+  name: wave-build-fs
+  labels:
+    app: wave-app
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: efs-wave-sc
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  namespace: wave-build
+  name: wave-build-sa
+# No eks.amazonaws.com/role-arn annotation: AWS access is granted via an EKS Pod Identity
+# association (WaveIAMRole<Env>), created in the platform Terraform.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-internal-networks
+  namespace: wave-build
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.0.2.0/24
+              - 192.88.99.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 198.51.100.0/24
+              - 203.0.113.0/24
+              - 224.0.0.0/4
+              - 233.252.0.0/24
+              - 240.0.0.0/4
+              - 255.255.255.255/32

@@ -1,0 +1,66 @@
+---
+# OTel tracing (mirrors the platform-dev DEVOPS-1533 pattern): stage the OpenTelemetry Java agent
+# jar into an emptyDir shared with the wave container. Loaded via JAVA_TOOL_OPTIONS at JVM start;
+# auto-instruments Micronaut/Netty/JDBC/HTTP/Redis. No wave image change required.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wave
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: otel-agent-installer
+          image: 232933512461.dkr.ecr.eu-west-2.amazonaws.com/thirdparty/dockerhub/otel/autoinstrumentation-java:2.28.0
+          command:
+            - cp
+            - /javaagent.jar
+            - /otel-agent/javaagent.jar
+          volumeMounts:
+            - mountPath: /otel-agent
+              name: otel-agent
+          resources:
+            limits:
+              memory: 64Mi
+            requests:
+              cpu: 50m
+              memory: 32Mi
+          securityContext:
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 101
+      containers:
+        - name: wave-app
+          env:
+            # JAVA_TOOL_OPTIONS is read by the JVM independently of WAVE_JVM_OPTS, so the agent loads
+            # without touching wave's existing JVM flags. OTLP goes to the shared Alloy receiver,
+            # which forwards to Grafana Cloud Tempo.
+            - name: JAVA_TOOL_OPTIONS
+              value: "-javaagent:/otel-agent/javaagent.jar"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318"
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: "http/protobuf"
+            - name: OTEL_SERVICE_NAME
+              value: "wave-dev"
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.namespace=wave,deployment.environment=dev,k8s.cluster.name=tower-dev"
+            - name: OTEL_TRACES_SAMPLER
+              value: "parentbased_traceidratio"
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: "1.0"
+            - name: OTEL_METRICS_EXPORTER
+              value: "none"
+            - name: OTEL_LOGS_EXPORTER
+              value: "none"
+          volumeMounts:
+            - name: otel-agent
+              mountPath: /otel-agent
+              readOnly: true
+      volumes:
+        - name: otel-agent
+          emptyDir:
+            sizeLimit: 50Mi

@@ -1,0 +1,68 @@
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: wave-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: wave  # Controls the wave Deployment
+  minReplicas: 3  # Never scale below 3 pods
+  maxReplicas: 8  # Never scale above 8 pods (reduced from 10 to cap replica spikes)
+
+  # Metrics: If ANY metric exceeds its target, scaling is triggered
+  metrics:
+    # Metric 1: CPU utilization
+    - type: Resource  # Built-in Kubernetes resource metric
+      resource:
+        name: cpu
+        target:
+          type: Utilization  # Percentage of pod's CPU request
+          averageUtilization: 100  # Trigger at 100% of 200m request
+
+    # Metric 2: HTTP requests per second (custom metric from Prometheus)
+    - type: Pods  # Per-pod custom metric
+      pods:
+        metric:
+          name: http_server_requests  # From Prometheus adapter: rate(http_server_requests_seconds_count[2m])
+        target:
+          type: AverageValue  # Absolute value, not percentage
+          averageValue: 3000  # Trigger at 3000 req/sec per pod
+
+  # Behavior: Controls HOW FAST scaling happens (prevents replica spikes!)
+  behavior:
+    # Scale-down rules: How to remove pods
+    scaleDown:
+      policies:
+        # Policy 1: Absolute limit - remove max 1 pod every 15 seconds (4 pods/min max)
+        - type: Pods
+          value: 1
+          periodSeconds: 15
+
+        # Policy 2: Percentage limit - remove max 10% of current pods every 15 seconds
+        - type: Percent
+          value: 10  # At 8 pods: 10% = 0.8 ≈ 0; At 10 pods: 10% = 1 pod
+          periodSeconds: 15
+
+      selectPolicy: Min  # Use MOST CONSERVATIVE policy (removes fewer pods)
+      stabilizationWindowSeconds: 300  # Wait 5 minutes before scaling down (prevents flapping)
+
+    # Scale-up rules: How to add pods
+    scaleUp:
+      policies:
+        # Policy 1: Absolute limit - add max 2 pods every 60 seconds (2 pods/min)
+        # CHANGED from 8 pods/min - 4x more conservative!
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+
+        # Policy 2: Percentage limit - add max 25% of current pods every 60 seconds
+        # CHANGED from 50% - 2x more conservative!
+        - type: Percent
+          value: 25  # At 3 pods: 25% = 0.75 ≈ 1; At 8 pods: 25% = 2 pods
+          periodSeconds: 60
+
+      selectPolicy: Max  # Use MOST AGGRESSIVE policy (adds more pods, but still capped by policies)
+      stabilizationWindowSeconds: 300  # Look back 5 min when deciding to scale up (prevents premature scaling)
+      # CHANGED from 120s - 2.5x longer stabilization prevents spike-triggered scaling

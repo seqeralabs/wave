@@ -1,0 +1,37 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+images:
+  - name: wave
+    newName: 232933512461.dkr.ecr.eu-west-2.amazonaws.com/wave/server
+    newTag: v1.46.0
+
+resources:
+  - ../../base
+  - ./namespace.yaml
+  - ./configmap.yaml
+  - ./redis-configmap.yaml
+  - ./external-secret.yaml
+  - ./hpa.yaml
+  - ./ingress.yaml
+
+components:
+  - ../../components/dedicated-redis
+
+patches:
+  - path: ./patch-efs.yaml
+  - path: ./patch-deployment.yaml
+  - path: ./patch-redis-exporter.yaml
+
+# Sets wave-stage on every resource without a namespace, and on the wave-sa subject of the
+# ClusterRoleBinding. unsetOnly keeps the wave-build resources in wave-build.
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: app-namespace
+      namespace: wave-stage
+    unsetOnly: true
+    setRoleBindingSubjects: allServiceAccounts

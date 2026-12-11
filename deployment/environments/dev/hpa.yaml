@@ -1,0 +1,48 @@
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: wave-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: wave
+  # dev nodes are spot instances: keep a second replica so a node reclaim is not an outage
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Value
+          averageValue: 500m
+    - type: Pods
+      pods:
+        metric:
+          name: http_server_requests
+        target:
+          type: AverageValue
+          averageValue: '100'
+  behavior:
+    scaleDown:
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 15
+        - type: Percent
+          value: 10
+          periodSeconds: 15
+      selectPolicy: Min
+      stabilizationWindowSeconds: 60
+    scaleUp:
+      policies:
+        - type: Pods
+          value: 10
+          periodSeconds: 70
+        - type: Percent
+          value: 12
+          periodSeconds: 80
+      selectPolicy: Max
+      stabilizationWindowSeconds: 0

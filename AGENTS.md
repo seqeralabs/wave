@@ -92,10 +92,11 @@ the two, otherwise both releases are triggered.
    missing), then the Wave image and the `v<VERSION>` release. A failed condasplit build stops the release.
 5. Wait for the `Wave CI` run of the release commit to succeed (`gh run list --commit <SHA>`, then
    `gh run watch <ID> --exit-status`) and check the release is published (`gh release view v<VERSION>`).
-6. Deploy it by opening a PR on `seqeralabs/platform-deployment`: on a new branch from `origin/master`, set
-   `newTag: v<VERSION>` in `applications/wave/environments/tower-{dev,stage,prod}/kustomization.yaml` (all three
-   environments together). Use the title `chore: Bump wave to v<VERSION> in all environments [NOTASK]` and list the
-   release changes in the PR body.
+6. Deploy it by opening a PR in this repository: on a new branch from `origin/master`, set
+   `newTag: v<VERSION>` in `deployment/environments/{stage,prod}/kustomization.yaml`. Leave dev alone: it runs the
+   newest master build, set by argocd-image-updater. Use the title `chore: bump wave to v<VERSION> in stage and prod
+   [NOTASK]` and list the release changes in the PR body. Once merged, stage syncs on its own and prod waits for a
+   manual ArgoCD sync (see `deployment/README.md`).
 
 ### Condasplit
 
