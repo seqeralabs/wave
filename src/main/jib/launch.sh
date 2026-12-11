@@ -20,6 +20,7 @@
 [ "$WAVE_JVM_OPTS" ] && echo "Detected WAVE_JVM_OPTS=$WAVE_JVM_OPTS"
 WAVE_JVM_OPTS="${WAVE_JVM_OPTS:-\
   -XX:+UseG1GC \
+  -XX:+UseCompactObjectHeaders \
   -Xms512m \
   -Xmx850m \
   -XX:MaxDirectMemorySize=100m \
