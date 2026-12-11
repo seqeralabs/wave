@@ -213,13 +213,12 @@ class ManifestAssembler {
         final httpClient = HttpClientFactory.neverRedirectsHttpClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = credentialsProvider.getCredentials(route, identity)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpClient, httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)
                 .withCredentials(creds)
                 .withLoginService(loginService)
-                .withHostGuard(hostGuard)
                 .withPushMode(pushMode)
     }
 }

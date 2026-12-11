@@ -63,13 +63,16 @@ class ProxyClient {
     private HttpClientConfig httpConfig
     private List<Integer> retryableHttpErrors = HTTP_RETRYABLE_ERRORS
     private boolean pushMode
-    private RegistryHostGuard hostGuard
+    private final RegistryHostGuard hostGuard
 
-    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig) {
+    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig, RegistryHostGuard hostGuard) {
         if( httpClient.followRedirects()!= HttpClient.Redirect.NEVER )
             throw new IllegalStateException("HttpClient instance should not follow redirected because they are directly managed by the proxy")
+        if( hostGuard == null )
+            throw new IllegalArgumentException("Missing registry host guard - it validates the redirect locations")
         this.httpClient = httpClient
         this.httpConfig = httpConfig
+        this.hostGuard = hostGuard
     }
 
     ContainerPath getRoute() { route }
@@ -109,11 +112,6 @@ class ProxyClient {
 
     ProxyClient withPushMode(boolean value) {
         this.pushMode = value
-        return this
-    }
-
-    ProxyClient withHostGuard(RegistryHostGuard hostGuard) {
-        this.hostGuard = hostGuard
         return this
     }
 
@@ -217,7 +215,7 @@ class ProxyClient {
                 // therefore resolve it against the target registry hostname
                 target = registry.host.resolve(redirect)
                 // the registry passed the guard at lookup time, but it can still redirect to an internal host
-                hostGuard?.checkUri(target)
+                hostGuard.checkUri(target)
                 if( target in visited ) {
                     final msg = "Redirect location already visited: $redirect ― origin request '$origin'"
                     throw new ClientResponseException(msg, result.request())

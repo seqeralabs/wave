@@ -58,15 +58,24 @@ class ProxyClientSsrfTest extends Specification {
 
     private ProxyClient proxyClient() {
         final endpoint = new URI("http://127.0.0.1:${server.address.port}/v2/")
-        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig)
+        final guard = new RegistryHostGuardTest.StubAllowingGuard(['127.0.0.1'])
+        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, guard)
                 .withImage('library/hello')
                 .withRegistry(new RegistryInfo('127.0.0.1', endpoint, new RegistryAuth(endpoint)))
                 .withLoginService(Mock(RegistryAuthService))
     }
 
+    def 'should require a host guard' () {
+        when:
+        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, null)
+
+        then:
+        thrown(IllegalArgumentException)
+    }
+
     def 'should not follow a blob redirect to an internal host' () {
         given:
-        def client = proxyClient().withHostGuard(new RegistryHostGuardTest.StubAllowingGuard(['127.0.0.1']))
+        def client = proxyClient()
 
         when:
         client.getString('/v2/library/hello/blobs/sha256:0000')

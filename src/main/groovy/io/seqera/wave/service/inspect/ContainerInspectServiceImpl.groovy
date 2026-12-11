@@ -245,13 +245,12 @@ class ContainerInspectServiceImpl implements ContainerInspectService {
     private ProxyClient client0(ContainerPath route, RegistryCredentials creds) {
         final registry = lookupService.lookup(route.registry)
         final httpClient = HttpClientFactory.neverRedirectsHttpClient()
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpClient, httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)
                 .withCredentials(creds)
                 .withLoginService(loginService)
-                .withHostGuard(hostGuard)
     }
 
     private ConfigSpec fetchConfig0(ContainerPath path, RegistryCredentials creds, ContainerPlatform platform) {
