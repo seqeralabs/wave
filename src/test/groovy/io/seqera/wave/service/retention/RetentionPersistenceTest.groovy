@@ -22,9 +22,11 @@ import spock.lang.Specification
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import javax.sql.DataSource
 
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Property
+import io.micronaut.jdbc.DataSourceResolver
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.configuration.RetentionEnabled
@@ -55,6 +57,12 @@ class RetentionPersistenceTest extends Specification {
 
     @Inject
     RequestRepository requestRepository
+
+    @Inject
+    DataSource dataSource
+
+    @Inject
+    DataSourceResolver dataSourceResolver
 
     @Inject
     PersistenceService persistenceService
@@ -154,6 +162,29 @@ class RetentionPersistenceTest extends Specification {
 
         expect:
         persistenceService.findRequestIdsOlderThan(ORG, daysAgo(90), 10) == []
+    }
+
+    def 'should build the retention index when the application starts'() {
+        when: 'the startup listener has had a chance to run - it submits the build off the listener'
+        def valid = false
+        for( int i=0; i<200 && !valid; i++ ) {
+            valid = indexIsValid('wave_request_org_key_idx')
+            if( !valid ) sleep 100
+        }
+
+        then: 'the pass finds an index rather than scanning the whole table'
+        valid
+    }
+
+    /** Reads pg_index directly: a build still running also reports invalid, so this polls */
+    private boolean indexIsValid(String name) {
+        final sql = "SELECT i.indisvalid FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid WHERE c.relname = '${name}'"
+        // the injected DataSource is the transaction-bound proxy, so this takes the real one
+        try(final conn = dataSourceResolver.resolve(dataSource).getConnection()
+            final stmt = conn.createStatement()
+            final rs = stmt.executeQuery(sql.toString()) ) {
+            return rs.next() && rs.getBoolean(1)
+        }
     }
 
     def 'should wire the retention beans when the feature is enabled'() {

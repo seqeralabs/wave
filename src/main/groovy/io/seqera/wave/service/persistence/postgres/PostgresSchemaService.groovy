@@ -184,7 +184,9 @@ class PostgresSchemaService {
                 releaseIndexLock(conn)
             }
         }
-        catch (SQLException e) {
+        // Exception, not SQLException: this runs on the blocking executor, so anything narrower
+        // would reach the thread's uncaught handler instead of saying why the queries got slower
+        catch (Exception e) {
             log.warn "Unable to create the retention indexes - retention queries will do a sequential scan - cause: ${e.message}"
         }
     }
