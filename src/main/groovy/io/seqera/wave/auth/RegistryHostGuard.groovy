@@ -18,7 +18,6 @@
 
 package io.seqera.wave.auth
 
-import java.net.Inet4Address
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -37,7 +36,7 @@ import jakarta.inject.Singleton
  *
  * The registry name, the authentication realm and any redirect location come from the caller or from the
  * registry itself, so each host is validated before Wave connects to it: loopback, private, link-local and
- * cloud metadata addresses, and Kubernetes cluster names, are rejected.
+ * cloud metadata addresses are rejected, and so is a host that doesn't resolve.
  *
  * The guard is the {@link ProxySelector} of the registry client it provides. It is used as a host check, not to pick
  * a proxy: the JDK HTTP client calls {@link #select} for each request passed to {@code send}, and a
@@ -69,8 +68,6 @@ class RegistryHostGuard extends ProxySelector {
     static private final int MAX_REDIRECTS = 5
 
     static private final List<Integer> REDIRECT_CODES = [301, 302, 303, 307, 308]
-
-    static private final List<String> CLUSTER_DOMAIN_SUFFIXES = ['.svc', '.cluster.local']
 
     static private final Map<String,Integer> DEFAULT_PORTS = [http: 80, https: 443]
 
@@ -157,10 +154,8 @@ class RegistryHostGuard extends ProxySelector {
      *
      * @param uri The URI Wave is about to connect to
      * @throws SecurityException when SSRF protection is enabled and the host is not allowed
-     * @throws UnknownHostException when SSRF protection is enabled and the host doesn't resolve. It is an
-     *      {@link IOException}, so callers retry it like a connection failure: the DNS failure can be transient
      */
-    void checkUri(URI uri) throws UnknownHostException {
+    void checkUri(URI uri) {
         if( !config.ssrfProtectionEnabled )
             return
         checkHost(uri.host)
@@ -178,14 +173,9 @@ class RegistryHostGuard extends ProxySelector {
         egressProxy?.connectFailed(uri, address, e)
     }
 
-    protected void checkHost(String host) throws UnknownHostException {
+    protected void checkHost(String host) {
         if( !host ) {
             log.warn "SSRF protection rejected a registry URI with no host"
-            throw new SecurityException(INVALID_HOST_MESSAGE)
-        }
-        final normalizedName = host.toLowerCase().replaceAll(/\.$/, '')
-        if( CLUSTER_DOMAIN_SUFFIXES.any { String suffix -> normalizedName.endsWith(suffix) } ) {
-            log.warn "SSRF protection rejected cluster-internal registry host '${host}'"
             throw new SecurityException(INVALID_HOST_MESSAGE)
         }
         // resolve the host exactly as the URI spells it, like the JDK HTTP client does: the JVM DNS cache is keyed
@@ -195,12 +185,14 @@ class RegistryHostGuard extends ProxySelector {
             checkAddress(host, address)
     }
 
-    /**
-     * A host that doesn't resolve stays an UnknownHostException, an IOException that callers retry: the failure
-     * can be transient
-     */
-    protected InetAddress[] resolve(String host) throws UnknownHostException {
-        return InetAddress.getAllByName(host)
+    protected InetAddress[] resolve(String host) {
+        try {
+            return InetAddress.getAllByName(host)
+        }
+        catch( UnknownHostException e ) {
+            log.warn "SSRF protection rejected registry host '${host}' - reason: it does not resolve"
+            throw new SecurityException(INVALID_HOST_MESSAGE)
+        }
     }
 
     static private void checkAddress(String host, InetAddress address) {
@@ -212,21 +204,5 @@ class RegistryHostGuard extends ProxySelector {
             log.warn "SSRF protection rejected registry host '${host}' - address: ${address.hostAddress}; reason: ${e.message}"
             throw new SecurityException(INVALID_HOST_MESSAGE)
         }
-        // the ranges SsrfValidator (lib-util-net 0.2.0) misses
-        if( isUnlistedInternalAddress(address) ) {
-            log.warn "SSRF protection rejected registry host '${host}' - address: ${address.hostAddress}"
-            throw new SecurityException(INVALID_HOST_MESSAGE)
-        }
-    }
-
-    /**
-     * The wildcard address ({@code 0}, {@code 0.0.0.0}, {@code ::}) connects to the local host, and the shared
-     * address space {@code 100.64.0.0/10} (RFC 6598) is used for pod networks and some cloud metadata services
-     */
-    static private boolean isUnlistedInternalAddress(InetAddress address) {
-        if( address.isAnyLocalAddress() )
-            return true
-        final bytes = address.address
-        return address instanceof Inet4Address && (bytes[0] & 0xff) == 100 && (bytes[1] & 0xc0) == 64
     }
 }
