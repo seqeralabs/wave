@@ -102,6 +102,24 @@ class BuildConfig {
     }
 
     /**
+     * @return {@code true} when the container is the build or the cache repository, or below it. Unlike
+     *      {@link #isWaveRegistry} this does not match the other repositories of the same registry, which
+     *      a deployment may share with images that have nothing to do with Wave
+     */
+    boolean isWaveRepository(ContainerPath container) {
+        return container!=null && (sameRepository(container, defaultBuildRepository) || sameRepository(container, defaultCacheRepository))
+    }
+
+    static private boolean sameRepository(ContainerPath container, String repository) {
+        if( !repository || !container.sameRegistry(repository) )
+            return false
+        // the repository path is compared as given: a registry name is case insensitive, an image name is not
+        final p = repository.indexOf('/')
+        final path = p!=-1 ? repository.substring(p+1) : null
+        return !path || container.image==path || container.image?.startsWith(path + '/')
+    }
+
+    /**
      * File system path there the dockerfile is save
      */
     @Value('${wave.build.workspace}')

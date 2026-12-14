@@ -1168,7 +1168,7 @@ class ContainerControllerTest extends Specification {
         false   | new PlatformId(new User(id: 100))      | false | 'Attribute `buildRepository` must be specified when using freeze mode [1]'
     }
 
-    def 'should reject an image hosted in a wave repository from anonymous users' () {
+    def 'should reject an image hosted in a wave repository' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'cache.seqera.io/wave/cache'), allowAnonymous: true, accessService: Mock(RecordAccessService))
         // freeze without a custom build repository fails right after the new check,
@@ -1183,13 +1183,17 @@ class ContainerControllerTest extends Specification {
 
         where:
         IMAGE                                       | IDENTITY                          | ERROR
-        'private.cr.seqera.io/wave/build:foo'       | PlatformId.NULL                   | 'Missing user access token - an image hosted in a Wave repository requires an authenticated user'
-        'PRIVATE.CR.SEQERA.IO/wave/build:foo'       | PlatformId.NULL                   | 'Missing user access token - an image hosted in a Wave repository requires an authenticated user'
-        'cache.seqera.io/wave/cache:foo'            | PlatformId.NULL                   | 'Missing user access token - an image hosted in a Wave repository requires an authenticated user'
+        'private.cr.seqera.io/wave/build:foo'       | PlatformId.NULL                   | "Container image 'private.cr.seqera.io/wave/build:foo' cannot be requested - it is hosted in a Wave managed repository"
+        'PRIVATE.CR.SEQERA.IO/wave/build:foo'       | PlatformId.NULL                   | "Container image 'PRIVATE.CR.SEQERA.IO/wave/build:foo' cannot be requested - it is hosted in a Wave managed repository"
+        'private.cr.seqera.io/wave/build/x:foo'     | PlatformId.NULL                   | "Container image 'private.cr.seqera.io/wave/build/x:foo' cannot be requested - it is hosted in a Wave managed repository"
+        'cache.seqera.io/wave/cache:foo'            | PlatformId.NULL                   | "Container image 'cache.seqera.io/wave/cache:foo' cannot be requested - it is hosted in a Wave managed repository"
+        // an identity does not make the image the caller's to name
+        'private.cr.seqera.io/wave/build:foo'       | new PlatformId(new User(id: 100)) | "Container image 'private.cr.seqera.io/wave/build:foo' cannot be requested - it is hosted in a Wave managed repository"
         and:
-        // any other registry, and an authenticated user, are unaffected
+        // another registry, and another repository of the same registry, are unaffected
         'docker.io/library/ubuntu:latest'           | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
-        'private.cr.seqera.io/wave/build:foo'       | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+        'private.cr.seqera.io/other/repo:foo'       | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+        'private.cr.seqera.io/wave/builder:foo'     | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
     }
 
     def 'should reject package commands from anonymous users unless enabled' () {

@@ -284,7 +284,7 @@ class ContainerController {
 
     /** Whether the image is hosted in a repository Wave owns, i.e. the build or the cache repository */
     protected boolean isWaveImage(String containerImage) {
-        return containerImage && buildConfig!=null && buildConfig.isWaveRegistry(ContainerCoordinates.parse(containerImage))
+        return containerImage && buildConfig!=null && buildConfig.isWaveRepository(ContainerCoordinates.parse(containerImage))
     }
 
     static protected boolean hasPackageCommands(PackagesSpec packages) {
@@ -377,10 +377,10 @@ class ContainerController {
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
-        // only Wave holds the credentials for its own repositories, which carry every tenant's build
-        // artifacts: an anonymous request must not get a token that pulls one of them
-        if( !identity && isWaveImage(req.containerImage) )
-            throw new BadRequestException("Missing user access token - an image hosted in a Wave repository requires an authenticated user")
+        // Wave's own repositories hold every tenant's build artifacts and only Wave has the credentials
+        // for them, so no caller may name one - a token is issued for the image the request builds
+        if( isWaveImage(req.containerImage) )
+            throw new BadRequestException("Container image '${req.containerImage}' cannot be requested - it is hosted in a Wave managed repository")
         // in freeze mode the container config is written into the container file: a line break would add an instruction
         if( req.freeze && hasLineBreak(req.containerConfig) )
             throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
