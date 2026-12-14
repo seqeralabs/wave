@@ -154,7 +154,7 @@ Configure container registry authentication with the following options.
 
 `wave.proxy.deny-registries` *(optional)*
 : Registries that cannot be pulled through the Wave proxy without a Wave container token, i.e. with a `/v2/<registry>/...` path instead of `/v2/wt/<token>/...` (default: cloud metadata and Kubernetes internal endpoints).
-  The registries of `wave.build.repo` and `wave.build.cache` are always denied as well. Requests without a token to any other registry are made without Wave's registry credentials.
+  The registries of `wave.build.repo` and `wave.build.cache` are always denied as well. Requests without a token to any other registry are anonymous: they are made without Wave's registry credentials, and Wave serves them a cached copy only after the registry has answered them, so only public images can be pulled that way.
   Setting this list replaces the defaults: include them again if needed.
 
 ## Registry pre-creation

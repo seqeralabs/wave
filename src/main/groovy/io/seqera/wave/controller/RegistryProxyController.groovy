@@ -194,7 +194,7 @@ class RegistryProxyController {
         }
 
         if( route.manifest ) {
-            final entry = route.digest
+            final entry = route.digest && !route.tokenless
                     ? storage.getManifest(route.targetPath).orElse(null) ?: rebuildAugmentedManifest(route, httpRequest)
                     : manifestForPath(route, httpRequest)
             if( entry ) {
@@ -202,12 +202,13 @@ class RegistryProxyController {
             }
         }
 
-        if( route.blob ) {
+        // an anonymous blob is never served from the cache, see manifestForPath
+        if( route.blob && !route.tokenless ) {
             final entry = storage.getBlob(route.getTargetPath()).orElse(null)
             String location
             if( location=dockerRedirection(entry) ) {
                 log.debug "Blob found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-                return handleDelegate0(redirectRoute(location, route), httpRequest)
+                return handleDelegate0(RoutePath.parse(location, route.identity), httpRequest)
             }
             else if ( location=httpRedirect(entry) ) {
                 log.debug "Blob found in the cache [http]: ${route.path} ==> mapping to: ${location}"
@@ -262,6 +263,10 @@ class RegistryProxyController {
     }
 
     protected DigestStore manifestForPath(RoutePath route, HttpRequest httpRequest) {
+        // an anonymous request (i.e. without a wave token) is resolved with the registry, which checks the image
+        // can be read without credentials: an entry in Wave's caches may come from a request made with credentials
+        if( route.tokenless )
+            return proxyService.handleManifest(route, httpRequest.headers.asMap() as Map<String, List<String>>)
         // when the request contains a wave token and the manifest is specified
         // using a container 'tag' instead of a 'digest' the request path is used as storage key
         // because the target container path could be not unique (multiple wave containers request
@@ -355,16 +360,6 @@ class RegistryProxyController {
         return route.sameRegistry(buildConfig?.defaultBuildRepository) || route.sameRegistry(buildConfig?.defaultCacheRepository)
     }
 
-    /**
-     * The route of a cached blob location, keeping the request token-less when it was
-     */
-    static protected RoutePath redirectRoute(String location, RoutePath route) {
-        final target = RoutePath.parse(location, route.identity)
-        return route.tokenless
-                ? RoutePath.v2tokenlessPath(target.type, target.registry, target.image, target.reference)
-                : target
-    }
-
     static protected MutableHttpResponse<?> badRequest(String message) {
         return HttpResponse.badRequest(new RegistryErrorResponse('UNKNOWN', message))
     }
@@ -380,7 +375,7 @@ class RegistryProxyController {
 
         final entry = manifestForPath(route, httpRequest)
         if( !entry ) {
-            throw new DockerRegistryException("Unable to find cache manifest for '$httpRequest.path'", 400, 'UNKNOWN')
+            throw new DockerRegistryException("Unable to find manifest for '$httpRequest.path'", 400, 'UNKNOWN')
         }
 
         return fromCacheDigest(entry)
@@ -391,11 +386,14 @@ class RegistryProxyController {
      * to find out the layer size before fetching it lazily
      */
     protected MutableHttpResponse<?> handleHeadBlob(RoutePath route, HttpRequest httpRequest) {
+        // an anonymous blob is never served from the cache, see manifestForPath
+        if( route.tokenless )
+            return handleHeadDelegate0(route, httpRequest)
         final entry = storage.getBlob(route.getTargetPath()).orElse(null)
         String location
         if( location=dockerRedirection(entry) ) {
             log.debug "Blob HEAD found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-            return handleHeadDelegate0(redirectRoute(location, route), httpRequest)
+            return handleHeadDelegate0(RoutePath.parse(location, route.identity), httpRequest)
         }
         if( entry ) {
             log.trace "Blob HEAD found in the cache [digest]: ${route.path} ==> entry: ${entry}"
