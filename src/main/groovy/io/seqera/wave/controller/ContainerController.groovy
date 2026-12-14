@@ -288,7 +288,8 @@ class ContainerController {
 
     /*
      * Shell characters that would let a package value run its own command: base packages, channels
-     * and some entries are written unquoted into the generated container file
+     * and some entries are written unquoted into the generated container file, and the images into
+     * its FROM lines, where a line break adds an instruction
      */
     static final private Pattern PACKAGE_SHELL_CHARS = Pattern.compile('[;&|$`()\\\\\n\r]')
 
@@ -303,7 +304,12 @@ class ContainerController {
                 'packages.channels': packages.channels,
                 'packages.condaOpts.basePackages': [packages.condaOpts?.basePackages],
                 'packages.pixiOpts.basePackages': [packages.pixiOpts?.basePackages],
-                'packages.cranOpts.basePackages': [packages.cranOpts?.basePackages] ]
+                'packages.cranOpts.basePackages': [packages.cranOpts?.basePackages],
+                'packages.condaOpts.mambaImage': [packages.condaOpts?.mambaImage],
+                'packages.condaOpts.baseImage': [packages.condaOpts?.baseImage],
+                'packages.pixiOpts.pixiImage': [packages.pixiOpts?.pixiImage],
+                'packages.pixiOpts.baseImage': [packages.pixiOpts?.baseImage],
+                'packages.cranOpts.rImage': [packages.cranOpts?.rImage] ]
         for( Map.Entry<String,List<String>> it : fields ) {
             if( it.value?.any(v -> v && PACKAGE_SHELL_CHARS.matcher(v).find()) )
                 return it.key
