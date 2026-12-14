@@ -30,7 +30,6 @@ import io.seqera.wave.auth.RegistryCredentialsProvider
 import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
-import io.seqera.wave.http.HttpClientFactory
 import jakarta.inject.Inject
 /**
  *
@@ -56,9 +55,8 @@ class ProxyClientTest extends Specification {
         def IMAGE = 'library/hello-world'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -76,9 +74,8 @@ class ProxyClientTest extends Specification {
         def REG = 'docker.io'
         def IMAGE = 'library/hello-world'
         def registry = lookupService.lookup(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -96,9 +93,8 @@ class ProxyClientTest extends Specification {
         def IMAGE = 'biocontainers/fastqc'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -117,9 +113,8 @@ class ProxyClientTest extends Specification {
         def IMAGE = 'biocontainers/fastqc'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -151,9 +146,8 @@ class ProxyClientTest extends Specification {
         def REG = '195996028523.dkr.ecr.eu-west-1.amazonaws.com'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -172,9 +166,8 @@ class ProxyClientTest extends Specification {
         def REG = '195996028523.dkr.ecr.eu-west-1.amazonaws.com'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -193,9 +186,8 @@ class ProxyClientTest extends Specification {
         def REG = 'public.ecr.aws'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -255,9 +247,8 @@ class ProxyClientTest extends Specification {
         def REG = 'europe-southwest1-docker.pkg.dev'
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -278,9 +269,8 @@ class ProxyClientTest extends Specification {
         and:
         def registry = lookupService.lookup(REG)
         def creds = credentialsProvider.getDefaultCredentials(REG)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)

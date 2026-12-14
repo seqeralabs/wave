@@ -27,7 +27,6 @@ import io.seqera.wave.auth.RegistryCredentialsProvider
 import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.test.DockerRegistryContainer
 import jakarta.inject.Inject
 /**
@@ -52,8 +51,7 @@ class ProxyClientWithLocalRegistryTest extends Specification implements DockerRe
         given:
         def IMAGE = 'library/hello-world'
         and:
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(getLocalTestRegistryInfo())
                 .withLoginService(loginService)

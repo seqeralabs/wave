@@ -37,6 +37,7 @@ import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
 import io.seqera.wave.configuration.HttpClientConfig
+import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.core.ContainerPath
 import io.seqera.wave.util.RegHelper
 import io.seqera.util.retry.Retryable
@@ -68,10 +69,9 @@ class ProxyClient {
     /**
      * @param hostGuard Checks the host of each request before it is sent, redirects included
      */
-    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig, RegistryHostGuard hostGuard) {
-        if( httpClient.followRedirects()!= HttpClient.Redirect.NEVER )
-            throw new IllegalStateException("HttpClient instance should not follow redirected because they are directly managed by the proxy")
-        this.httpClient = httpClient
+    ProxyClient(HttpClientConfig httpConfig, RegistryHostGuard hostGuard) {
+        // redirects are followed by this client, see get0, so that each location is checked
+        this.httpClient = HttpClientFactory.neverRedirectsHttpClient()
         this.httpConfig = httpConfig
         this.hostGuard = Objects.requireNonNull(hostGuard, "Missing registry host guard")
     }

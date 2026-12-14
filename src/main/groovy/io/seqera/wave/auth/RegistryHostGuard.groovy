@@ -64,7 +64,7 @@ class RegistryHostGuard {
      *      when SSRF protection is disabled, so that the redirects are followed by the JDK client as before
      */
     Consumer<URI> uriCheck() {
-        return config.ssrfProtectionEnabled ? (Consumer<URI>) { URI uri -> checkUri(uri) } : null
+        return config.ssrfProtectionEnabled ? this::checkUri : null
     }
 
     /**

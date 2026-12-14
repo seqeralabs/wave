@@ -31,7 +31,6 @@ import io.seqera.wave.util.RegHelper
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.proxy.ProxyClient
 import io.seqera.wave.tower.PlatformId
@@ -212,7 +211,7 @@ class ManifestAssembler {
     private ProxyClient createClient(RoutePath route, PlatformId identity, boolean pushMode) {
         final registry = registryLookup.lookup(route.registry)
         final creds = credentialsProvider.getCredentials(route, identity)
-        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, hostGuard)
+        new ProxyClient(httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)
