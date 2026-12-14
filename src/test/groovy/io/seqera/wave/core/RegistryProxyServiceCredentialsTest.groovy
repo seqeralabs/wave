@@ -87,7 +87,7 @@ class RegistryProxyServiceCredentialsTest extends Specification {
         result == null
     }
 
-    def 'should not use the proxy cache for a token-less blob'() {
+    def 'should not use the proxy cache for an anonymous blob'() {
         given:
         def cache = Mock(ProxyCache) { getEnabled() >> true }
         def service = Spy(RegistryProxyService)

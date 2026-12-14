@@ -83,7 +83,7 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         ]
     }
 
-    def 'should not serve a token-less manifest from the cache'() {
+    def 'should not serve an anonymous manifest from the cache'() {
         given:
         def storage = Mock(Storage)
         def proxyService = Mock(RegistryProxyService)
@@ -110,7 +110,7 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         HttpMethod.HEAD | 'latest'
     }
 
-    def 'should not serve a token-less blob from the cache'() {
+    def 'should not serve an anonymous blob from the cache'() {
         given:
         def storage = Mock(Storage)
         def proxyService = Mock(RegistryProxyService)
@@ -139,7 +139,7 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         resp.status.code == 200
     }
 
-    def 'should not follow a cached docker redirect for a token-less blob'() {
+    def 'should not follow a cached docker redirect for an anonymous blob'() {
         given:
         def storage = Mock(Storage)
         def proxyService = Mock(RegistryProxyService)
@@ -168,7 +168,7 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         resp.status.code == 200
     }
 
-    def 'should list the tags of a token-less request from the registry'() {
+    def 'should list the tags of an anonymous request from the registry'() {
         given:
         def storage = Mock(Storage)
         def proxyService = Mock(RegistryProxyService)

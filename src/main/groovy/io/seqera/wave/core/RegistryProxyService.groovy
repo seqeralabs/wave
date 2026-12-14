@@ -277,8 +277,8 @@ class RegistryProxyService {
     }
 
     DelegateResponse handleRequest(RoutePath route, Map<String,List<String>> headers) {
-        // a token-less request is not served from the cache: an entry there may come from a request made
-        // with credentials, while the registry itself checks that the blob can be read anonymously
+        // an anonymous request is not served from the cache: an entry there may come from a request made
+        // with credentials, while the registry itself checks that the blob can be read without them
         if( !cache.enabled || !route.isBlob() || route.tokenless ) {
             return handleRequest0(route, headers)
         }
