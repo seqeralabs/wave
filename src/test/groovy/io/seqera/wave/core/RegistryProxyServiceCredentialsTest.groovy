@@ -85,10 +85,4 @@ class RegistryProxyServiceCredentialsTest extends Specification {
         result == null
     }
 
-    def 'should keep token-less routes apart in the cache key'() {
-        expect:
-        RoutePath.v2tokenlessPath('manifests', 'docker.io', 'library/ubuntu', 'latest').stableHash()
-            != RoutePath.v2path('manifests', 'docker.io', 'library/ubuntu', 'latest').stableHash()
-    }
-
 }

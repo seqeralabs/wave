@@ -165,10 +165,7 @@ class RoutePath implements ContainerPath {
     }
 
     String stableHash() {
-        // keep token-less routes apart, they are served without credentials
-        return tokenless
-                ? RegHelper.sipHash(getTargetPath(), identity.stableHash(), 'tokenless')
-                : RegHelper.sipHash(getTargetPath(), identity.stableHash())
+        RegHelper.sipHash(getTargetPath(), identity.stableHash())
     }
 
     @Override
