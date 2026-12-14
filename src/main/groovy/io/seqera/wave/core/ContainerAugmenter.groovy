@@ -197,6 +197,23 @@ class ContainerAugmenter {
             log.trace "Resolve (1): image $imageName:$tag => digest=$digest; response code=${resp1.statusCode()}"
         checkResponseCode(resp1, client.route, false)
 
+        // without a container config the manifest is stored by its digest: serve a stored copy instead of
+        // fetching it again. The storage is shared by all requests, so a copy may have been stored by a request
+        // with credentials, e.g. for a private image: it's safe because the HEAD above was made with this client's
+        // own credentials, none for an anonymous request, so the registry has already checked this client can read
+        // the image. Unlike a GET, the HEAD does not count against the Docker Hub pull rate limit
+        if( !containerConfig && digest ) {
+            final target = "$client.registry.name/v2/$imageName/manifests/$digest"
+            final stored = storage.getManifest(target)
+            if( stored.present ) {
+                log.trace "Resolve (1): image $imageName:$tag => digest=$digest; manifest found in the storage"
+                // store it again to renew its expiration: reading does not, and the registry proxy reads it
+                // back to serve this request
+                storage.saveManifest(target, stored.get())
+                return new ContainerDigestPair(digest,digest)
+            }
+        }
+
         // get manifest list for digest
         final resp2 = client.getString("/v2/$imageName/manifests/$digest", headers)
         final type = resp2.headers().firstValue('content-type').orElse(null)
