@@ -35,7 +35,8 @@ import jakarta.inject.Singleton
  *
  * The guard only checks URIs, it doesn't send requests. Each request to such a URI is checked by its sender:
  * {@code ProxyClient} for the registry API, including each redirect it follows, and
- * {@link io.seqera.wave.http.HttpRedirects} for the registry lookup, login and token requests.
+ * {@link io.seqera.wave.http.HttpRedirects} for the registry lookup, login and token requests, and for the
+ * stream locations.
  *
  * All checks are no-ops unless {@code wave.security.ssrf-protection.enabled} is {@code true}.
  *

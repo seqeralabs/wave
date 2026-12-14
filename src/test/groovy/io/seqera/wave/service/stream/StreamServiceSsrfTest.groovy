@@ -97,7 +97,7 @@ class StreamServiceSsrfTest extends Specification {
 
     def 'should not check the location of the blob cache' () {
         when:
-        def text = streamService.httpStream0("http://localhost:${server.address.port}/blob-cache").text
+        def text = streamService.httpStream0("http://localhost:${server.address.port}/blob-cache", null).text
 
         then:
         text == 'layer content'
