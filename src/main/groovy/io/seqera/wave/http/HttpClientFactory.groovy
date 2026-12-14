@@ -18,6 +18,7 @@
 
 package io.seqera.wave.http
 
+import java.net.ProxySelector
 import java.net.http.HttpClient
 import java.time.Duration
 import java.util.concurrent.ExecutorService
@@ -89,26 +90,44 @@ class HttpClientFactory {
         return followRedirectsHttpClient()
     }
 
+    /**
+     * Create a client that never follows redirects and picks the proxy of each request with the given selector,
+     * in place of the egress proxy selector. The egress proxy authenticator, if any, is kept.
+     */
+    static HttpClient newNeverRedirectsHttpClient(ProxySelector selector) {
+        return newHttpClient0(HttpClient.Redirect.NEVER, selector)
+    }
+
+    /**
+     * @return The proxy selector of the clients created by this factory: the egress proxy, when one is set,
+     *      or else the JDK default
+     */
+    static ProxySelector egressProxySelector() {
+        final proxy = proxyConfig
+        return proxy ? proxy.toProxySelector() : ProxySelector.getDefault()
+    }
+
     static private HttpClient followRedirectsHttpClient0() {
-        final result = applyProxy(HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .connectTimeout(timeout)
-                .executor(threadPool))
-                .build()
+        final result = newHttpClient0(HttpClient.Redirect.NORMAL, null)
         log.debug "Creating new followRedirectsHttpClient: $result"
         return result
     }
 
     static private HttpClient neverRedirectsHttpClient0() {
-        final result = applyProxy(HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(timeout)
-                .executor(threadPool))
-                .build()
+        final result = newHttpClient0(HttpClient.Redirect.NEVER, null)
         log.debug "Creating new neverRedirectsHttpClient: $result"
         return result
+    }
+
+    static private HttpClient newHttpClient0(HttpClient.Redirect redirect, ProxySelector selector) {
+        final builder = applyProxy(HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(redirect)
+                .connectTimeout(timeout)
+                .executor(threadPool))
+        if( selector )
+            builder.proxy(selector)
+        return builder.build()
     }
 
     static private HttpClient.Builder applyProxy(HttpClient.Builder builder) {

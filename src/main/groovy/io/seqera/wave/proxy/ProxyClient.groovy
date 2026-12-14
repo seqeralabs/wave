@@ -30,11 +30,9 @@ import io.micronaut.http.HttpMethod
 import io.micronaut.http.MutableHttpRequest
 import io.micronaut.http.server.exceptions.InternalServerException
 import io.micronaut.reactor.http.client.ReactorStreamingHttpClient
-import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.exception.RegistryForwardException
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
-import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
 import io.seqera.wave.configuration.HttpClientConfig
@@ -64,16 +62,12 @@ class ProxyClient {
     private HttpClientConfig httpConfig
     private List<Integer> retryableHttpErrors = HTTP_RETRYABLE_ERRORS
     private boolean pushMode
-    private final RegistryHostGuard hostGuard
 
-    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig, RegistryHostGuard hostGuard) {
+    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig) {
         if( httpClient.followRedirects()!= HttpClient.Redirect.NEVER )
             throw new IllegalStateException("HttpClient instance should not follow redirected because they are directly managed by the proxy")
-        if( hostGuard == null )
-            throw new IllegalArgumentException("Missing registry host guard - it validates the redirect locations")
         this.httpClient = httpClient
         this.httpConfig = httpConfig
-        this.hostGuard = hostGuard
     }
 
     ContainerPath getRoute() { route }
@@ -215,8 +209,6 @@ class ProxyClient {
                 // the redirect location can be a relative path i.e. without hostname
                 // therefore resolve it against the target registry hostname
                 target = registry.host.resolve(redirect)
-                // the registry passed the guard at lookup time, but it can still redirect to an internal host
-                hostGuard.checkUri(target)
                 if( target in visited ) {
                     final msg = "Redirect location already visited: $redirect ― origin request '$origin'"
                     throw new ClientResponseException(msg, result.request())
@@ -254,7 +246,7 @@ class ProxyClient {
             // just re-throw it so that it's managed by the retry policy
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException | BadRequestException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | SecurityException e) {
             // just re-throw it because it's a known error condition
             throw e
         }
@@ -352,7 +344,7 @@ class ProxyClient {
         catch (IOException e) {
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException | BadRequestException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | SecurityException e) {
             throw e
         }
         catch (Exception e) {

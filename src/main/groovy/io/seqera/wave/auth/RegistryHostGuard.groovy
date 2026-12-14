@@ -29,7 +29,6 @@ import groovy.util.logging.Slf4j
 import io.seqera.util.net.SsrfValidationException
 import io.seqera.util.net.SsrfValidator
 import io.seqera.wave.configuration.SsrfConfig
-import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.http.HttpClientFactory
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
@@ -40,7 +39,18 @@ import jakarta.inject.Singleton
  * registry itself, so each host is validated before Wave connects to it: loopback, private, link-local and
  * cloud metadata addresses, and Kubernetes cluster names, are rejected.
  *
- * All checks are no-ops unless {@code wave.security.ssrf-protection.enabled} is {@code true}.
+ * The guard is the {@link ProxySelector} of the registry client it provides. It is used as a host check, not to pick
+ * a proxy: the JDK HTTP client calls {@link #select} for each request passed to {@code send}, and a
+ * {@link SecurityException} thrown there fails the request without connecting. The proxy itself is chosen by the
+ * egress proxy selector.
+ *
+ * The JDK client does not call the selector for the redirects it follows itself: the redirect request reuses the
+ * proxy of the original one (JDK 25 {@code HttpRequestImpl}). So the guarded client never follows redirects, and
+ * each redirect is sent as a new request: by {@link #send} here, and by {@code ProxyClient} for the registry API.
+ * {@code RegistryHostGuardTest} pins this JDK behaviour.
+ *
+ * All checks are no-ops unless {@code wave.security.ssrf-protection.enabled} is {@code true}, and the plain
+ * {@link HttpClientFactory} clients are used instead.
  *
  * Known limitation: the host is resolved to check it, and the JDK HTTP client resolves it again to connect, so a
  * DNS rebinding attack can still win the race. The JVM caches positive lookups for 30 seconds, keyed by the host
@@ -51,7 +61,7 @@ import jakarta.inject.Singleton
 @Slf4j
 @Singleton
 @CompileStatic
-class RegistryHostGuard {
+class RegistryHostGuard extends ProxySelector {
 
     static final String INVALID_HOST_MESSAGE = 'Invalid registry hostname'
 
@@ -66,35 +76,33 @@ class RegistryHostGuard {
 
     private final SsrfConfig config
 
+    @Lazy
+    private volatile ProxySelector egressProxy = HttpClientFactory.egressProxySelector()
+
+    @Lazy
+    private volatile HttpClient guardedNeverRedirectsClient = HttpClientFactory.newNeverRedirectsHttpClient(this)
+
     @Inject
     RegistryHostGuard(SsrfConfig config) {
         this.config = config
     }
 
     /**
-     * Reject a URI whose host is, or resolves to, an internal address.
-     *
-     * @param uri The URI Wave is about to connect to
-     * @throws BadRequestException when SSRF protection is enabled and the host is not allowed
-     * @throws UnknownHostException when SSRF protection is enabled and the host doesn't resolve. It is an
-     *      {@link IOException}, so callers retry it like a connection failure: the DNS failure can be transient
+     * @return A client for requests to a registry that never follows redirects, checking the host of each request
      */
-    void checkUri(URI uri) throws UnknownHostException {
-        if( !config.ssrfProtectionEnabled )
-            return
-        checkHost(uri.host)
+    HttpClient neverRedirectsClient() {
+        return config.ssrfProtectionEnabled ? guardedNeverRedirectsClient : HttpClientFactory.neverRedirectsHttpClient()
     }
 
     /**
      * Send a request to a URI supplied by a caller or by a registry, following redirects.
      *
-     * With SSRF protection enabled the request target and every redirect location are validated before
-     * connecting to them. Otherwise the redirects are followed by the JDK HTTP client, as before.
+     * With SSRF protection enabled each redirect is sent as a new request on the guarded client, so its host is
+     * checked. Otherwise the redirects are followed by the JDK HTTP client, as before.
      *
      * @param request The request to send
      * @return The response of the last request sent
-     * @throws BadRequestException when SSRF protection is enabled and a host is not allowed
-     * @throws UnknownHostException when SSRF protection is enabled and a host doesn't resolve
+     * @throws SecurityException when SSRF protection is enabled and a host is not allowed
      */
     HttpResponse<String> send(HttpRequest request) {
         if( !config.ssrfProtectionEnabled )
@@ -103,12 +111,10 @@ class RegistryHostGuard {
     }
 
     private HttpResponse<String> sendWithCheckedRedirects(HttpRequest origin) {
-        final HttpClient client = HttpClientFactory.neverRedirectsHttpClient()
         HttpRequest request = origin
         int redirects = 0
         while( true ) {
-            checkHost(request.uri().host)
-            final response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            final response = guardedNeverRedirectsClient.send(request, HttpResponse.BodyHandlers.ofString())
             final location = response.headers().firstValue('Location').orElse(null)
             if( response.statusCode() !in REDIRECT_CODES || !location || redirects == MAX_REDIRECTS )
                 return response
@@ -146,23 +152,53 @@ class RegistryHostGuard {
         return DEFAULT_PORTS.getOrDefault(uri.scheme?.toLowerCase(), -1)
     }
 
+    /**
+     * Reject a URI whose host is, or resolves to, an internal address.
+     *
+     * @param uri The URI Wave is about to connect to
+     * @throws SecurityException when SSRF protection is enabled and the host is not allowed
+     * @throws UnknownHostException when SSRF protection is enabled and the host doesn't resolve. It is an
+     *      {@link IOException}, so callers retry it like a connection failure: the DNS failure can be transient
+     */
+    void checkUri(URI uri) throws UnknownHostException {
+        if( !config.ssrfProtectionEnabled )
+            return
+        checkHost(uri.host)
+    }
+
+    @Override
+    List<Proxy> select(URI uri) {
+        checkUri(uri)
+        final egress = egressProxy
+        return egress ? egress.select(uri) : List.of(Proxy.NO_PROXY)
+    }
+
+    @Override
+    void connectFailed(URI uri, SocketAddress address, IOException e) {
+        egressProxy?.connectFailed(uri, address, e)
+    }
+
     protected void checkHost(String host) throws UnknownHostException {
         if( !host ) {
             log.warn "SSRF protection rejected a registry URI with no host"
-            throw new BadRequestException(INVALID_HOST_MESSAGE)
+            throw new SecurityException(INVALID_HOST_MESSAGE)
         }
         final normalizedName = host.toLowerCase().replaceAll(/\.$/, '')
         if( CLUSTER_DOMAIN_SUFFIXES.any { String suffix -> normalizedName.endsWith(suffix) } ) {
             log.warn "SSRF protection rejected cluster-internal registry host '${host}'"
-            throw new BadRequestException(INVALID_HOST_MESSAGE)
+            throw new SecurityException(INVALID_HOST_MESSAGE)
         }
         // resolve the host exactly as the URI spells it, like the JDK HTTP client does: the JVM DNS cache is keyed
-        // by that spelling, so the connection reuses these addresses instead of making a fresh lookup. A host that
-        // doesn't resolve stays an UnknownHostException, an IOException that callers retry: the failure can be transient
+        // by that spelling, so the connection reuses these addresses instead of making a fresh lookup.
+        // SsrfValidator.validateHost(host) would lowercase the name first, and so resolve another cache entry
         for( InetAddress address : resolve(host) )
             checkAddress(host, address)
     }
 
+    /**
+     * A host that doesn't resolve stays an UnknownHostException, an IOException that callers retry: the failure
+     * can be transient
+     */
     protected InetAddress[] resolve(String host) throws UnknownHostException {
         return InetAddress.getAllByName(host)
     }
@@ -174,12 +210,12 @@ class RegistryHostGuard {
         }
         catch( SsrfValidationException e ) {
             log.warn "SSRF protection rejected registry host '${host}' - address: ${address.hostAddress}; reason: ${e.message}"
-            throw new BadRequestException(INVALID_HOST_MESSAGE)
+            throw new SecurityException(INVALID_HOST_MESSAGE)
         }
         // the ranges SsrfValidator (lib-util-net 0.2.0) misses
         if( isUnlistedInternalAddress(address) ) {
             log.warn "SSRF protection rejected registry host '${host}' - address: ${address.hostAddress}"
-            throw new BadRequestException(INVALID_HOST_MESSAGE)
+            throw new SecurityException(INVALID_HOST_MESSAGE)
         }
     }
 

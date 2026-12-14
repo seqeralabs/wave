@@ -29,6 +29,7 @@ import io.micronaut.http.HttpResponseFactory
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.exceptions.HttpStatusException
 import io.micronaut.security.authentication.AuthorizationException
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.exception.BuildTimeoutException
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.exception.ForbiddenException
@@ -66,7 +67,8 @@ class ErrorHandler {
     private Boolean debug
 
     <T> HttpResponse<T> handle(HttpRequest request, Throwable t, Mapper<T> responseFactory) {
-        final knownException = (t instanceof WaveException || t instanceof HttpStatusException)
+        // a SecurityException is a registry host rejected by RegistryHostGuard
+        final knownException = (t instanceof WaveException || t instanceof HttpStatusException || t instanceof SecurityException)
         String msg = t.getMessage()
         if( knownException && msg ) {
             // the the error cause
@@ -145,6 +147,11 @@ class ErrorHandler {
         if( t instanceof HttpResponseException ) {
             final resp = responseFactory.apply(t.message, t.statusCode().name())
             return HttpResponseFactory.INSTANCE.status(t.statusCode()).body(resp)
+        }
+
+        if( t instanceof SecurityException ) {
+            final resp = responseFactory.apply(RegistryHostGuard.INVALID_HOST_MESSAGE, 'BAD_REQUEST')
+            return HttpResponse.badRequest(resp)
         }
 
         if( t instanceof WaveException ) {

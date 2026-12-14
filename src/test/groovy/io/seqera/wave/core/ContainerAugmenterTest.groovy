@@ -34,7 +34,6 @@ import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.auth.RegistryAuth
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
-import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
@@ -77,7 +76,6 @@ class ContainerAugmenterTest extends Specification {
     @Inject RegistryCredentialsProvider credentialsProvider
 
     @Inject HttpClientConfig httpConfig
-    @Inject RegistryHostGuard hostGuard
 
     def 'should set layer paths' () {
         given:
@@ -768,7 +766,7 @@ class ContainerAugmenterTest extends Specification {
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def client = new ProxyClient(httpClient, httpConfig)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -797,7 +795,7 @@ class ContainerAugmenterTest extends Specification {
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def client = new ProxyClient(httpClient, httpConfig)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -827,7 +825,7 @@ class ContainerAugmenterTest extends Specification {
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def client = new ProxyClient(httpClient, httpConfig)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -858,7 +856,7 @@ class ContainerAugmenterTest extends Specification {
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def client = new ProxyClient(httpClient, httpConfig)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)

@@ -26,11 +26,9 @@ import com.sun.net.httpserver.HttpServer
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.auth.RegistryAuth
 import io.seqera.wave.auth.RegistryAuthService
-import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryHostGuardTest
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.configuration.HttpClientConfig
-import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.http.HttpClientFactory
 import jakarta.inject.Inject
 
@@ -61,18 +59,10 @@ class ProxyClientSsrfTest extends Specification {
     private ProxyClient proxyClient() {
         final endpoint = new URI("http://127.0.0.1:${server.address.port}/v2/")
         final guard = new RegistryHostGuardTest.StubAllowingGuard(['127.0.0.1'])
-        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, guard)
+        new ProxyClient(guard.neverRedirectsClient(), httpConfig)
                 .withImage('library/hello')
                 .withRegistry(new RegistryInfo('127.0.0.1', endpoint, new RegistryAuth(endpoint)))
                 .withLoginService(Mock(RegistryAuthService))
-    }
-
-    def 'should require a host guard' () {
-        when:
-        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, null)
-
-        then:
-        thrown(IllegalArgumentException)
     }
 
     def 'should not follow a blob redirect to an internal host' () {
@@ -83,7 +73,7 @@ class ProxyClientSsrfTest extends Specification {
         client.getString('/v2/library/hello/blobs/sha256:0000')
 
         then:
-        def e = thrown(BadRequestException)
+        def e = thrown(SecurityException)
         e.message == 'Invalid registry hostname'
         and:
         hits == ['/v2/library/hello/blobs/sha256:0000']
@@ -92,7 +82,7 @@ class ProxyClientSsrfTest extends Specification {
     def 'should send the first request to the host the guard checked' () {
         given:
         def endpoint = new URI('https://10.0.0.1%3A8080%2F@registry.example/v2/')
-        def client = new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, Mock(RegistryHostGuard))
+        def client = new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig)
                 .withRegistry(new RegistryInfo('registry.example', endpoint, new RegistryAuth(endpoint)))
 
         when:
@@ -108,7 +98,7 @@ class ProxyClientSsrfTest extends Specification {
     def 'should report a blocked authentication realm as a bad request on #method' () {
         given:
         def loginService = Mock(RegistryAuthService) {
-            getAuthorization(_, _, _) >> { throw new BadRequestException('Invalid registry hostname') }
+            getAuthorization(_, _, _) >> { throw new SecurityException('Invalid registry hostname') }
         }
         def client = proxyClient().withLoginService(loginService)
 
@@ -116,7 +106,7 @@ class ProxyClientSsrfTest extends Specification {
         request.call(client)
 
         then:
-        def e = thrown(BadRequestException)
+        def e = thrown(SecurityException)
         e.message == 'Invalid registry hostname'
         hits == []
 

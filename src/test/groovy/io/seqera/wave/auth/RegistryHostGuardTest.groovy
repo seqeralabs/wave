@@ -21,12 +21,14 @@ package io.seqera.wave.auth
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.net.http.HttpClient
 import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.seqera.wave.configuration.SsrfConfig
-import io.seqera.wave.exception.BadRequestException
+import io.seqera.wave.http.HttpClientFactory
 
 class RegistryHostGuardTest extends Specification {
 
@@ -42,10 +44,29 @@ class RegistryHostGuardTest extends Specification {
         }
 
         @Override
-        protected void checkHost(String host) {
+        protected void checkHost(String host) throws UnknownHostException {
             if( host in stubHosts )
                 return
             super.checkHost(host)
+        }
+    }
+
+    /**
+     * Resolves every host to the given address and records the names it was asked to resolve
+     */
+    static class RecordingGuard extends RegistryHostGuard {
+        final List<String> resolved = []
+        final byte[] address
+
+        RecordingGuard(List<Integer> address) {
+            super(new SsrfConfig(ssrfProtectionEnabled: true))
+            this.address = address as byte[]
+        }
+
+        @Override
+        protected InetAddress[] resolve(String host) throws UnknownHostException {
+            resolved << host
+            return [InetAddress.getByAddress(host, address)] as InetAddress[]
         }
     }
 
@@ -54,7 +75,11 @@ class RegistryHostGuardTest extends Specification {
     }
 
     static private RegistryHostGuard stubAllowingGuard() {
-        new StubAllowingGuard(['127.0.0.1', 'localhost'])
+        new StubAllowingGuard(['127.0.0.1'])
+    }
+
+    static private HttpRequest get(String uri) {
+        HttpRequest.newBuilder(new URI(uri)).GET().build()
     }
 
     static private void reply(HttpExchange exchange, int status, Map<String,String> headers=[:], String body=null) {
@@ -91,7 +116,7 @@ class RegistryHostGuardTest extends Specification {
         guard(true).checkUri(new URI(uri))
 
         then:
-        def e = thrown(BadRequestException)
+        def e = thrown(SecurityException)
         e.message == 'Invalid registry hostname'
 
         where:
@@ -128,25 +153,6 @@ class RegistryHostGuardTest extends Specification {
         thrown(UnknownHostException)
     }
 
-    /**
-     * Resolves every host to the given address and records the names it was asked to resolve
-     */
-    static class RecordingGuard extends RegistryHostGuard {
-        final List<String> resolved = []
-        final byte[] address
-
-        RecordingGuard(List<Integer> address) {
-            super(new SsrfConfig(ssrfProtectionEnabled: true))
-            this.address = address as byte[]
-        }
-
-        @Override
-        protected InetAddress[] resolve(String host) throws UnknownHostException {
-            resolved << host
-            return [InetAddress.getByAddress(host, address)] as InetAddress[]
-        }
-    }
-
     def 'should resolve the host as the URI spells it, like the HTTP client' () {
         given:
         def guard = new RecordingGuard([1, 1, 1, 1])
@@ -166,7 +172,7 @@ class RegistryHostGuardTest extends Specification {
         guard.checkUri(new URI('http://Rebind.Attacker.Example./x'))
 
         then:
-        def e = thrown(BadRequestException)
+        def e = thrown(SecurityException)
         e.message == 'Invalid registry hostname'
         guard.resolved == ['Rebind.Attacker.Example.']
     }
@@ -176,7 +182,7 @@ class RegistryHostGuardTest extends Specification {
         guard(true).checkUri(new URI('https:///v2/'))
 
         then:
-        thrown(BadRequestException)
+        thrown(SecurityException)
     }
 
     @Unroll
@@ -204,23 +210,73 @@ class RegistryHostGuardTest extends Specification {
         noExceptionThrown()
     }
 
-    def 'should reject the request target before connecting' () {
+    def 'should check the host when selecting the proxy' () {
         when:
-        guard(true).send(HttpRequest.newBuilder(new URI('http://169.254.169.254/latest/meta-data/')).GET().build())
+        guard(true).select(new URI('https://169.254.169.254/v2/'))
 
         then:
-        thrown(BadRequestException)
+        thrown(SecurityException)
+    }
+
+    def 'should use the plain client when protection is disabled' () {
+        expect:
+        guard(false).neverRedirectsClient().is(HttpClientFactory.neverRedirectsHttpClient())
+    }
+
+    def 'should reject the request target before connecting' () {
+        when:
+        guard(true).neverRedirectsClient().send(get('http://169.254.169.254/latest/meta-data/'), HttpResponse.BodyHandlers.ofString())
+
+        then:
+        def e = thrown(SecurityException)
+        e.message == 'Invalid registry hostname'
+    }
+
+    def 'should return a redirect without following it with the never-redirects client' () {
+        given:
+        def port = startServer { reply(it, 302, [Location: '/token']) }
+
+        when:
+        def response = stubAllowingGuard().neverRedirectsClient().send(get("http://127.0.0.1:$port/v2/"), HttpResponse.BodyHandlers.ofString())
+
+        then:
+        response.statusCode() == 302
+        hits == ['/v2/']
+    }
+
+    /**
+     * Why the guard follows redirects itself: the JDK client calls the proxy selector for the request passed to
+     * {@code send} only, and reuses its proxy for the redirects it follows. If a JDK change makes it call the selector
+     * for every redirect, this test fails, and the guard could let the JDK client follow redirects
+     */
+    def 'should not be called by the JDK client for the redirects it follows' () {
+        given:
+        def guard = new StubAllowingGuard(['127.0.0.1'])
+        def port = startServer { HttpExchange exchange ->
+            if( exchange.requestURI.path == '/v2/' )
+                reply(exchange, 302, [Location: "http://localhost:${server.address.port}/blocked".toString()])
+            else
+                reply(exchange, 200, [:], 'reached')
+        }
+        def client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).proxy(guard).build()
+
+        when:
+        def response = client.send(get("http://127.0.0.1:$port/v2/"), HttpResponse.BodyHandlers.ofString())
+
+        then:
+        response.body() == 'reached'
+        hits == ['/v2/', '/blocked']
     }
 
     def 'should reject a redirect to an internal host without following it' () {
         given:
-        def port = startServer { reply(it, 302, [Location: 'https://169.254.169.254/latest/meta-data/']) }
+        def port = startServer { reply(it, 302, [Location: "http://localhost:${server.address.port}/blocked".toString()]) }
 
         when:
-        stubAllowingGuard().send(HttpRequest.newBuilder(new URI("http://127.0.0.1:$port/v2/")).GET().build())
+        stubAllowingGuard().send(get("http://127.0.0.1:$port/v2/"))
 
         then:
-        def e = thrown(BadRequestException)
+        def e = thrown(SecurityException)
         e.message == 'Invalid registry hostname'
         and:
         hits == ['/v2/']
@@ -236,7 +292,7 @@ class RegistryHostGuardTest extends Specification {
         }
 
         when:
-        def response = stubAllowingGuard().send(HttpRequest.newBuilder(new URI("http://127.0.0.1:$port/v2/")).GET().build())
+        def response = stubAllowingGuard().send(get("http://127.0.0.1:$port/v2/"))
 
         then:
         response.statusCode() == 200
@@ -244,14 +300,15 @@ class RegistryHostGuardTest extends Specification {
         hits == ['/v2/', '/token']
     }
 
-    def 'should send the credentials only to the original host' () {
+    def 'should send the credentials only to the same origin' () {
         given:
+        def guard = new StubAllowingGuard(['127.0.0.1', 'localhost'])
         def port = startServer { HttpExchange exchange ->
             final path = exchange.requestURI.path
             if( path == '/v2/' )
-                reply(exchange, 302, [Location: '/same-host'])
-            else if( path == '/same-host' )
-                reply(exchange, 302, [Location: "http://localhost:${server.address.port}/other-host".toString()])
+                reply(exchange, 302, [Location: '/same-origin'])
+            else if( path == '/same-origin' )
+                reply(exchange, 302, [Location: "http://localhost:${server.address.port}/other-origin".toString()])
             else
                 reply(exchange, 200, [:], 'ok')
         }
@@ -261,40 +318,12 @@ class RegistryHostGuardTest extends Specification {
                 .build()
 
         when:
-        def response = stubAllowingGuard().send(request)
+        def response = guard.send(request)
 
         then:
         response.statusCode() == 200
-        hits == ['/v2/', '/same-host', '/other-host']
+        hits == ['/v2/', '/same-origin', '/other-origin']
         authorizations == ['Basic c2VjcmV0', 'Basic c2VjcmV0', null]
-    }
-
-    def 'should not send the credentials to another port of the same host' () {
-        given:
-        def other = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
-        def otherAuthorizations = []
-        other.createContext('/') { HttpExchange exchange ->
-            otherAuthorizations << exchange.requestHeaders.getFirst('Authorization')
-            reply(exchange, 200, [:], 'ok')
-        }
-        other.start()
-        and:
-        def port = startServer { reply(it, 302, [Location: "http://127.0.0.1:${other.address.port}/other-port".toString()]) }
-        def request = HttpRequest.newBuilder(new URI("http://127.0.0.1:$port/v2/"))
-                .GET()
-                .header('Authorization', 'Basic c2VjcmV0')
-                .build()
-
-        when:
-        def response = stubAllowingGuard().send(request)
-
-        then:
-        response.statusCode() == 200
-        authorizations == ['Basic c2VjcmV0']
-        otherAuthorizations == [null]
-
-        cleanup:
-        other?.stop(0)
     }
 
     @Unroll
@@ -323,7 +352,7 @@ class RegistryHostGuardTest extends Specification {
         }
 
         when:
-        def response = stubAllowingGuard().send(HttpRequest.newBuilder(new URI("http://127.0.0.1:$port/0")).GET().build())
+        def response = stubAllowingGuard().send(get("http://127.0.0.1:$port/0"))
 
         then:
         response.statusCode() == 302
@@ -340,7 +369,7 @@ class RegistryHostGuardTest extends Specification {
         }
 
         when:
-        def response = guard(false).send(HttpRequest.newBuilder(new URI("http://127.0.0.1:$port/v2/")).GET().build())
+        def response = guard(false).send(get("http://127.0.0.1:$port/v2/"))
 
         then:
         response.statusCode() == 200

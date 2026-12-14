@@ -27,7 +27,6 @@ import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.auth.RegistryAuth
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
-import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.http.HttpClientFactory
@@ -48,7 +47,6 @@ class ProxyClientTest extends Specification {
     @Inject RegistryCredentialsProvider credentialsProvider
 
     @Inject HttpClientConfig httpConfig
-    @Inject RegistryHostGuard hostGuard
 
     def 'should call target manifests on docker.io' () {
         given:
@@ -58,7 +56,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -78,7 +76,7 @@ class ProxyClientTest extends Specification {
         def registry = lookupService.lookup(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -98,7 +96,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -119,7 +117,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -153,7 +151,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -174,7 +172,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -195,7 +193,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -257,7 +255,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
@@ -280,7 +278,7 @@ class ProxyClientTest extends Specification {
         def creds = credentialsProvider.getDefaultCredentials(REG)
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
-        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
+        def proxy = new ProxyClient(httpClient, httpConfig)
                 .withImage(IMAGE)
                 .withRegistry(registry)
                 .withLoginService(loginService)
