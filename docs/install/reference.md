@@ -89,12 +89,16 @@ Each toggle controls which requests Wave accepts. Wave Lite runs with all of the
 
 ## Capabilities
 
-The `wave.capabilities.*` flags are installation-level toggles for optional Wave capabilities. All default to `true` (permissive). Set a flag to `false` to lock down that capability, or enable the `strict` environment (`MICRONAUT_ENVIRONMENTS=strict`) to disable all of them at once — intended for regulated deployments where Wave must not serve images directly, broker credentials, expose its HTML pages, or accept anonymous requests.
+The `wave.capabilities.*` flags are installation-level toggles for optional Wave capabilities. All default to `true` (permissive), except `anonymous-container-file`. Set a flag to `false` to lock down that capability, or enable the `strict` environment (`MICRONAUT_ENVIRONMENTS=strict`) to disable all of them at once — intended for regulated deployments where Wave must not serve images directly, broker credentials, expose its HTML pages, or accept anonymous requests.
 
 `wave.capabilities.anonymous-access` *(optional)*
 : When `true`, anonymous (unauthenticated) users can access the Wave server (default: `true`).
   Set to `false` to require authenticated access, so that every request must carry a Platform-issued token.
   Legacy alias: `wave.allowAnonymous`. Wave still honors the alias, but prefer the canonical key.
+
+`wave.capabilities.anonymous-container-file` *(optional)*
+: When `true`, anonymous users can submit a custom container file, a Dockerfile or Singularity file, to be built (default: `false`).
+  A container file runs arbitrary code during the build, so by default only authenticated users can submit one. The same applies to the `commands` of a packages build, which are added to the generated container file as they are. Anonymous users can still request existing images and builds from packages without `commands`.
 
 `wave.capabilities.ephemeral-token` *(optional)*
 : When `true`, Wave can provision a container by pulling an existing image directly, applying any container configuration on the fly (the augmentation path) (default: `true`).

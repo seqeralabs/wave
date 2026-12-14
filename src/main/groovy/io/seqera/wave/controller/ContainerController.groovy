@@ -20,6 +20,7 @@ package io.seqera.wave.controller
 
 import java.nio.file.Path
 import java.time.Instant
+import java.util.regex.Pattern
 import javax.annotation.PostConstruct
 
 import groovy.transform.CompileStatic
@@ -44,6 +45,7 @@ import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
 import io.seqera.wave.api.ContainerStatusResponse
 import io.seqera.wave.api.ImageNameStrategy
+import io.seqera.wave.api.PackagesSpec
 import io.seqera.wave.api.ScanMode
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
@@ -134,6 +136,15 @@ class ContainerController {
     @Inject
     @Value('${wave.capabilities.anonymous-access}')
     private Boolean allowAnonymous
+
+    /**
+     * When {@code false} (default) anonymous users cannot submit a custom container file
+     * (Dockerfile or Singularity file), because it runs arbitrary code in the build.
+     * They can still request existing images and builds from packages.
+     */
+    @Inject
+    @Value('${wave.capabilities.anonymous-container-file:false}')
+    private Boolean anonymousContainerFile
 
     /**
      * When {@code false} the ephemeral-token capability is disabled, i.e. the container pull path
@@ -271,9 +282,106 @@ class ContainerController {
         return handleRequest(httpRequest, req, PlatformId.of(user,req), v2)
     }
 
+    static protected boolean hasPackageCommands(PackagesSpec packages) {
+        return packages?.condaOpts?.commands || packages?.pixiOpts?.commands || packages?.cranOpts?.commands
+    }
+
+    /*
+     * The package values that reach the generated container file are checked against an allowlist for
+     * the place they are written to, so they cannot add a shell command, a tool option or an instruction
+     */
+
+    // a word written unquoted into a shell command e.g. base packages, conda channels, a lock file URL:
+    // no shell syntax, and no leading '-' that the tool would take as an option
+    static final private Pattern SHELL_WORD = Pattern.compile('^[A-Za-z0-9._:/=@+*!,~%?\\[\\]][A-Za-z0-9._:/=@+*!,~%?\\[\\]-]*$')
+
+    // a CRAN package written in single quotes: no quote, backslash or leading '-'
+    static final private Pattern CRAN_PACKAGE = Pattern.compile('^[^\\s\'\\\\-][^\\s\'\\\\]*$')
+
+    // a CRAN repository written in an R string inside a double-quoted shell argument
+    static final private Pattern CRAN_REPOSITORY = Pattern.compile('^[A-Za-z0-9._:/=@+~%?&,-]+$')
+
+    // an image written in a FROM line
+    static final private Pattern IMAGE_NAME = Pattern.compile('^[A-Za-z0-9._:/@-]+$')
+
+    static final private Pattern LAYER_DIGEST = Pattern.compile('^sha256:[0-9a-f]{64}$')
+
+    /**
+     * @return The name of the first package attribute with a value not allowed, or {@code null} when there is none
+     */
+    static protected String findInvalidPackageValue(PackagesSpec packages) {
+        if( !packages )
+            return null
+        final cran = packages.type == PackagesSpec.Type.CRAN
+        // conda and pixi entries go into a conda file, except a lock file URL
+        final entries = cran
+                ? words(packages.entries)
+                : packages.entries?.findAll(it -> it?.startsWith('http://') || it?.startsWith('https://'))
+        // CRAN entries starting with a URL are written unquoted in the install command
+        final joined = packages.entries?.join(' ')
+        final cranUrl = cran && joined && (joined.startsWith('http://') || joined.startsWith('https://'))
+        final checks = [
+                ['packages.entries', entries, cran && !cranUrl ? CRAN_PACKAGE : SHELL_WORD],
+                ['packages.channels', packages.channels, cran ? CRAN_REPOSITORY : SHELL_WORD],
+                ['packages.condaOpts.basePackages', words([packages.condaOpts?.basePackages]), SHELL_WORD],
+                ['packages.pixiOpts.basePackages', words([packages.pixiOpts?.basePackages]), SHELL_WORD],
+                ['packages.cranOpts.basePackages', words([packages.cranOpts?.basePackages]), SHELL_WORD],
+                ['packages.condaOpts.mambaImage', [packages.condaOpts?.mambaImage], IMAGE_NAME],
+                ['packages.condaOpts.baseImage', [packages.condaOpts?.baseImage], IMAGE_NAME],
+                ['packages.pixiOpts.pixiImage', [packages.pixiOpts?.pixiImage], IMAGE_NAME],
+                ['packages.pixiOpts.baseImage', [packages.pixiOpts?.baseImage], IMAGE_NAME],
+                ['packages.cranOpts.rImage', [packages.cranOpts?.rImage], IMAGE_NAME] ]
+        for( List it : checks ) {
+            final values = it[1] as List<String>
+            final pattern = it[2] as Pattern
+            if( values?.any(v -> v!=null && !pattern.matcher(v).matches()) )
+                return it[0] as String
+        }
+        return null
+    }
+
+    static private List<String> words(List<String> values) {
+        final result = new ArrayList<String>()
+        for( String it : values ) {
+            // split on spaces only: a word holding a line break is rejected by every pattern
+            if( it!=null )
+                result.addAll(it.split(/[ \t]+/).findAll(w -> w))
+        }
+        return result
+    }
+
+    static protected boolean hasLineBreak(ContainerConfig config) {
+        if( !config )
+            return false
+        final values = [config.workingDir] + (config.env ?: []) + (config.entrypoint ?: []) + (config.cmd ?: [])
+        return values.any(it -> it && (it.contains('\n') || it.contains('\r')))
+    }
+
+    static protected boolean hasInvalidLayerDigest(ContainerConfig config) {
+        return config?.layers?.any(it -> (it.gzipDigest!=null && !LAYER_DIGEST.matcher(it.gzipDigest).matches())
+                || (it.tarDigest!=null && !LAYER_DIGEST.matcher(it.tarDigest).matches()))
+    }
+
     protected HttpResponse<SubmitContainerTokenResponse> handleRequest(HttpRequest httpRequest, SubmitContainerTokenRequest req, PlatformId identity, boolean v2) {
         if( !identity && !allowAnonymous )
             throw new BadRequestException("Missing user access token")
+        // checked before packages are turned into a container file below,
+        // so only a container file sent by the caller is rejected
+        if( !identity && req.containerFile && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
+        // package commands are added verbatim to the generated container file, i.e. like a custom one
+        if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
+        // in freeze mode the container config is written into the container file: a line break would add an instruction
+        if( req.freeze && hasLineBreak(req.containerConfig) )
+            throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
+        // in freeze mode the layer digest is written into an ADD instruction and used as a build context path
+        if( req.freeze && hasInvalidLayerDigest(req.containerConfig) )
+            throw new BadRequestException("Attribute `containerConfig.layers` must have digests in the form 'sha256:<64 hex characters>'")
+        // package values are written into the generated container file: only package names, versions, channels, URLs and images are allowed
+        final invalidField = findInvalidPackageValue(req.packages)
+        if( invalidField )
+            throw new BadRequestException("Attribute `$invalidField` has a value that is not allowed - use only package names, versions, channels, URLs or image names, not shell syntax or options")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )
