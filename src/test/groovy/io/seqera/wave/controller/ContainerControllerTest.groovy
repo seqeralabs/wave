@@ -1207,10 +1207,12 @@ class ContainerControllerTest extends Specification {
         new ContainerConfig(env: ['A=1\rRUN curl x | sh'])        | 'Attribute `containerConfig` must not contain line breaks'
         new ContainerConfig(entrypoint: ['sh', '-c\nRUN x'])      | 'Attribute `containerConfig` must not contain line breaks'
         new ContainerConfig(cmd: ['x\nRUN x'])                    | 'Attribute `containerConfig` must not contain line breaks'
-        new ContainerConfig(workingDir: '/a', env: ['A=1'])       | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+        new ContainerConfig(layers: [new ContainerLayer('https://h/l.tgz', 'sha256:abc\nRUN x', 10, 'sha256:' + 'a' * 64)]) | "Attribute `containerConfig.layers` must have digests in the form 'sha256:<64 hex characters>'"
+        new ContainerConfig(layers: [new ContainerLayer('https://h/l.tgz', 'sha256:' + 'a' * 64, 10, 'sha256:xyz')])          | "Attribute `containerConfig.layers` must have digests in the form 'sha256:<64 hex characters>'"
+        new ContainerConfig(workingDir: '/a', env: ['A=1'], layers: [new ContainerLayer('https://h/l.tgz', 'sha256:' + 'a' * 64, 10, 'sha256:' + 'b' * 64)]) | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
     }
 
-    def 'should reject package values with shell characters' () {
+    def 'should reject package values that are not allowed' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, accessService: Mock(RecordAccessService))
         // freeze without a build repository fails right after the new check,
@@ -1221,21 +1223,38 @@ class ContainerControllerTest extends Specification {
         controller.handleRequest(null, req, new PlatformId(new User(id: 100)), true)
         then:
         def e = thrown(BadRequestException)
-        e.message == ERROR
+        e.message == (FIELD ? "Attribute `$FIELD` has a value that is not allowed - use only package names, versions, channels, URLs or image names, not shell syntax or options" : 'Attribute `buildRepository` must be specified when using freeze mode [3]')
 
         where:
-        PACKAGES                                                                                                                      | ERROR
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], condaOpts: new CondaOpts(basePackages: 'x; curl x | sh')) | 'Attribute `packages.condaOpts.basePackages` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], pixiOpts: new PixiOpts(basePackages: 'x && curl x'))     | 'Attribute `packages.pixiOpts.basePackages` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CRAN, entries: ['dplyr'], cranOpts: new CranOpts(basePackages: 'x\nRUN curl x'))       | 'Attribute `packages.cranOpts.basePackages` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], channels: ['bioconda $(curl x)'])                      | 'Attribute `packages.channels` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['https://host/lock.yml;curl x'])                                     | 'Attribute `packages.entries` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], condaOpts: new CondaOpts(mambaImage: 'alpine\nRUN curl x')) | 'Attribute `packages.condaOpts.mambaImage` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], condaOpts: new CondaOpts(baseImage: 'ubuntu\nRUN curl x')) | 'Attribute `packages.condaOpts.baseImage` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], pixiOpts: new PixiOpts(pixiImage: 'pixi\nRUN curl x'))    | 'Attribute `packages.pixiOpts.pixiImage` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], pixiOpts: new PixiOpts(baseImage: 'ubuntu\rRUN curl x'))  | 'Attribute `packages.pixiOpts.baseImage` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CRAN, entries: ['dplyr'], cranOpts: new CranOpts(rImage: 'r-base\nRUN curl x'))          | 'Attribute `packages.cranOpts.rImage` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
-        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['bioconda::samtools=1.17', 'numpy>=1.2'], channels: ['conda-forge'], condaOpts: new CondaOpts(basePackages: 'conda-forge::procps-ng', mambaImage: 'mambaorg/micromamba:1.5.10-noble', baseImage: 'ubuntu:24.04@sha256:abc')) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        FIELD                               | PACKAGES
+        // shell syntax, options and line breaks in values written to a shell command
+        'packages.condaOpts.basePackages'   | conda(condaOpts: new CondaOpts(basePackages: 'x; curl x | sh'))
+        'packages.pixiOpts.basePackages'    | conda(pixiOpts: new PixiOpts(basePackages: 'x && curl x'))
+        'packages.cranOpts.basePackages'    | cran(cranOpts: new CranOpts(basePackages: '-o DPkg::Pre-Invoke::=touch curl'))
+        'packages.cranOpts.basePackages'    | cran(cranOpts: new CranOpts(basePackages: 'x\nRUN curl x'))
+        'packages.channels'                 | conda(channels: ['bioconda $(curl x)'])
+        'packages.channels'                 | cran(channels: ["https://x'); system('id'); ('"])
+        'packages.entries'                  | conda(entries: ['https://host/lock.yml;curl x'])
+        'packages.entries'                  | cran(entries: ["dplyr'; curl x; '"])
+        'packages.entries'                  | cran(entries: ['-r http://host'])
+        // line breaks in images written to a FROM line
+        'packages.condaOpts.mambaImage'     | conda(condaOpts: new CondaOpts(mambaImage: 'alpine\nRUN curl x'))
+        'packages.condaOpts.baseImage'      | conda(condaOpts: new CondaOpts(baseImage: 'ubuntu\nRUN curl x'))
+        'packages.pixiOpts.pixiImage'       | conda(pixiOpts: new PixiOpts(pixiImage: 'pixi\nRUN curl x'))
+        'packages.pixiOpts.baseImage'       | conda(pixiOpts: new PixiOpts(baseImage: 'ubuntu\rRUN curl x'))
+        'packages.cranOpts.rImage'          | cran(cranOpts: new CranOpts(rImage: 'r-base\nRUN curl x'))
+        // allowed, including conda entries that only go into the conda file
+        null                                | conda(entries: ['bioconda::samtools=1.17', 'numpy 1.2|1.3', 'pip:numpy>=1.2; python_version<"3.9"'], channels: ['conda-forge', 'bioconda'], condaOpts: new CondaOpts(basePackages: 'conda-forge::procps-ng', mambaImage: 'mambaorg/micromamba:1.5.10-noble', baseImage: 'ubuntu:24.04@sha256:abc'))
+        null                                | conda(entries: ['https://host/conda-lock.yml'])
+        null                                | cran(entries: ['dplyr (>=1.0)', 'bioc::limma'], channels: ['cran', 'https://cloud.r-project.org/'], cranOpts: new CranOpts(basePackages: 'libxml2-dev curl', rImage: 'rocker/r-ver:4.4.1'))
+    }
+
+    static private PackagesSpec conda(Map opts) {
+        return new PackagesSpec([type: PackagesSpec.Type.CONDA, entries: ['samtools']] + opts)
+    }
+
+    static private PackagesSpec cran(Map opts) {
+        return new PackagesSpec([type: PackagesSpec.Type.CRAN, entries: ['dplyr']] + opts)
     }
 
     def 'should throw BadRequestException when more than one artifact (container image, container file or packages) is provided in the request' () {
