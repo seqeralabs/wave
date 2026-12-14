@@ -703,7 +703,8 @@ class ContainerHelperTest extends Specification {
         ContainerHelper.checkContainerSpec(FILE)
         then:
         def e = thrown(BadRequestException)
-        e.message == "Provided container file is not allowed (error code: $CODE)"
+        e.message.startsWith("Provided container file is not allowed - ")
+        e.message.endsWith("(error code: $CODE)")
 
         where:
         CODE | FILE
@@ -714,6 +715,9 @@ class ContainerHelperTest extends Specification {
         103  | 'FROM alpine\nRUN echo abc | base64 --decode | gunzip > /r.sh && sh /r.sh'
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh \\\n  && bash /r.sh'
         103  | 'FROM alpine\nRUN xxd -r -p /x.hex | bash'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -w0 -d | sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -i --decode | sh'
+        103  | 'FROM alpine\nRUN xxd -p -r /x.hex | bash'
         103  | 'FROM alpine\nRUN eval "$(echo abc | base64 -d)"'
         103  | 'FROM alpine\nRUN openssl enc -base64 -d -in /x | python3'
         103  | 'Bootstrap: docker\nFrom: alpine\n%post\n    echo abc | base64 -d | sh'
