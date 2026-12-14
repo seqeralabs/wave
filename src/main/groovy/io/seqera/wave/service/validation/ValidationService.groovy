@@ -33,4 +33,6 @@ interface ValidationService {
 
     boolean isCustomRepo(String repo)
 
+    String checkOwnRegistryImage(String image)
+
 }

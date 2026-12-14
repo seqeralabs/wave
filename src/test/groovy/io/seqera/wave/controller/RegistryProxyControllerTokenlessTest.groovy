@@ -93,4 +93,27 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         then:
         !target.tokenless
     }
+
+    def 'should deny tag list on Wave own registries, with or without token'() {
+        given:
+        def controller = new RegistryProxyController()
+        controller.@buildConfig = new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'private.cr.seqera.io/wave/cache')
+
+        when:
+        controller.checkTagList(RoutePath.v2path('tags', 'private.cr.seqera.io', 'wave/build', 'list', ContainerRequest.of(PlatformId.NULL), '1234'))
+        then:
+        def e = thrown(DockerRegistryException)
+        e.statusCode.code == 403
+        e.message == "Listing tags of registry 'private.cr.seqera.io' is not allowed"
+
+        when:
+        controller.checkTagList(RoutePath.v2path('tags', 'quay.io', 'biocontainers/samtools', 'list', ContainerRequest.of(PlatformId.NULL), '1234'))
+        then:
+        noExceptionThrown()
+
+        when:
+        controller.checkTagList(RoutePath.v2path('manifests', 'private.cr.seqera.io', 'wave/build', 'abc', ContainerRequest.of(PlatformId.NULL), '1234'))
+        then:
+        noExceptionThrown()
+    }
 }

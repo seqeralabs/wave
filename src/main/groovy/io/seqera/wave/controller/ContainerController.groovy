@@ -902,6 +902,9 @@ class ContainerController {
         // check valid image name
         msg = validationService.checkContainerName(req.containerImage)
         if( msg ) throw new BadRequestException(msg)
+        // check the image is not on Wave's own registries, other than an image Wave built
+        msg = validationService.checkOwnRegistryImage(req.containerImage)
+        if( msg ) throw new BadRequestException(msg)
         // stop here for mirror request
         if( req.mirror )
             return

@@ -160,6 +160,7 @@ class RegistryProxyController {
         log.info "> Request [$httpRequest.method] $httpRequest.path"
         final route = routeHelper.parse("/v2/" + url)
         checkTokenlessRoute(route)
+        checkTagList(route)
 
         if( route.manifest && route.digest )
             chargePull(route, httpRequest)
@@ -336,6 +337,21 @@ class RegistryProxyController {
         final registry = route.registry
         if( denyRegistries?.any(it -> it?.trim()?.equalsIgnoreCase(registry)) )
             return true
+        return isOwnRegistry(route)
+    }
+
+    /**
+     * Listing the tags of a repository on Wave's own registries would enumerate every image
+     * Wave built, so it is denied whatever the route
+     */
+    protected void checkTagList(RoutePath route) {
+        if( route.tagList && isOwnRegistry(route) ) {
+            log.warn "Denied tag list for registry '${route.registry}' - path: ${route.path}"
+            throw new DockerRegistryException("Listing tags of registry '${route.registry}' is not allowed", 403, 'DENIED')
+        }
+    }
+
+    protected boolean isOwnRegistry(RoutePath route) {
         return route.sameRegistry(buildConfig?.defaultBuildRepository) || route.sameRegistry(buildConfig?.defaultCacheRepository)
     }
 

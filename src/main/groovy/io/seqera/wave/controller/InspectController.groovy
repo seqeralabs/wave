@@ -37,6 +37,7 @@ import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.service.UserService
 import io.seqera.wave.service.inspect.ContainerInspectService
 import io.seqera.service.pairing.PairingService
+import io.seqera.wave.service.validation.ValidationService
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.auth.JwtAuth
 import jakarta.inject.Inject
@@ -54,6 +55,9 @@ class InspectController {
 
     @Inject
     private ContainerInspectService inspectService
+
+    @Inject
+    private ValidationService validationService
 
     @Inject
     private PairingService pairingService
@@ -74,6 +78,10 @@ class InspectController {
 
         if( !req.containerImage )
             throw new BadRequestException("Missing 'containerImage' attribute")
+        // the image must not be on Wave's own registries, other than an image Wave built
+        final msg = validationService.checkOwnRegistryImage(req.containerImage)
+        if( msg )
+            throw new BadRequestException(msg)
 
         // multi-platform values are not allowed for inspect requests
         ContainerPlatform.validateSinglePlatform(platform)

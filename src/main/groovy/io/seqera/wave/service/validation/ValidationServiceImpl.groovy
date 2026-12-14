@@ -106,6 +106,40 @@ class ValidationServiceImpl implements ValidationService {
             return null
     }
 
+    /**
+     * Wave reads its own build, cache and public registries with its own credentials, whoever the caller is
+     * (see RegistryCredentialsProviderImpl). An image on them is therefore allowed only in the build or the
+     * public repository, i.e. an image Wave built.
+     *
+     * @param image The container image requested by the caller
+     * @return An error message when the image is not allowed, or {@code null} otherwise
+     */
+    @Override
+    String checkOwnRegistryImage(String image) {
+        if( !image || !buildConfig )
+            return null
+        final ContainerCoordinates coords
+        try {
+            coords = ContainerCoordinates.parse(image)
+        }
+        catch (IllegalArgumentException e) {
+            return null  // reported by checkContainerName
+        }
+        final buildRepo = buildConfig.defaultBuildRepository
+        final publicRepo = buildConfig.defaultPublicRepository
+        if( !coords.sameRegistry(buildRepo) && !coords.sameRegistry(buildConfig.defaultCacheRepository) && !coords.sameRegistry(publicRepo) )
+            return null
+        // an image Wave built: '<build repo>:<tag>', '<build repo>/<name>:<tag>' (the 'imageSuffix' name strategy)
+        // or '<public repo>/<name>:<tag>'
+        if( inRepository(coords, buildRepo) || inRepository(coords, publicRepo) )
+            return null
+        return "Container image not allowed - offending value: '$image'"
+    }
+
+    static private boolean inRepository(ContainerCoordinates coords, String repo) {
+        return repo && (coords.repository == repo || coords.repository?.startsWith(repo + '/'))
+    }
+
     boolean isCustomRepo(String repo) {
         if( !repo )
             return false

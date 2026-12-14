@@ -98,4 +98,15 @@ class InspectControllerTest extends Specification {
         def e = thrown(HttpClientResponseException)
         e.message == 'Missing \'containerImage\' attribute'
     }
+
+    def 'should reject an image on Wave own registries, other than an image Wave built' () {
+        when:
+        def inspect = new ContainerInspectRequest(containerImage: '195996028523.dkr.ecr.eu-west-1.amazonaws.com/other/repo:latest')
+        def req = HttpRequest.POST("/v1alpha1/inspect", inspect)
+        client.toBlocking().exchange(req, ContainerInspectResponse)
+        then:
+        def e = thrown(HttpClientResponseException)
+        e.status.code == 400
+        e.message == "Container image not allowed - offending value: '195996028523.dkr.ecr.eu-west-1.amazonaws.com/other/repo:latest'"
+    }
 }

@@ -118,4 +118,38 @@ class ValidationServiceTest extends Specification {
 
     }
 
+
+    @Unroll
+    def 'should check image on Wave own registries: #IMAGE' () {
+        given:
+        def service = new ValidationServiceImpl()
+        service.@buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                defaultPublicRepository: 'community.wave.seqera.io/library')
+
+        expect:
+        service.checkOwnRegistryImage(IMAGE) == (ALLOWED ? null : "Container image not allowed - offending value: '$IMAGE'")
+
+        where:
+        IMAGE                                                           | ALLOWED
+        null                                                            | true
+        'ubuntu:latest'                                                 | true
+        'quay.io/biocontainers/samtools:1.0'                            | true
+        'community.wave.seqera.io/library/samtools:1.0'                 | true
+        // images Wave built
+        'private.cr.seqera.io/wave/build:abc123'                        | true
+        'private.cr.seqera.io/wave/build@sha256:6d1ef012b5674ad8a127ecfa9b5e6f5178d171b90ee462846974177fd9bdd39f' | true
+        'private.cr.seqera.io/wave/build/samtools:abc123'               | true
+        // anything else on Wave's registry
+        'private.cr.seqera.io/wave/cache:abc123'                        | false
+        'private.cr.seqera.io/wave/build-other:abc123'                  | false
+        'private.cr.seqera.io/seqera/platform:latest'                   | false
+        'private.cr.seqera.io/foo'                                      | false
+        // a bare registry name: no repository
+        'private.cr.seqera.io'                                          | false
+        // the public registry: only the public repository
+        'community.wave.seqera.io/library:1.0'                          | true
+        'community.wave.seqera.io/other/repo:1.0'                       | false
+    }
 }
