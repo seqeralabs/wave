@@ -270,7 +270,7 @@ abstract class TowerConnector {
      */
     CompletableFuture<JwtAuth> refreshToken(String endpoint, JwtAuth auth) {
         if( !auth?.refresh )
-            throw new IllegalArgumentException("Missing JWT refresh token - key=${auth?.key}")
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Missing JWT refresh token - key=${auth?.key}"))
         return refreshJwtToken(endpoint, auth)
     }
 

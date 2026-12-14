@@ -218,7 +218,8 @@ class TowerClientHttpTest extends Specification{
         when:
         towerClient.refreshToken(hostName, JwtAuth.of(hostName, 'expired'))
         then:
-        thrown(IllegalArgumentException)
+        def e = thrown(ExecutionException)
+        e.cause instanceof IllegalArgumentException
     }
 
     def 'test list-credentials'() {
