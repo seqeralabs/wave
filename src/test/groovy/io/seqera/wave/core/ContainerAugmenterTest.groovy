@@ -41,6 +41,7 @@ import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContentType
 import io.seqera.wave.proxy.ProxyClient
+import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.DockerDigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.test.ManifestConst
@@ -922,6 +923,33 @@ class ContainerAugmenterTest extends Specification {
         spec.manifest.config.size == 372
     }
 
+
+    def 'should not fetch a manifest already stored by digest' () {
+        given:
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> new RoutePath('docker', 'mockreg.io', 'repo/image')
+        }
+        def store = Mock(Storage)
+        def response = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:abc')], (a, b)->true)
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+                .withPlatform('amd64')
+
+        when:
+        def result = scanner.resolve0('repo/image', '1.0', [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> response
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:abc') >> Optional.of(Mock(DigestStore))
+        0 * client.getString(_, _)
+        and:
+        result.source == 'sha256:abc'
+        result.target == 'sha256:abc'
+    }
 
     def 'should fetch container manifest for legacy image' () {
         given:

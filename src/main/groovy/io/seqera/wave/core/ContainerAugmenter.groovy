@@ -197,6 +197,13 @@ class ContainerAugmenter {
             log.trace "Resolve (1): image $imageName:$tag => digest=$digest; response code=${resp1.statusCode()}"
         checkResponseCode(resp1, client.route, false)
 
+        // without a container config the manifest is stored by its digest: serve a stored copy instead of
+        // fetching it again, the HEAD above already checked this client can read the image
+        if( !containerConfig && digest && storage.getManifest("$client.registry.name/v2/$imageName/manifests/$digest").present ) {
+            log.trace "Resolve (1): image $imageName:$tag => digest=$digest; manifest found in the storage"
+            return new ContainerDigestPair(digest,digest)
+        }
+
         // get manifest list for digest
         final resp2 = client.getString("/v2/$imageName/manifests/$digest", headers)
         final type = resp2.headers().firstValue('content-type').orElse(null)
