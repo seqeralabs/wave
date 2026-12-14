@@ -173,6 +173,11 @@ class RegistryProxyService {
             log.debug "Credentials federation disabled - skipping credentials for route path=${route.targetContainer}"
             return null
         }
+        if( route.tokenless ) {
+            // the request has no wave token, hence no identity: never pull it with Wave's own credentials
+            log.debug "Request without Wave token - skipping credentials for route path=${route.targetContainer}"
+            return null
+        }
         final result = credentialsProvider.getCredentials(route, route.identity)
         log.debug "Credentials for route path=${route.targetContainer}; identity=${route.identity} => ${result}"
         return result

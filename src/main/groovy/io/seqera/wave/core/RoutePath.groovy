@@ -80,6 +80,13 @@ class RoutePath implements ContainerPath {
     @Nullable
     final String token
 
+    /**
+     * {@code true} when the route comes from a request path without a Wave token, i.e.
+     * {@code /v2/<registry>/...} instead of {@code /v2/wt/<token>/...}. Such a request has no
+     * identity, therefore Wave must not pull on its behalf with its own credentials
+     */
+    final boolean tokenless
+
     boolean isManifest() { type=='manifests' }
     boolean isBlob() { type=='blobs' }
     boolean isTagList() { type=='tags' && reference=='list' }
@@ -125,6 +132,11 @@ class RoutePath implements ContainerPath {
         new RoutePath(type, registry ?: DOCKER_IO, image, ref, "/v2/$image/$type/$ref", request, token)
     }
 
+    static RoutePath v2tokenlessPath(String type, String registry, String image, String ref) {
+        assert type in ALLOWED_TYPES, "Unknown container path type: '$type'"
+        new RoutePath(type, registry ?: DOCKER_IO, image, ref, "/v2/$image/$type/$ref", null, null, true)
+    }
+
     static RoutePath v2manifestPath(ContainerCoordinates container, PlatformId identity=null) {
         ContainerRequest data = identity!=null ? ContainerRequest.of(identity) : null
         return new RoutePath('manifests', container.registry, container.image, container.reference, "/v2/${container.image}/manifests/${container.reference}", data)
@@ -153,7 +165,10 @@ class RoutePath implements ContainerPath {
     }
 
     String stableHash() {
-        RegHelper.sipHash(getTargetPath(), identity.stableHash())
+        // keep token-less routes apart, they are served without credentials
+        return tokenless
+                ? RegHelper.sipHash(getTargetPath(), identity.stableHash(), 'tokenless')
+                : RegHelper.sipHash(getTargetPath(), identity.stableHash())
     }
 
     @Override
