@@ -127,8 +127,9 @@ class JwtMonitor implements Runnable {
 
         log.trace "JWT refresh request - entry=$entry; deadline=$deadline"
         try {
-            // note: use 'force' to ignore client cache and refresh the jwt token 
-            towerClient.userInfo(entry.endpoint, entry, true)
+            // refresh directly: the stored access token has likely expired since the last
+            // refresh, so any request sent with it would first fail with a 401
+            towerClient.refreshToken(entry.endpoint, entry)
         } catch (Throwable t) {
             log.error("Unexpected error in JWT heartbeat while processing entry: ${entry}", t)
         }
