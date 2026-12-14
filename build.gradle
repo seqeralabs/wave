@@ -179,7 +179,7 @@ micronaut {
 //
 jib {
     from {
-        image = 'public.cr.seqera.io/seqeralabs/nf-jdk:corretto-25.0.5-al2023-jemalloc@sha256:fbcbe1aff1aad6bb691a6ad6605b32281c375897112cfe13c00b7920a1327018'
+        image = 'public.cr.seqera.io/seqeralabs/nf-jdk:corretto-25.0.5-al2023-jemalloc@sha256:16e633344f7e0308bd7f9520455cc863e1a432c4bd1855a6f61f0c89ae9b9cb2'
         platforms {
             platform { architecture = 'amd64'; os = 'linux' }
             platform { architecture = 'arm64'; os = 'linux' }
