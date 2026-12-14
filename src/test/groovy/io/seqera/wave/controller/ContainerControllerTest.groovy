@@ -723,6 +723,23 @@ class ContainerControllerTest extends Specification {
         err = thrown(BadRequestException)
         err.message == "Invalid container image name — offending value: 'http:docker.io/foo:latest'"
 
+        when:
+        validation.@buildConfig = new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'private.cr.seqera.io/wave/cache')
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/seqera/platform:latest'))
+        then:
+        err = thrown(BadRequestException)
+        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/seqera/platform:latest'"
+
+        when: 'a mirror request is checked too'
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/seqera/platform:latest', mirror: true, buildRepository: 'quay.io/foo'))
+        then:
+        err = thrown(BadRequestException)
+        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/seqera/platform:latest'"
+
+        when:
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc123'))
+        then:
+        noExceptionThrown()
     }
 
     def 'should validate layer size' () {
