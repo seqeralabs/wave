@@ -44,6 +44,7 @@ import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
 import io.seqera.wave.api.ContainerStatusResponse
 import io.seqera.wave.api.ImageNameStrategy
+import io.seqera.wave.api.PackagesSpec
 import io.seqera.wave.api.ScanMode
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
@@ -280,6 +281,17 @@ class ContainerController {
         return handleRequest(httpRequest, req, PlatformId.of(user,req), v2)
     }
 
+    static protected boolean hasPackageCommands(PackagesSpec packages) {
+        return packages?.condaOpts?.commands || packages?.pixiOpts?.commands || packages?.cranOpts?.commands
+    }
+
+    static protected boolean hasLineBreak(ContainerConfig config) {
+        if( !config )
+            return false
+        final values = [config.workingDir] + (config.env ?: []) + (config.entrypoint ?: []) + (config.cmd ?: [])
+        return values.any(it -> it && (it.contains('\n') || it.contains('\r')))
+    }
+
     protected HttpResponse<SubmitContainerTokenResponse> handleRequest(HttpRequest httpRequest, SubmitContainerTokenRequest req, PlatformId identity, boolean v2) {
         if( !identity && !allowAnonymous )
             throw new BadRequestException("Missing user access token")
@@ -287,6 +299,12 @@ class ContainerController {
         // so only a container file sent by the caller is rejected
         if( !identity && req.containerFile && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
+        // package commands are added verbatim to the generated container file, i.e. like a custom one
+        if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
+        // the container config is written into the container file in freeze mode: a line break would add an instruction
+        if( hasLineBreak(req.containerConfig) )
+            throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )

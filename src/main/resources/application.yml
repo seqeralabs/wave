@@ -75,7 +75,8 @@ wave:
     # (legacy alias: wave.allowAnonymous)
     anonymous-access: ${wave.allowAnonymous:true}
     # when false, anonymous users cannot submit a custom container file (Dockerfile or
-    # Singularity file); they can still request existing images and builds from packages
+    # Singularity file) nor package `commands`; they can still request existing images and
+    # builds from packages
     anonymous-container-file: false
     # when false, disable the ephemeral container pull/augmentation path; requests must use "freeze" mode
     ephemeral-token: true
