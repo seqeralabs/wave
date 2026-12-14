@@ -66,6 +66,8 @@ class BlobCacheServiceImplTest2 extends Specification implements AwsS3TestContai
         uri.host == EX_HOST
         uri.path == EX_PATH
         uri.query.contains('X-Amz-SignedHeaders=host')
+        and:
+        ctx.getBean(BlobCacheConfig).signingStrategy == 'aws-presigned-url'
 
         cleanup:
         ctx.close()
