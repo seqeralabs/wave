@@ -1,4 +1,24 @@
 # Wave changelog
+1.47.0 - 14 Dec 2026
+- Never use Wave credentials for proxy requests without a token (#1376) [ab65fe111]
+- Allow custom container files only for authenticated users (#1375) [2ce773503]
+- Reject container files that embed encoded code (#1374) [bfb115ff1]
+- Block registry requests to internal hosts (#1360) [442f152c4]
+- Refresh stored Platform tokens directly instead of after a 401 (#1365) [de6f12cec]
+- Stop refreshing the Platform token of a completed workflow (#1364) [8054b40f7]
+- Skip image index entries without platform (#1338) [b48ae886d]
+- Keep the registry credentials of a scan out of the logs (#1352) [877d32549]
+- Warn when the blob cache redirects to an unsigned s3:// URI (#1363) [7652eb6b8]
+- Match the kebab-case spelling of the settings that enable beans (#1341) [86adf5612]
+- Publish a development image on every master push (#1342) [7fd9e9e9b]
+- Update module github.com/klauspost/compress to v1.20.2 [security] (#1368) [eaf0935d9]
+- Update nf-jdk corretto-25.0.5 docker digest to 16e6333 (#1369) [f81a7d6c7]
+- Update dependency @typespec/compiler to v1.18.1 (#1370) [6c38b6420]
+- Update dependency io.micronaut.platform:micronaut-platform to v5.2.9 (#1371) [1b936c269]
+- Update gradle minor and patch (#1372) [6fccac000]
+- Update github actions (#1353) [300488e44]
+- Update gradle minor and patch (#1354) [997af5f47]
+
 1.46.0 - 4 Dec 2026
 - Record the owner and visibility of Wave records, with tenant-scoped build and scan ids (#1280) [42863ed62]
 - Sign viewers in through the record's own Platform for private view pages (#1285) [6e2b48127]
