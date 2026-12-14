@@ -202,9 +202,16 @@ class ContainerAugmenter {
         // with credentials, e.g. for a private image: it's safe because the HEAD above was made with this client's
         // own credentials, none for an anonymous request, so the registry has already checked this client can read
         // the image. Unlike a GET, the HEAD does not count against the Docker Hub pull rate limit
-        if( !containerConfig && digest && storage.getManifest("$client.registry.name/v2/$imageName/manifests/$digest").present ) {
-            log.trace "Resolve (1): image $imageName:$tag => digest=$digest; manifest found in the storage"
-            return new ContainerDigestPair(digest,digest)
+        if( !containerConfig && digest ) {
+            final target = "$client.registry.name/v2/$imageName/manifests/$digest"
+            final stored = storage.getManifest(target)
+            if( stored.present ) {
+                log.trace "Resolve (1): image $imageName:$tag => digest=$digest; manifest found in the storage"
+                // store it again to renew its expiration: reading does not, and the registry proxy reads it
+                // back to serve this request
+                storage.saveManifest(target, stored.get())
+                return new ContainerDigestPair(digest,digest)
+            }
         }
 
         // get manifest list for digest
