@@ -31,11 +31,16 @@ import io.seqera.wave.tower.PlatformId
  */
 class RegistryProxyControllerTokenlessTest extends Specification {
 
-    def 'should deny a request without wave token to registry #REGISTRY'() {
-        given:
-        def controller = new RegistryProxyController()
+    RegistryProxyController controller
+
+    def setup() {
+        controller = new RegistryProxyController()
         controller.@buildConfig = new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'cache.seqera.io/wave/cache')
         controller.@denyRegistries = ['169.254.169.254', ' Metadata.Google.Internal ']
+    }
+
+    def 'should deny a request without wave token to registry #REGISTRY'() {
+        given:
         def route = RoutePath.v2tokenlessPath('manifests', REGISTRY, 'some/image', 'latest')
 
         when:
@@ -52,14 +57,13 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         'cache.seqera.io'           | _     // cache repository
         '169.254.169.254'           | _     // configured
         'metadata.google.internal'  | _     // configured, case and spaces ignored
+        and:
+        'private.cr.seqera.io.'     | _     // trailing dot
+        'PRIVATE.CR.SEQERA.IO'      | _     // upper case
+        'Cache.Seqera.io.'          | _     // both, cache repository
     }
 
     def 'should allow request #ROUTE'() {
-        given:
-        def controller = new RegistryProxyController()
-        controller.@buildConfig = new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'private.cr.seqera.io/wave/cache')
-        controller.@denyRegistries = ['169.254.169.254']
-
         when:
         controller.checkTokenlessRoute(ROUTE)
         then:
@@ -73,6 +77,50 @@ class RegistryProxyControllerTokenlessTest extends Specification {
             // a request with a wave token can reach the build repository
             RoutePath.v2path('manifests', 'private.cr.seqera.io', 'wave/build', 'abc', ContainerRequest.of(PlatformId.NULL), '1234'),
         ]
+    }
+
+    def 'should deny a tag list for a wave registry even with a token'() {
+        given:
+        def route = RoutePath.v2path('tags', 'private.cr.seqera.io', 'wave/build', 'list', ContainerRequest.of(PlatformId.NULL), '1234')
+
+        when:
+        controller.checkTagListRoute(route)
+        then:
+        def e = thrown(DockerRegistryException)
+        e.statusCode.code == 403
+        e.error == 'DENIED'
+        e.message == "Tag listing is not allowed for registry 'private.cr.seqera.io'"
+    }
+
+    def 'should allow a tag list #ROUTE'() {
+        when:
+        controller.checkTagListRoute(ROUTE)
+        then:
+        noExceptionThrown()
+
+        where:
+        ROUTE << [
+            // tag listing of any other registry is unaffected
+            RoutePath.v2tokenlessPath('tags', 'docker.io', 'library/ubuntu', 'list'),
+            RoutePath.v2path('tags', 'quay.io', 'biocontainers/samtools', 'list', ContainerRequest.of(PlatformId.NULL), '1234'),
+            // a manifest of the wave registry is not a tag list, the token-less check covers it
+            RoutePath.v2path('manifests', 'private.cr.seqera.io', 'wave/build', 'abc', ContainerRequest.of(PlatformId.NULL), '1234'),
+        ]
+    }
+
+    def 'should still deny the wave registry when no deny list is configured'() {
+        given:
+        controller.@denyRegistries = null
+
+        when:
+        controller.checkTokenlessRoute(RoutePath.v2tokenlessPath('manifests', 'private.cr.seqera.io', 'wave/build', 'latest'))
+        then:
+        thrown(DockerRegistryException)
+
+        when:
+        controller.checkTokenlessRoute(RoutePath.v2tokenlessPath('manifests', 'docker.io', 'library/ubuntu', 'latest'))
+        then:
+        noExceptionThrown()
     }
 
     def 'should keep a cached blob redirect token-less'() {

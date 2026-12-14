@@ -71,10 +71,17 @@ interface ContainerPath {
      *      {@code true} if the container has the same registry has the specified repo or {@code false} otherwise
      */
     default boolean sameRegistry(String repository) {
-        if( !repository )
-            return false
-        final p = repository.indexOf('/')
-        final reg = p!=-1 ? repository.substring(0,p) : repository
-        return getRegistry()==reg
+        final reg = normalizeRegistry(repository)
+        return reg!=null && reg==normalizeRegistry(getRegistry())
+    }
+
+    /** The registry of a repository name, lower case and without the trailing dot, so a spelling cannot evade a comparison */
+    static String normalizeRegistry(String repository) {
+        final value = repository?.trim()
+        if( !value )
+            return null
+        final p = value.indexOf('/')
+        final result = (p!=-1 ? value.substring(0,p) : value).toLowerCase()
+        return result.endsWith('.') ? result.substring(0, result.length()-1) : result
     }
 }

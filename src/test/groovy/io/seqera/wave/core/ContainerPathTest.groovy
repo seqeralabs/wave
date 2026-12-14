@@ -55,6 +55,11 @@ class ContainerPathTest extends Specification {
         'this/that'     | 'foo.com'         | false
         'foo.com/foo'   | 'foo.com'         | true
         'foo.commmmm'   | 'foo.com'         | false
+        and:
+        'FOO.COM/foo'   | 'foo.com'         | true      // upper case
+        'foo.com./foo'  | 'foo.com'         | true      // trailing dot
+        ' foo.com/foo'  | 'foo.com'         | true      // padded
+        'foo.com/foo'   | 'FOO.COM.'        | true      // on either side
     }
 
 }

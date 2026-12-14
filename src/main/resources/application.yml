@@ -87,9 +87,10 @@ wave:
     web-views: true
   proxy:
     # registries that cannot be pulled through the proxy without a Wave container token,
-    # i.e. `/v2/<registry>/...` instead of `/v2/wt/<token>/...`. The registries of `wave.build.repo`
-    # and `wave.build.cache` are always denied; requests to any other registry are served
-    # without Wave's credentials. Setting this list replaces the defaults below
+    # i.e. `/v2/<registry>/...` instead of `/v2/wt/<token>/...`, and whose tags are never listed
+    # even with a token. The registries of `wave.build.repo` and `wave.build.cache` are always
+    # denied; requests to any other registry are served without Wave's credentials. Setting this
+    # list replaces the defaults below
     deny-registries:
       # cloud and Kubernetes internal endpoints
       - "169.254.169.254"

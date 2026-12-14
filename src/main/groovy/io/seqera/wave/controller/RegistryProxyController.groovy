@@ -136,6 +136,7 @@ class RegistryProxyController {
         log.info "> Request [$httpRequest.method] $httpRequest.path"
         final route = routeHelper.parse("/v2/" + url)
         checkTokenlessRoute(route)
+        checkTagListRoute(route)
 
         if( route.manifest && route.digest ){
             String ip = addressResolver.resolve(httpRequest)
@@ -304,17 +305,25 @@ class RegistryProxyController {
      * and the configured ones, so nobody can read them through Wave.
      */
     protected void checkTokenlessRoute(RoutePath route) {
-        if( route.tokenless && isTokenlessDenied(route) ) {
+        if( route.tokenless && isDeniedRegistry(route) ) {
             log.warn "Denied request without Wave token for registry '${route.registry}' - path: ${route.path}"
             throw new DockerRegistryException("Access to registry '${route.registry}' requires a Wave container token", 403, 'DENIED')
         }
     }
 
-    protected boolean isTokenlessDenied(RoutePath route) {
-        final registry = route.registry
-        if( denyRegistries?.any(it -> it?.trim()?.equalsIgnoreCase(registry)) )
-            return true
-        return route.sameRegistry(buildConfig?.defaultBuildRepository) || route.sameRegistry(buildConfig?.defaultCacheRepository)
+    /**
+     * A tag list names every image in a repository, which Wave serves with its own credentials, so it is
+     * denied for these registries whether or not the request carries a container token.
+     */
+    protected void checkTagListRoute(RoutePath route) {
+        if( route.tagList && isDeniedRegistry(route) ) {
+            log.warn "Denied tag list request for registry '${route.registry}' - path: ${route.path}"
+            throw new DockerRegistryException("Tag listing is not allowed for registry '${route.registry}'", 403, 'DENIED')
+        }
+    }
+
+    protected boolean isDeniedRegistry(RoutePath route) {
+        return denyRegistries?.any(it -> route.sameRegistry(it)) || (buildConfig!=null && buildConfig.isWaveRegistry(route))
     }
 
     /**

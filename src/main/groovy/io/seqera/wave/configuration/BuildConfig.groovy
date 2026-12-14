@@ -27,6 +27,7 @@ import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.annotation.Value
 import io.seqera.wave.api.SubmitContainerTokenRequest
+import io.seqera.wave.core.ContainerPath
 import io.seqera.wave.util.BucketTokenizer
 import jakarta.inject.Singleton
 /**
@@ -90,6 +91,14 @@ class BuildConfig {
      */
     boolean isCommunityRepo(String repo) {
         return repo && defaultPublicRepository && repo.startsWith(defaultPublicRepository)
+    }
+
+    /**
+     * @return {@code true} when the container is hosted in a registry Wave owns, i.e. the build or the
+     *      cache repository. Only Wave holds the credentials for them
+     */
+    boolean isWaveRegistry(ContainerPath container) {
+        return container!=null && (container.sameRegistry(defaultBuildRepository) || container.sameRegistry(defaultCacheRepository))
     }
 
     /**

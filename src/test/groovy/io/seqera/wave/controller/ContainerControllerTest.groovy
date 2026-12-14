@@ -1168,6 +1168,30 @@ class ContainerControllerTest extends Specification {
         false   | new PlatformId(new User(id: 100))      | false | 'Attribute `buildRepository` must be specified when using freeze mode [1]'
     }
 
+    def 'should reject an image hosted in a wave repository from anonymous users' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'cache.seqera.io/wave/cache'), allowAnonymous: true, accessService: Mock(RecordAccessService))
+        // freeze without a custom build repository fails right after the new check,
+        // so that error shows the request got past it
+        def req = new SubmitContainerTokenRequest(containerImage: IMAGE, freeze: true)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        IMAGE                                       | IDENTITY                          | ERROR
+        'private.cr.seqera.io/wave/build:foo'       | PlatformId.NULL                   | 'Missing user access token - an image hosted in a Wave repository requires an authenticated user'
+        'PRIVATE.CR.SEQERA.IO/wave/build:foo'       | PlatformId.NULL                   | 'Missing user access token - an image hosted in a Wave repository requires an authenticated user'
+        'cache.seqera.io/wave/cache:foo'            | PlatformId.NULL                   | 'Missing user access token - an image hosted in a Wave repository requires an authenticated user'
+        and:
+        // any other registry, and an authenticated user, are unaffected
+        'docker.io/library/ubuntu:latest'           | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+        'private.cr.seqera.io/wave/build:foo'       | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+    }
+
     def 'should reject package commands from anonymous users unless enabled' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))
