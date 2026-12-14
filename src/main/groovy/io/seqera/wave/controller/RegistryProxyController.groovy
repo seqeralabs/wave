@@ -171,17 +171,15 @@ class RegistryProxyController {
         }
 
         if( route.manifest ) {
-            final entry = route.tokenless
-                    ? manifestFromRegistry(route, httpRequest)
-                    : route.digest
-                        ? storage.getManifest(route.targetPath).orElse(null) ?: rebuildAugmentedManifest(route, httpRequest)
-                        : manifestForPath(route, httpRequest)
+            final entry = route.digest && !route.tokenless
+                    ? storage.getManifest(route.targetPath).orElse(null) ?: rebuildAugmentedManifest(route, httpRequest)
+                    : manifestForPath(route, httpRequest)
             if( entry ) {
                 return fromCacheDigest(entry)
             }
         }
 
-        // a token-less blob is never served from the cache, see manifestFromRegistry
+        // a token-less blob is never served from the cache, see manifestForPath
         if( route.blob && !route.tokenless ) {
             final entry = storage.getBlob(route.getTargetPath()).orElse(null)
             String location
@@ -242,6 +240,10 @@ class RegistryProxyController {
     }
 
     protected DigestStore manifestForPath(RoutePath route, HttpRequest httpRequest) {
+        // a token-less request is never served from Wave's caches: an entry there may come from a request
+        // made with credentials, while the registry itself checks that the image can be read anonymously
+        if( route.tokenless )
+            return proxyService.handleManifest(route, httpRequest.headers.asMap() as Map<String, List<String>>)
         // when the request contains a wave token and the manifest is specified
         // using a container 'tag' instead of a 'digest' the request path is used as storage key
         // because the target container path could be not unique (multiple wave containers request
@@ -320,16 +322,6 @@ class RegistryProxyController {
         return route.sameRegistry(buildConfig?.defaultBuildRepository) || route.sameRegistry(buildConfig?.defaultCacheRepository)
     }
 
-    /**
-     * A token-less request is always resolved against the registry without credentials, never
-     * from Wave's caches: an entry there may come from a request made with credentials, while the
-     * registry itself checks that the image can be read anonymously
-     */
-    protected DigestStore manifestFromRegistry(RoutePath route, HttpRequest httpRequest) {
-        final headers = httpRequest.headers.asMap() as Map<String, List<String>>
-        return proxyService.handleManifest(route, headers)
-    }
-
     static protected MutableHttpResponse<?> badRequest(String message) {
         return HttpResponse.badRequest(new RegistryErrorResponse('UNKNOWN', message))
     }
@@ -343,9 +335,7 @@ class RegistryProxyController {
             throw new DockerRegistryException("Invalid request HEAD '$httpRequest.path'", 400, 'UNKNOWN')
         }
 
-        final entry = route.tokenless
-                ? manifestFromRegistry(route, httpRequest)
-                : manifestForPath(route, httpRequest)
+        final entry = manifestForPath(route, httpRequest)
         if( !entry ) {
             throw new DockerRegistryException("Unable to find manifest for '$httpRequest.path'", 400, 'UNKNOWN')
         }
@@ -358,7 +348,7 @@ class RegistryProxyController {
      * to find out the layer size before fetching it lazily
      */
     protected MutableHttpResponse<?> handleHeadBlob(RoutePath route, HttpRequest httpRequest) {
-        // a token-less blob is never served from the cache, see manifestFromRegistry
+        // a token-less blob is never served from the cache, see manifestForPath
         if( route.tokenless )
             return handleHeadDelegate0(route, httpRequest)
         final entry = storage.getBlob(route.getTargetPath()).orElse(null)
