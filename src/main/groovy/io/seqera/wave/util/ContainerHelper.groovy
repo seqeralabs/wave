@@ -18,6 +18,8 @@
 
 package io.seqera.wave.util
 
+import java.util.regex.Pattern
+
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.core.annotation.Nullable
@@ -335,6 +337,15 @@ class ContainerHelper {
         return makeContainerId(containerFile, condaFile, ContainerPlatform.MULTI_PLATFORM, repository, buildContext, containerConfig, tenant)
     }
 
+    // a run of base64 characters long enough to hide a script or binary
+    static final private Pattern ENCODED_PAYLOAD = ~/[A-Za-z0-9+\/]{200,}={0,2}/
+
+    // a tool that turns encoded text back into content: base64 -d, xxd -r, openssl enc -d
+    static final private Pattern DECODER = ~/\b(base64\s+(-\w*[dD]\w*|--decode)|xxd\s+-\w*r|openssl\s+(enc|base64)\b[^\n]*\s-d)\b/
+
+    // running what was decoded: piping to a shell or interpreter, sh <file>, eval, source
+    static final private Pattern EXECUTE = ~/\|\s*(ba|da|z|a)?sh\b|\b(ba|da|z|a)?sh\s+\S|\beval\b|\bsource\s|\|\s*(python\d*|perl|ruby|node)\b/
+
     static void checkContainerSpec(String file) {
         if( !file )
             return
@@ -342,5 +353,13 @@ class ContainerHelper {
             throw new BadRequestException("Provided container file is not allowed (error code: 100)")
         if( file.contains('/kaniko') )
             throw new BadRequestException("Provided container file is not allowed (error code: 101)")
+        // join continued lines, so a command split with a trailing backslash is checked as one
+        final logical = file.replaceAll(/\\\r?\n/, ' ')
+        if( ENCODED_PAYLOAD.matcher(logical).find() )
+            throw new BadRequestException("Provided container file is not allowed (error code: 102)")
+        for( String line : logical.readLines() ) {
+            if( DECODER.matcher(line).find() && EXECUTE.matcher(line).find() )
+                throw new BadRequestException("Provided container file is not allowed (error code: 103)")
+        }
     }
 }
