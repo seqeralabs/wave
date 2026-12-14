@@ -40,6 +40,7 @@ import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.spec.ConfigSpec
 import io.seqera.wave.core.spec.ContainerSpec
 import io.seqera.wave.exception.BadRequestException
+import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.model.ContainerOrIndexSpec
 import io.seqera.wave.proxy.ProxyClient
@@ -243,8 +244,7 @@ class ContainerInspectServiceImpl implements ContainerInspectService {
 
     private ProxyClient client0(ContainerPath route, RegistryCredentials creds) {
         final registry = lookupService.lookup(route.registry)
-        final httpClient = hostGuard.neverRedirectsClient()
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

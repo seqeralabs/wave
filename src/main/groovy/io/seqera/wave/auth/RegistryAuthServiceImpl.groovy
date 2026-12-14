@@ -37,6 +37,7 @@ import groovy.util.logging.Slf4j
 import io.micronaut.scheduling.TaskExecutors
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.exception.RegistryForwardException
+import io.seqera.wave.http.HttpRedirects
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
 import io.seqera.wave.util.RegHelper
 import io.seqera.util.retry.Retryable
@@ -183,7 +184,7 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
                 .retryIf((response) -> isServerError(response))
                 .onRetry((event) -> log.warn("Unable to connect '$endpoint' - attempt: ${event.attempt} status: ${event.result?.statusCode()}; body: ${event.result?.body()}"))
         // make the request
-        final response = retryable.apply(()-> hostGuard.send(request))
+        final response = retryable.apply(()-> HttpRedirects.send(request, HttpResponse.BodyHandlers.ofString(), hostGuard.uriCheck()))
         final body = response.body()
         // check the response
         if( response.statusCode() == 200 ) {
@@ -260,7 +261,7 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
                 .onRetry((event) -> log.warn("Unable to connect '$login' - attempt: ${event.attempt} status: ${event.result?.statusCode()}; body: ${event.result?.body()}"))
         // submit http request
         // the realm comes from the registry response, so it can point anywhere
-        final response = retryable.apply(()-> hostGuard.send(req))
+        final response = retryable.apply(()-> HttpRedirects.send(req, HttpResponse.BodyHandlers.ofString(), hostGuard.uriCheck()))
         // check the response
         final body = response.body()
         if( response.statusCode()==200 ) {

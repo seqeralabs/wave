@@ -51,6 +51,7 @@ import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.exception.HttpResponseException
 import io.seqera.wave.exception.RegistryForwardException
+import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.service.soci.SociIndexService
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.proxy.DelegateResponse
@@ -157,10 +158,9 @@ class RegistryProxyService {
     }
 
     protected ProxyClient client(RoutePath route) {
-        final httpClient = hostGuard.neverRedirectsClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = getCredentials(route)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

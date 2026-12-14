@@ -33,6 +33,7 @@ import io.micronaut.reactor.http.client.ReactorStreamingHttpClient
 import io.seqera.wave.exception.RegistryForwardException
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
 import io.seqera.wave.configuration.HttpClientConfig
@@ -62,12 +63,17 @@ class ProxyClient {
     private HttpClientConfig httpConfig
     private List<Integer> retryableHttpErrors = HTTP_RETRYABLE_ERRORS
     private boolean pushMode
+    private RegistryHostGuard hostGuard
 
-    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig) {
+    /**
+     * @param hostGuard Checks the host of each request before it is sent, redirects included
+     */
+    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig, RegistryHostGuard hostGuard) {
         if( httpClient.followRedirects()!= HttpClient.Redirect.NEVER )
             throw new IllegalStateException("HttpClient instance should not follow redirected because they are directly managed by the proxy")
         this.httpClient = httpClient
         this.httpConfig = httpConfig
+        this.hostGuard = Objects.requireNonNull(hostGuard, "Missing registry host guard")
     }
 
     ContainerPath getRoute() { route }
@@ -227,6 +233,7 @@ class ProxyClient {
 
     private <T> HttpResponse<T> get1(URI uri, Map<String,List<String>> headers, BodyHandler<T> handler, boolean authorize) {
         try{
+            hostGuard.checkUri(uri)
             final builder = HttpRequest.newBuilder(uri) .GET()
             copyHeaders(headers, builder)
             if( authorize ) {
@@ -281,6 +288,7 @@ class ProxyClient {
     }
 
     HttpResponse<Void> head1(URI uri, Map<String,List<String>> headers) {
+        hostGuard.checkUri(uri)
         // A HEAD request is a GET request without a message body
         // https://zetcode.com/java/httpclient/
         final builder = HttpRequest.newBuilder(uri)
@@ -328,6 +336,7 @@ class ProxyClient {
 
     private HttpResponse<String> put1(URI uri, byte[] body, String contentType, Map<String,List<String>> headers) {
         try {
+            hostGuard.checkUri(uri)
             final builder = HttpRequest.newBuilder(uri)
                     .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
             if( contentType )

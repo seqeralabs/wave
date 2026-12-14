@@ -59,7 +59,7 @@ class ProxyClientSsrfTest extends Specification {
     private ProxyClient proxyClient() {
         final endpoint = new URI("http://127.0.0.1:${server.address.port}/v2/")
         final guard = new RegistryHostGuardTest.StubAllowingGuard(['127.0.0.1'])
-        new ProxyClient(guard.neverRedirectsClient(), httpConfig)
+        new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, guard)
                 .withImage('library/hello')
                 .withRegistry(new RegistryInfo('127.0.0.1', endpoint, new RegistryAuth(endpoint)))
                 .withLoginService(Mock(RegistryAuthService))
@@ -79,10 +79,23 @@ class ProxyClientSsrfTest extends Specification {
         hits == ['/v2/library/hello/blobs/sha256:0000']
     }
 
+    def 'should reject the registry host itself' () {
+        given:
+        def endpoint = new URI('http://169.254.169.254/v2/')
+        def client = proxyClient().withRegistry(new RegistryInfo('169.254.169.254', endpoint, new RegistryAuth(endpoint)))
+
+        when:
+        client.head('/v2/library/hello/manifests/latest')
+
+        then:
+        def e = thrown(SecurityException)
+        e.message == 'Invalid registry hostname'
+    }
+
     def 'should send the first request to the host the guard checked' () {
         given:
         def endpoint = new URI('https://10.0.0.1%3A8080%2F@registry.example/v2/')
-        def client = new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig)
+        def client = new ProxyClient(HttpClientFactory.neverRedirectsHttpClient(), httpConfig, new RegistryHostGuardTest.StubAllowingGuard([]))
                 .withRegistry(new RegistryInfo('registry.example', endpoint, new RegistryAuth(endpoint)))
 
         when:

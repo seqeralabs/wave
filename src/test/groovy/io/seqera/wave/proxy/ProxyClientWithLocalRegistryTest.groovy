@@ -24,6 +24,7 @@ import spock.lang.Specification
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.http.HttpClientFactory
@@ -41,6 +42,7 @@ class ProxyClientWithLocalRegistryTest extends Specification implements DockerRe
     @Inject RegistryCredentialsProvider credentialsProvider
 
     @Inject HttpClientConfig httpConfig
+    @Inject RegistryHostGuard hostGuard
 
     def setupSpec() {
         initRegistryContainer()
@@ -51,7 +53,7 @@ class ProxyClientWithLocalRegistryTest extends Specification implements DockerRe
         def IMAGE = 'library/hello-world'
         and:
         def httpClient = HttpClientFactory.neverRedirectsHttpClient()
-        def proxy = new ProxyClient(httpClient, httpConfig)
+        def proxy = new ProxyClient(httpClient, httpConfig, hostGuard)
                 .withImage(IMAGE)
                 .withRegistry(getLocalTestRegistryInfo())
                 .withLoginService(loginService)
