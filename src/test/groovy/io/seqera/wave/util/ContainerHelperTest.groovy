@@ -698,6 +698,69 @@ class ContainerHelperTest extends Specification {
 
     }
 
+    def 'should reject container file with encoded payload' () {
+        when:
+        ContainerHelper.checkContainerSpec(FILE)
+        then:
+        def e = thrown(BadRequestException)
+        e.message.startsWith("Provided container file is not allowed - ")
+        e.message.endsWith("(error code: $CODE)")
+
+        where:
+        CODE | FILE
+        // the payload used on 2026-12-13, base64 shortened
+        102  | "FROM alpine:latest\nRUN apk add --no-cache curl >/dev/null 2>&1 || true; echo '${'H4sIAGq+HmsC/71ZbXObSBL+7l/Rh9nIdhVCUhJfYp9yRSQSU1YkHSA7uSSrwjCyOCHgGCTHG/m/X88MSIAk23u1u+UPhp7unp5+fQYd/k298UOVTg/ID+LCOzWdx2q0SOvpjxRa7140D4g7jUBqt6Gr2Tq029I5eE5KQFlsloyuWPC9De1iYNl97VMmMo1oGjpzslkfbRYXbAUUZ7OomZ2L0tp8szY0uk1w517gh0TwpAnUvjVqwP7'}' | base64 -d | gunzip > /r.sh && sh /r.sh"
+        102  | "Bootstrap: docker\nFrom: alpine\n%post\n    echo ${'A' * 300} > /x"
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 --decode | gunzip > /r.sh && sh /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh \\\n  && bash /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/sh /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/bash /r.sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /usr/bin/bash -s'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh -s'
+        103  | 'FROM alpine\nRUN xxd -r -p /x.hex | bash'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -w0 -d | sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -i --decode | sh'
+        103  | 'FROM alpine\nRUN xxd -p -r /x.hex | bash'
+        103  | 'FROM alpine\nRUN eval "$(echo abc | base64 -d)"'
+        103  | 'FROM alpine\nRUN openssl enc -base64 -d -in /x | python3'
+        103  | 'Bootstrap: docker\nFrom: alpine\n%post\n    echo abc | base64 -d | sh'
+    }
+
+    def 'should check a long line in linear time' () {
+        given:
+        def line = 'FROM alpine\nRUN ' + (WORD * 50_000)
+
+        when:
+        def start = System.currentTimeMillis()
+        ContainerHelper.checkContainerSpec(line)
+        then:
+        noExceptionThrown()
+        System.currentTimeMillis() - start < 2_000
+
+        where:
+        WORD << ['xxd ', 'base64 ', 'openssl enc ', '|']
+    }
+
+    def 'should accept container file without encoded payload' () {
+        when:
+        ContainerHelper.checkContainerSpec(FILE)
+        then:
+        noExceptionThrown()
+
+        where:
+        FILE << [
+                'FROM alpine\nRUN echo "$KEY" | base64 -d > /etc/key.pem',
+                'FROM alpine\nRUN base64 -d /x.b64 > /opt/setup.sh && chmod +x /opt/setup.sh',
+                'FROM alpine\nRUN openssl base64 -in a -out b && rm -d /tmp/x && sh /x.sh',
+                'FROM ubuntu\nRUN curl -fsSL https://example.com/install.sh | bash',
+                'FROM ubuntu\nRUN echo "3f2a0d0c1e9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c  f.tgz" | sha256sum -c',
+                'FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y',
+                'Bootstrap: docker\nFrom: ubuntu\n%post\n    apt-get update && apt-get install -y bash\n    bash -c "echo done"',
+        ]
+    }
+
     // === build with pixi tests
 
     def 'should create conda docker file with packages and pixi'() {
