@@ -91,6 +91,12 @@ class ContainerCoordinatesTest extends Specification {
         'http://foo.com'        | false
         'http:foo.com'          | false
         'http:foo.com:80'       | false
+        and:
+        '10.0.0.1%3A8080%2F@registry.example'                       | false
+        '169.254.169.254%2Flatest%2Fmeta-data%2F%3F@registry.example' | false
+        'user@registry.example'                                     | false
+        'registry.example?x'                                        | false
+        'registry.example#x'                                        | false
 
     }
 

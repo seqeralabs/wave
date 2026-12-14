@@ -5,6 +5,7 @@ tags: [migration notes, wave]
 
 This section covers mandatory steps for migrating to new versions of Wave.
 
+- [Migrating to 1.47.0](./1-47-0.md)
 - [Migrating to 1.41.0](./1-41-0.md)
 - [Migrating to 1.33.0](./1-33-0.md)
 - [Migrating to 1.32.6](./1-32-6.md)

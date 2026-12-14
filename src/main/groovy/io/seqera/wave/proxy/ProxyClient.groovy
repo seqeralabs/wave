@@ -246,7 +246,7 @@ class ProxyClient {
             // just re-throw it so that it's managed by the retry policy
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | SecurityException e) {
             // just re-throw it because it's a known error condition
             throw e
         }
@@ -344,7 +344,7 @@ class ProxyClient {
         catch (IOException e) {
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | SecurityException e) {
             throw e
         }
         catch (Exception e) {
