@@ -21,12 +21,18 @@ package io.seqera.wave.controller
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.time.Duration
+
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.server.util.HttpClientAddressResolver
 import io.seqera.wave.api.ContainerConfig
+import io.seqera.data.store.state.impl.LocalStateProvider
 import io.seqera.wave.api.ContainerLayer
+import io.seqera.wave.configuration.LimitConfig
+import io.seqera.wave.configuration.RateLimiterConfig
 import io.seqera.wave.core.RegistryProxyService
+import io.seqera.wave.core.RouteHandler
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.exception.SlowDownException
@@ -39,6 +45,8 @@ import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.storage.ZippedDigestStore
+import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.User
 /**
  * Test the manifest resolution logic of {@link RegistryProxyController}
  *
@@ -160,6 +168,53 @@ class RegistryProxyControllerTest extends Specification {
 
         then:
         0 * charges._
+    }
+
+    def 'should charge only the first manifest pull by digest received by the controller'() {
+        given:
+        def request = augmentedRequest(identity: new PlatformId(new User(id: 1, email: 'foo@bar.com')))
+        def byDigest = digestRoute(request)
+        def byTag = RoutePath.v2path('manifests', REGISTRY, IMAGE, TAG, request, TOKEN)
+        and:
+        def pull = Stub(RateLimiterConfig.RequestLimit) {
+            getAuthenticated() >> new LimitConfig(max: 2000, duration: Duration.ofMinutes(1))
+        }
+        def charges = new PullChargeStore(new LocalStateProvider(), Stub(RateLimiterConfig) { getPull() >> pull })
+        def limiter = Mock(RateLimiterService)
+        def routes = Mock(RouteHandler)
+        def resolver = Stub(HttpClientAddressResolver) { resolve(_) >> '10.0.0.1' }
+        def controller = new RegistryProxyController(
+                storage: storage,
+                proxyService: proxyService,
+                routeHelper: routes,
+                rateLimiterService: limiter,
+                pullChargeStore: charges,
+                addressResolver: resolver )
+        and:
+        storage.getManifest(_) >> Optional.of(manifestOf())
+
+        when: 'the first pull by digest'
+        def resp = controller.handleGet("wt/$TOKEN/$IMAGE/manifests/$AUGMENTED", someGetRequest()).get()
+        then: 'is charged'
+        1 * routes.parse(_) >> byDigest
+        1 * limiter.acquirePull(_)
+        and:
+        resp.status() == HttpStatus.OK
+
+        when: 'the same digest is pulled again, with a GET and a HEAD'
+        controller.handleGet("wt/$TOKEN/$IMAGE/manifests/$AUGMENTED", someGetRequest()).get()
+        controller.handleGet("wt/$TOKEN/$IMAGE/manifests/$AUGMENTED", someHeadRequest()).get()
+        then: 'neither is charged'
+        2 * routes.parse(_) >> byDigest
+        0 * limiter.acquirePull(_)
+
+        when: 'the manifest is pulled by tag'
+        resp = controller.handleGet("wt/$TOKEN/$IMAGE/manifests/$TAG", HttpRequest.GET("/v2/wt/$TOKEN/$IMAGE/manifests/$TAG")).get()
+        then: 'the pull is not charged, the token request was'
+        1 * routes.parse(_) >> byTag
+        0 * limiter.acquirePull(_)
+        and:
+        resp.status() == HttpStatus.OK
     }
 
     def 'should rebuild the augmented manifest when the by-digest request misses the cache'() {
