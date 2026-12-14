@@ -714,6 +714,8 @@ class ContainerHelperTest extends Specification {
         103  | 'FROM alpine\nRUN echo "$X" | base64 -d | sh'
         103  | 'FROM alpine\nRUN echo abc | base64 --decode | gunzip > /r.sh && sh /r.sh'
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh \\\n  && bash /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/sh /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/bash /r.sh'
         103  | 'FROM alpine\nRUN xxd -r -p /x.hex | bash'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -w0 -d | sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -i --decode | sh'
