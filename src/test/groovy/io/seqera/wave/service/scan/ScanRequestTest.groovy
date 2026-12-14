@@ -64,4 +64,14 @@ class ScanRequestTest extends Specification {
         scan.identity == identity
     }
 
+    def 'should not include the registry credentials in the string representation' () {
+        given:
+        def scan = ScanRequest.of(scanId: 'sc-123', targetImage: 'tg-image', configJson: '{"auths":{"docker.io":{"auth":"c2VjcmV0"}}}')
+
+        expect:
+        scan.toString().contains('sc-123')
+        !scan.toString().contains('configJson')
+        !scan.toString().contains('c2VjcmV0')
+    }
+
 }

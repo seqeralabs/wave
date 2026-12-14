@@ -36,7 +36,7 @@ import io.seqera.data.store.state.StateEntry
  * @author Munish Chouhan <munish.chouhan@seqera.io>
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
-@ToString(includePackage = false, includeNames = true)
+@ToString(includePackage = false, includeNames = true, excludes = ["configJson"])
 @Canonical
 @CompileStatic
 class ScanEntry implements StateEntry<String>, JobEntry {
