@@ -23,6 +23,9 @@ import spock.lang.Specification
 import java.time.Instant
 
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import io.seqera.wave.api.SubmitContainerTokenRequest
+import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.User
 import jakarta.inject.Inject
 /**
  *
@@ -63,6 +66,23 @@ class JwtAuthStoreTest extends Specification {
     def 'should return entry key' () {
         expect:
         store.key0('foo') == 'tower-jwt-store/v1:foo'
+    }
+
+    def 'should retire the record the submit path stored, keyed from the request identity' () {
+        given: 'the record as the submit path stores it, keyed from the submitted request'
+        def submitted = JwtAuth.of(new SubmitContainerTokenRequest(
+                towerEndpoint: 'https://tower.io',
+                towerAccessToken: 'tok-123',
+                towerRefreshToken: 'refresh-1' ))
+        store.storeIfAbsent(submitted)
+        assert store.get(submitted.key)
+
+        when: 'the watcher retires it, deriving the key from the run identity instead'
+        def identity = new PlatformId(new User(id: 1, userName: 'foo'), 100L, 'tok-123', 'https://tower.io', 'wf-1')
+        store.retire(JwtAuth.of(identity).key)
+
+        then: 'the two derivations agree, so the record really is gone'
+        store.get(submitted.key) == null
     }
 
 }

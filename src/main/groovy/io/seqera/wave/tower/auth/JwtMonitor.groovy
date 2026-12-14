@@ -93,7 +93,9 @@ class JwtMonitor implements Runnable {
         // get the jwt info the given "timer" and refresh it
         final entry = authStore.get(key)
         if( !entry ) {
-            log.warn "JWT record not found - key=$key"
+            // expected once a run ends: the container request watcher retires the record, leaving its
+            // timer to come due one last time with nothing behind it
+            log.debug "JWT record not found - key=$key"
             return
         }
         // ignore record without an empty refresh field
@@ -110,6 +112,12 @@ class JwtMonitor implements Runnable {
             log.warn "JWT record has no endpoint field - entry=$entry"
             return
         }
+        // a keyless legacy record would have the refreshed token stored under a 'null' key, leaving
+        // the real one silently unrefreshed
+        if( !entry.key ) {
+            log.warn "JWT record has no key field - entry=$entry"
+            return
+        }
         // check if the JWT record is expired
         final deadline = entry.createdAt + requestConfig.cacheDuration
         if( now > deadline ) {
@@ -119,8 +127,10 @@ class JwtMonitor implements Runnable {
 
         log.trace "JWT refresh request - entry=$entry; deadline=$deadline"
         try {
-            // note: use 'force' to ignore client cache and refresh the jwt token 
-            towerClient.userInfo(entry.endpoint, entry, true)
+            // note: refresh directly rather than making a call that carries the stored access token.
+            // This heartbeat runs at the token's own lifetime, so such a call is answered 401 before
+            // the connector refreshes and retries it — three requests to Platform instead of one.
+            towerClient.refreshJwtToken(entry.endpoint, entry)
         } catch (Throwable t) {
             log.error("Unexpected error in JWT heartbeat while processing entry: ${entry}", t)
         }

@@ -169,6 +169,19 @@ class TowerClientHttpTest extends Specification{
         resp.user.id == 1
     }
 
+    def 'test refresh jwt token stores the refreshed access token'() {
+        given: 'a record whose access token has expired'
+        def auth = JwtAuth.of(hostName, 'foo', 'refresh')
+        jwtAuthStore.storeIfAbsent(auth)
+
+        when: 'the heartbeat refreshes it directly, without first presenting the expired token'
+        def result = towerClient.refreshJwtToken(hostName, auth)
+
+        then: 'the new token is returned, and it is what the store now holds'
+        result.bearer == 'refreshed'
+        jwtAuthStore.get(auth.key).bearer == 'refreshed'
+    }
+
     def 'test user-info with invalid token'() {
         given:
         def auth = JwtAuth.of(hostName, 'foo')

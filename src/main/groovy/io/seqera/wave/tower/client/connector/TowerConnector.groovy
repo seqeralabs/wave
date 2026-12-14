@@ -267,7 +267,7 @@ abstract class TowerConnector {
      * @param auth A {@link JwtAuth} object holding the JWT access and refresh token
      * @return The refreshed {@link JwtAuth} object
      */
-    protected CompletableFuture<JwtAuth> refreshJwtToken(String endpoint, JwtAuth auth) {
+    CompletableFuture<JwtAuth> refreshJwtToken(String endpoint, JwtAuth auth) {
         return refreshCache.synchronous().get(new JwtRefreshParams(endpoint,auth))
     }
 

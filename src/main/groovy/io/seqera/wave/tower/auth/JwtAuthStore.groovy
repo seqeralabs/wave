@@ -112,4 +112,17 @@ class JwtAuthStore extends AbstractStateStore<JwtAuth> {
             return false
     }
 
+    /**
+     * Stop refreshing a token. The record's pending timer is left to come due once more and find
+     * nothing, since the range store holds no remove.
+     *
+     * Only a later submit rebuilds the record and re-arms its timer, so in practice a retired run
+     * stays retired: the caller owns deciding when that is safe. (A refresh already in flight can
+     * still {@link #store} the record back, without a timer.)
+     */
+    void retire(String key) {
+        this.remove(key)
+        log.debug "JWT retiring record - key=$key"
+    }
+
 }

@@ -37,6 +37,7 @@ import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.User
 import io.seqera.wave.tower.auth.JwtAuth
+import io.seqera.wave.tower.auth.JwtAuthStore
 import io.seqera.wave.tower.client.DescribeWorkflowResponse
 import io.seqera.wave.tower.client.TowerClient
 import io.seqera.wave.tower.client.Workflow
@@ -106,14 +107,19 @@ class ContainerRequestServiceImplTest extends Specification {
                 watcherLookupTimeout: Duration.ofSeconds(5) )
     }
 
-    private static ContainerRequest containerRequest(String requestId, Instant creationTime, String endpoint=null, String workflowId=null) {
+    private static ContainerRequest containerRequest(String requestId, Instant creationTime, String endpoint=null, String workflowId=null, String accessToken=null) {
         final user = new User(id: 1, userName: 'foo', email: 'foo@gmail.com')
         ContainerRequest.of(
                 requestId: requestId,
                 type: ContainerRequest.Type.Container,
-                identity: new PlatformId(user, 100L, null, endpoint, workflowId),
+                identity: new PlatformId(user, 100L, accessToken, endpoint, workflowId),
                 containerImage: 'hello-world',
                 creationTime: creationTime )
+    }
+
+    /** A request whose identity can be keyed to a JWT record, i.e. one the retire path can act on */
+    private static ContainerRequest tokenBearingRequest(String requestId, Instant creationTime) {
+        containerRequest(requestId, creationTime, 'https://tower.io', 'wf-1', 'tok-123')
     }
 
     def 'check0 should renew the token while the workflow is active and within max lifetime'() {
@@ -145,11 +151,12 @@ class ContainerRequestServiceImplTest extends Specification {
         def store = Mock(ContainerRequestStore)
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
+        def jwtStore = Mock(JwtAuthStore)
         def service = Spy(new ContainerRequestServiceImpl(
                 containerRequestStore: store, containerRequestRange: range,
-                persistenceService: persistence, config: watcherConfig()))
+                persistenceService: persistence, jwtAuthStore: jwtStore, config: watcherConfig()))
         and:
-        def request = containerRequest('req-1', Instant.now())
+        def request = tokenBearingRequest('req-1', Instant.now())
         def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
 
         when:
@@ -161,6 +168,8 @@ class ContainerRequestServiceImplTest extends Specification {
         and: 'no renewal and no re-arm - the token is left to lapse'
         0 * store.put('req-1', _, _)
         0 * range.add(_, _)
+        and: 'the run is confirmed over, so its JWT record stops being heartbeated'
+        1 * jwtStore.retire(JwtAuth.key('https://tower.io', 'tok-123'))
 
         where:
         STATUS << [Workflow.WorkflowStatus.SUCCEEDED, Workflow.WorkflowStatus.FAILED, Workflow.WorkflowStatus.CANCELLED]
@@ -399,6 +408,114 @@ class ContainerRequestServiceImplTest extends Specification {
         expect:
         ContainerRequestServiceImpl.rootCauseMessage(new RuntimeException('outer', new TimeoutException('inner'))) == 'inner'
         ContainerRequestServiceImpl.rootCauseMessage(new RuntimeException('solo')) == 'solo'
+    }
+
+    // ---- retiring the JWT heartbeat of a finished run ----
+    //
+    // The record is keyed per token, so it is shared by every container request of a run and no
+    // in-flight path can rebuild it. An uncertain lookup must therefore NOT retire it: doing so
+    // revokes the whole run, not just the request being checked.
+
+    private ContainerRequestServiceImpl serviceWith(JwtAuthStore jwtStore) {
+        Spy(new ContainerRequestServiceImpl(
+                containerRequestStore: Mock(ContainerRequestStore), containerRequestRange: Mock(ContainerRequestRange),
+                persistenceService: Mock(PersistenceService), jwtAuthStore: jwtStore, config: watcherConfig()))
+    }
+
+    def 'check0 should not retire the JWT record when the workflow status cannot be confirmed'() {
+        given:
+        def jwtStore = Mock(JwtAuthStore)
+        def service = serviceWith(jwtStore)
+        and:
+        def request = tokenBearingRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when:
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * service.getRequest('req-1') >> request
+        1 * service.lookupWorkflow(request) >> WORKFLOW
+        and: 'this request is revoked fail-closed, but the run may still be going - leave its record alone'
+        0 * jwtStore.retire(_)
+
+        where: 'a status Platform adds later arrives as null, not UNKNOWN'
+        WORKFLOW << [null,
+                     new Workflow(id: 'wf-1', status: Workflow.WorkflowStatus.UNKNOWN),
+                     new Workflow(id: 'wf-1', status: null)]
+    }
+
+    def 'check0 should not retire the JWT record when Platform rejects the lookup'() {
+        given:
+        def jwtStore = Mock(JwtAuthStore)
+        def service = serviceWith(jwtStore)
+        and:
+        def request = tokenBearingRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when:
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * service.getRequest('req-1') >> request
+        1 * service.lookupWorkflow(request) >> { throw new HttpResponseException(403, 'Forbidden') }
+        and: 'a 4xx says nothing about whether the run is over'
+        0 * jwtStore.retire(_)
+    }
+
+    def 'check0 should keep the JWT record while the run is active'() {
+        given:
+        def jwtStore = Mock(JwtAuthStore)
+        def service = serviceWith(jwtStore)
+        and:
+        def request = tokenBearingRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when:
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * service.getRequest('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: Workflow.WorkflowStatus.RUNNING)
+        and:
+        0 * jwtStore.retire(_)
+    }
+
+    def 'check0 should not retire anything for a request carrying no Platform token'() {
+        given:
+        def jwtStore = Mock(JwtAuthStore)
+        def service = serviceWith(jwtStore)
+        and: 'an anonymous request - there is no record keyed by its (absent) token'
+        def request = containerRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when:
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * service.getRequest('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: Workflow.WorkflowStatus.SUCCEEDED)
+        and:
+        0 * jwtStore.retire(_)
+    }
+
+    def 'check0 should survive a store failure while retiring' () {
+        given:
+        def jwtStore = Mock(JwtAuthStore)
+        def service = serviceWith(jwtStore)
+        and:
+        def request = tokenBearingRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when:
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * service.getRequest('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: Workflow.WorkflowStatus.SUCCEEDED)
+        1 * jwtStore.retire(_) >> { throw new RuntimeException('redis down') }
+        and: 'nothing escapes check0, so process() cannot re-arm a run already known to be finished'
+        noExceptionThrown()
     }
 
     static class HangingTowerClient extends TowerClient {

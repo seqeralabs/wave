@@ -71,6 +71,11 @@ class TowerClient {
         return cache.getOrCompute(cacheKey, (k)-> getAsync(uri, endpoint, auth, type).get(), ttl)
     }
 
+    /** Exchange the refresh token for a new access token and store it */
+    JwtAuth refreshJwtToken(String towerEndpoint, JwtAuth authorization) {
+        return connector.refreshJwtToken(towerEndpoint, authorization).get()
+    }
+
     GetUserInfoResponse userInfo(String towerEndpoint, JwtAuth authorization, boolean force=false) {
         final uri = userInfoEndpoint(towerEndpoint)
         if( force )

@@ -40,6 +40,7 @@ import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.request.ContainerRequestRange.Entry
 import io.seqera.wave.tower.auth.JwtAuth
+import io.seqera.wave.tower.auth.JwtAuthStore
 import io.seqera.wave.tower.client.TowerClient
 import io.seqera.wave.tower.client.Workflow
 import jakarta.annotation.PostConstruct
@@ -65,6 +66,9 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
 
     @Inject
     private PersistenceService persistenceService
+
+    @Inject
+    private JwtAuthStore jwtAuthStore
 
     @Override
     TokenData computeToken(ContainerRequest request) {
@@ -288,6 +292,27 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
             renew(entry, request, now, maxExpire)
     }
 
+    /**
+     * Stop the JWT heartbeat for a run that has finished — its record is otherwise refreshed until
+     * the cache duration elapses, counted from when the token was first seen, not from the run.
+     *
+     * The record is keyed per token, so it belongs to the whole run and is unreachable once gone.
+     * Call only for a *confirmed* terminal status: retiring on one we could not confirm revokes a
+     * run that is still going. Failures are swallowed so {@code process} does not re-arm a run
+     * already known to be finished.
+     */
+    protected void retireJwtRecord(ContainerRequest request) {
+        final identity = request.identity
+        if( !identity?.towerEndpoint || !identity.accessToken )
+            return
+        try {
+            jwtAuthStore.retire(JwtAuth.of(identity).key)
+        }
+        catch (Exception e) {
+            log.debug "Unable to retire the JWT record of workflow ${identity.workflowId} - cause: ${rootCauseMessage(e)}"
+        }
+    }
+
     protected boolean shouldRenew(Entry entry, ContainerRequest request) {
         final Workflow workflow
         try {
@@ -299,18 +324,21 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
         catch (Throwable t) {
             return onLookupError(entry, request, t)
         }
-        return onLookupResult(entry, workflow)
+        return onLookupResult(entry, request, workflow)
     }
 
-    private boolean onLookupResult(Entry entry, Workflow workflow) {
+    private boolean onLookupResult(Entry entry, ContainerRequest request, Workflow workflow) {
         if( isWorkflowActive(workflow) ) {
             meterRefresh('renewed')
             return true
         }
         // Distinguish a confirmed completion from a status we could not confirm (null/UNKNOWN):
-        // the latter is a fail-closed revocation.
-        final resolved = workflow!=null && workflow.status!=Workflow.WorkflowStatus.UNKNOWN
+        // the latter is a fail-closed revocation. A status Platform adds later deserializes to null,
+        // not UNKNOWN (READ_UNKNOWN_ENUM_VALUES_AS_NULL), so it must count as unconfirmed too.
+        final resolved = workflow?.status!=null && workflow.status!=Workflow.WorkflowStatus.UNKNOWN
         meterRefresh(resolved ? 'completed' : 'unresolved')
+        if( resolved )
+            retireJwtRecord(request)
         log.debug "Container request '${entry.requestId}' - workflow ${workflow?.id} ${resolved ? 'completed' : 'status unresolved'}; stop tracking"
         return false
     }
