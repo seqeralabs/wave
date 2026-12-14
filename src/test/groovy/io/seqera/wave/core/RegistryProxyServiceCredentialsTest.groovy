@@ -67,4 +67,22 @@ class RegistryProxyServiceCredentialsTest extends Specification {
         result == creds
     }
 
+    def 'should not inject credentials for a request without wave token'() {
+        given:
+        def provider = Mock(RegistryCredentialsProvider)
+        def service = new RegistryProxyService()
+        service.@credentialsProvider = provider
+        service.@credentialsFederation = true
+        and:
+        def route = RoutePath.v2tokenlessPath('manifests', 'docker.io', 'library/ubuntu', 'latest')
+
+        when:
+        def result = service.getCredentials(route)
+
+        then:
+        0 * provider.getCredentials(_, _)
+        and:
+        result == null
+    }
+
 }

@@ -85,6 +85,22 @@ wave:
     credentials-federation: true
     # when false, the HTML view pages under /view/** are disabled globally (return 404)
     web-views: true
+  proxy:
+    # registries that cannot be pulled through the proxy without a Wave container token,
+    # i.e. `/v2/<registry>/...` instead of `/v2/wt/<token>/...`. The registries of `wave.build.repo`
+    # and `wave.build.cache` are always denied; requests to any other registry are served
+    # without Wave's credentials. Setting this list replaces the defaults below
+    deny-registries:
+      # cloud and Kubernetes internal endpoints
+      - "169.254.169.254"
+      - "169.254.170.2"
+      - "169.254.170.23"
+      - "100.100.100.200"
+      - "metadata.google.internal"
+      - "kubernetes.default.svc"
+      - "kubernetes.default.svc.cluster.local"
+      - "127.0.0.1"
+      - "0.0.0.0"
   server:
       url: "${WAVE_SERVER_URL:`http://localhost:9090`}"
   security:

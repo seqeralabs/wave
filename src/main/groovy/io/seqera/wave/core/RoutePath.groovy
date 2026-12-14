@@ -80,6 +80,13 @@ class RoutePath implements ContainerPath {
     @Nullable
     final String token
 
+    /**
+     * {@code true} when the route comes from a request path without a Wave token, i.e.
+     * {@code /v2/<registry>/...} instead of {@code /v2/wt/<token>/...}. Such a request has no
+     * identity, therefore Wave must not pull on its behalf with its own credentials
+     */
+    final boolean tokenless
+
     boolean isManifest() { type=='manifests' }
     boolean isBlob() { type=='blobs' }
     boolean isTagList() { type=='tags' && reference=='list' }
@@ -123,6 +130,11 @@ class RoutePath implements ContainerPath {
     static RoutePath v2path(String type, String registry, String image, String ref, ContainerRequest request=null, String token=null) {
         assert type in ALLOWED_TYPES, "Unknown container path type: '$type'"
         new RoutePath(type, registry ?: DOCKER_IO, image, ref, "/v2/$image/$type/$ref", request, token)
+    }
+
+    static RoutePath v2tokenlessPath(String type, String registry, String image, String ref) {
+        assert type in ALLOWED_TYPES, "Unknown container path type: '$type'"
+        new RoutePath(type, registry ?: DOCKER_IO, image, ref, "/v2/$image/$type/$ref", null, null, true)
     }
 
     static RoutePath v2manifestPath(ContainerCoordinates container, PlatformId identity=null) {

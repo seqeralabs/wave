@@ -152,6 +152,11 @@ Configure container registry authentication with the following options.
 : Quay.io username for authentication.
   Can be set using the `${QUAY_USER}` environment variable.
 
+`wave.proxy.deny-registries` *(optional)*
+: Registries that cannot be pulled through the Wave proxy without a Wave container token, i.e. with a `/v2/<registry>/...` path instead of `/v2/wt/<token>/...` (default: cloud metadata and Kubernetes internal endpoints).
+  The registries of `wave.build.repo` and `wave.build.cache` are always denied as well. Requests without a token to any other registry are made without Wave's registry credentials.
+  Setting this list replaces the defaults: include them again if needed.
+
 ## Registry pre-creation
 
 Wave pushes with BuildKit for builds and Skopeo for mirrors. The registry, not Wave, determines whether a target repository must exist before the first push. If the registry requires pre-creation and the path is missing, the push fails partway through the layer upload. See [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) to diagnose one.

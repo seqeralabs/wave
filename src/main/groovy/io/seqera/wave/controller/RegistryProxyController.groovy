@@ -39,6 +39,7 @@ import io.micronaut.http.server.util.HttpClientAddressResolver
 import io.micronaut.scheduling.TaskExecutors
 import io.micronaut.scheduling.annotation.ExecuteOn
 import io.seqera.wave.ErrorHandler
+import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RouteHandler
@@ -99,6 +100,20 @@ class RegistryProxyController {
     @Nullable
     private BlobCacheService blobCacheService
 
+    @Inject
+    @Nullable
+    private BuildConfig buildConfig
+
+    /**
+     * Registries that cannot be pulled through the proxy without a Wave container token, i.e.
+     * with a {@code /v2/<registry>/...} path instead of {@code /v2/wt/<token>/...}. The registries
+     * of Wave's own build and cache repositories are always denied on top of these, see
+     * {@link #checkTokenlessRoute(RoutePath)}
+     */
+    @Nullable
+    @Value('${wave.proxy.deny-registries}')
+    private List<String> denyRegistries
+
     @Value('${wave.cache.digest-store.max-weight-mb:350}')
     private int cacheMaxWeightMb
 
@@ -120,6 +135,7 @@ class RegistryProxyController {
     CompletableFuture<MutableHttpResponse<?>> handleGet(String url, HttpRequest httpRequest) {
         log.info "> Request [$httpRequest.method] $httpRequest.path"
         final route = routeHelper.parse("/v2/" + url)
+        checkTokenlessRoute(route)
 
         if( route.manifest && route.digest ){
             String ip = addressResolver.resolve(httpRequest)
@@ -168,8 +184,7 @@ class RegistryProxyController {
             String location
             if( location=dockerRedirection(entry) ) {
                 log.debug "Blob found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-                final target = RoutePath.parse(location, route.identity)
-                return handleDelegate0(target, httpRequest)
+                return handleDelegate0(redirectRoute(location, route), httpRequest)
             }
             else if ( location=httpRedirect(entry) ) {
                 log.debug "Blob found in the cache [http]: ${route.path} ==> mapping to: ${location}"
@@ -283,6 +298,35 @@ class RegistryProxyController {
         return storage.getManifest(route.targetPath).orElse(null)
     }
 
+    /**
+     * A request without a Wave container token has no identity. Wave pulls it without credentials
+     * (see RegistryProxyService#getCredentials), and denies it outright for its own registries
+     * and the configured ones, so nobody can read them through Wave.
+     */
+    protected void checkTokenlessRoute(RoutePath route) {
+        if( route.tokenless && isTokenlessDenied(route) ) {
+            log.warn "Denied request without Wave token for registry '${route.registry}' - path: ${route.path}"
+            throw new DockerRegistryException("Access to registry '${route.registry}' requires a Wave container token", 403, 'DENIED')
+        }
+    }
+
+    protected boolean isTokenlessDenied(RoutePath route) {
+        final registry = route.registry
+        if( denyRegistries?.any(it -> it?.trim()?.equalsIgnoreCase(registry)) )
+            return true
+        return route.sameRegistry(buildConfig?.defaultBuildRepository) || route.sameRegistry(buildConfig?.defaultCacheRepository)
+    }
+
+    /**
+     * The route of a cached blob location, keeping the request token-less when it was
+     */
+    static protected RoutePath redirectRoute(String location, RoutePath route) {
+        final target = RoutePath.parse(location, route.identity)
+        return route.tokenless
+                ? RoutePath.v2tokenlessPath(target.type, target.registry, target.image, target.reference)
+                : target
+    }
+
     static protected MutableHttpResponse<?> badRequest(String message) {
         return HttpResponse.badRequest(new RegistryErrorResponse('UNKNOWN', message))
     }
@@ -313,7 +357,7 @@ class RegistryProxyController {
         String location
         if( location=dockerRedirection(entry) ) {
             log.debug "Blob HEAD found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-            return handleHeadDelegate0(RoutePath.parse(location, route.identity), httpRequest)
+            return handleHeadDelegate0(redirectRoute(location, route), httpRequest)
         }
         if( entry ) {
             log.trace "Blob HEAD found in the cache [digest]: ${route.path} ==> entry: ${entry}"
