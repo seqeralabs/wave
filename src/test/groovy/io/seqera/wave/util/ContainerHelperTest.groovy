@@ -716,6 +716,8 @@ class ContainerHelperTest extends Specification {
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh \\\n  && bash /r.sh'
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/sh /r.sh'
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/bash /r.sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /usr/bin/bash -s'
         103  | 'FROM alpine\nRUN xxd -r -p /x.hex | bash'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -w0 -d | sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -i --decode | sh'
@@ -737,7 +739,7 @@ class ContainerHelperTest extends Specification {
         System.currentTimeMillis() - start < 2_000
 
         where:
-        WORD << ['xxd ', 'base64 ', 'openssl enc ']
+        WORD << ['xxd ', 'base64 ', 'openssl enc ', '|']
     }
 
     def 'should accept container file without encoded payload' () {

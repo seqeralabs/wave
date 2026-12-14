@@ -347,7 +347,7 @@ class ContainerHelper {
 
     // running what was decoded: piping to a shell or interpreter, sh <file>, eval, source.
     // A shell name must not be the tail of a file name e.g. /opt/setup.sh, but can be an absolute path e.g. /bin/sh
-    static final private Pattern EXECUTE = ~/\|\s*(ba|da|z|a)?sh\b|(?<![\w.-])(ba|da|z|a)?sh\s+\S|\beval\b|\bsource\s|\|\s*(python\d*|perl|ruby|node)\b/
+    static final private Pattern EXECUTE = ~/\|\s*(\S{0,200}\/)?(ba|da|z|a)?sh\b|(?<![\w.-])(ba|da|z|a)?sh\s+\S|\beval\b|\bsource\s|\|\s*(python\d*|perl|ruby|node)\b/
 
     static void checkContainerSpec(String file) {
         if( !file )
