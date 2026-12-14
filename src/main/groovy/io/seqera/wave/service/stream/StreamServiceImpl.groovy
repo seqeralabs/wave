@@ -32,6 +32,7 @@ import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.HttpServerRetryableErrorException
 import io.seqera.wave.http.HttpClientFactory
+import io.seqera.wave.http.HttpRedirects
 import io.seqera.wave.service.blob.BlobCacheService
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.util.StringUtils
@@ -86,7 +87,7 @@ class StreamServiceImpl implements StreamService {
      */
     protected InputStream guardedHttpStream(String url) throws IOException, InterruptedException {
         final request = HttpRequest.newBuilder().GET().uri(URI.create(url)).build()
-        return checkResponse(hostGuard.send(request, HttpResponse.BodyHandlers.ofInputStream()), url)
+        return checkResponse(HttpRedirects.send(request, HttpResponse.BodyHandlers.ofInputStream(), hostGuard.uriCheck()), url)
     }
 
     /**
