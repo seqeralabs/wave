@@ -27,6 +27,7 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.core.io.buffer.ByteBuffer
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.HttpServerRetryableErrorException
@@ -57,6 +58,9 @@ class StreamServiceImpl implements StreamService {
     @Nullable
     private BlobCacheService blobCacheService
 
+    @Inject
+    private RegistryHostGuard hostGuard
+
     @Override
     InputStream stream(String location, PlatformId identity) {
         assert location, "Missing 'location' attribute"
@@ -64,7 +68,7 @@ class StreamServiceImpl implements StreamService {
             return dockerStream0(RoutePath.parse(location,identity))
         }
         if( location.startsWith("http://") || location.startsWith("https://") ) {
-            return httpStream0(location)
+            return guardedHttpStream(location)
         }
         if( location.startsWith('data:')) {
             final byte[] decoded = Base64.getDecoder().decode(location.substring(5))
@@ -77,10 +81,24 @@ class StreamServiceImpl implements StreamService {
         throw new IllegalArgumentException("Unsupported location protocol: ${StringUtils.trunc(location)}")
     }
 
+    /**
+     * Open a stream from a location supplied by the caller or by a registry: it must not reach an internal host
+     */
+    protected InputStream guardedHttpStream(String url) throws IOException, InterruptedException {
+        final request = HttpRequest.newBuilder().GET().uri(URI.create(url)).build()
+        return checkResponse(hostGuard.send(request, HttpResponse.BodyHandlers.ofInputStream()), url)
+    }
+
+    /**
+     * Open a stream from a location of Wave's own blob cache, which can be on an internal host
+     */
     protected InputStream httpStream0(String url) throws IOException, InterruptedException {
         final HttpClient client = HttpClientFactory.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder().GET().uri(URI.create(url)).build();
-        HttpResponse<InputStream> resp = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        return checkResponse(client.send(request, HttpResponse.BodyHandlers.ofInputStream()), url)
+    }
+
+    static private InputStream checkResponse(HttpResponse<InputStream> resp, String url) {
         if( HTTP_RETRYABLE_ERRORS.contains(resp.statusCode()) ) {
             final String err = IOUtils.toString(resp.body(), Charset.defaultCharset());
             final String msg = String.format("Unexpected server response code %d for request 'GET %s' - message: %s", resp.statusCode(), url, err);
@@ -95,7 +113,7 @@ class StreamServiceImpl implements StreamService {
         // when it's a redirect response, just open a stream from that uri
         if( resp.isRedirect() ) {
             log.debug "Streaming docker redirect: '${resp.location}' for route: $route"
-            return httpStream0(resp.location)
+            return guardedHttpStream(resp.location)
         }
         // when it's a response with a binary body, just return it
         if( resp.body!=null ) {

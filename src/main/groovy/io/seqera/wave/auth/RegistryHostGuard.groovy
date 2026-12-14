@@ -94,24 +94,34 @@ class RegistryHostGuard extends ProxySelector {
     /**
      * Send a request to a URI supplied by a caller or by a registry, following redirects.
      *
+     * @see #send(HttpRequest, HttpResponse.BodyHandler)
+     */
+    HttpResponse<String> send(HttpRequest request) {
+        return send(request, HttpResponse.BodyHandlers.ofString())
+    }
+
+    /**
+     * Send a request to a URI supplied by a caller or by a registry, following redirects.
+     *
      * With SSRF protection enabled each redirect is sent as a new request on the guarded client, so its host is
      * checked. Otherwise the redirects are followed by the JDK HTTP client, as before.
      *
      * @param request The request to send
+     * @param handler The handler of the response bodies
      * @return The response of the last request sent
      * @throws SecurityException when SSRF protection is enabled and a host is not allowed
      */
-    HttpResponse<String> send(HttpRequest request) {
+    def <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
         if( !config.ssrfProtectionEnabled )
-            return HttpClientFactory.followRedirectsHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
-        return sendWithCheckedRedirects(request)
+            return HttpClientFactory.followRedirectsHttpClient().send(request, handler)
+        return sendWithCheckedRedirects(request, handler)
     }
 
-    private HttpResponse<String> sendWithCheckedRedirects(HttpRequest origin) {
+    private <T> HttpResponse<T> sendWithCheckedRedirects(HttpRequest origin, HttpResponse.BodyHandler<T> handler) {
         HttpRequest request = origin
         int redirects = 0
         while( true ) {
-            final response = guardedNeverRedirectsClient.send(request, HttpResponse.BodyHandlers.ofString())
+            final response = guardedNeverRedirectsClient.send(request, handler)
             final location = response.headers().firstValue('Location').orElse(null)
             if( response.statusCode() !in REDIRECT_CODES || !location || redirects == MAX_REDIRECTS )
                 return response
@@ -119,6 +129,9 @@ class RegistryHostGuard extends ProxySelector {
             // like the JDK client 'NORMAL' policy, never downgrade from https to http
             if( request.uri().scheme == 'https' && target.scheme != 'https' )
                 return response
+            // don't leave the body of a followed redirect open, e.g. a stream
+            if( response.body() instanceof Closeable )
+                (response.body() as Closeable).close()
             request = redirectRequest(request, target)
             redirects++
         }
