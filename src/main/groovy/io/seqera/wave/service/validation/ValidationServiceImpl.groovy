@@ -129,14 +129,15 @@ class ValidationServiceImpl implements ValidationService {
         final publicRepo = buildConfig.defaultPublicRepository
         if( !coords.sameRegistry(buildRepo) && !coords.sameRegistry(buildConfig.defaultCacheRepository) && !coords.sameRegistry(publicRepo) )
             return null
-        // an image Wave built e.g. '<build repo>:<tag>' or '<public repo>/<name>:<tag>'
+        // an image Wave built: '<build repo>:<tag>', '<build repo>/<name>:<tag>' (the 'imageSuffix' name strategy)
+        // or '<public repo>/<name>:<tag>'
         if( inRepository(coords, buildRepo) || inRepository(coords, publicRepo) )
             return null
         return "Container image not allowed - offending value: '$image'"
     }
 
     static private boolean inRepository(ContainerCoordinates coords, String repo) {
-        return repo && (coords.repository == repo || coords.repository.startsWith(repo + '/'))
+        return repo && (coords.repository == repo || coords.repository?.startsWith(repo + '/'))
     }
 
     boolean isCustomRepo(String repo) {

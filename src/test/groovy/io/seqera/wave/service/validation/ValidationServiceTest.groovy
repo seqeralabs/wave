@@ -146,6 +146,8 @@ class ValidationServiceTest extends Specification {
         'private.cr.seqera.io/wave/build-other:abc123'                  | false
         'private.cr.seqera.io/seqera/platform:latest'                   | false
         'private.cr.seqera.io/foo'                                      | false
+        // a bare registry name: no repository
+        'private.cr.seqera.io'                                          | false
         // the public registry: only the public repository
         'community.wave.seqera.io/library:1.0'                          | true
         'community.wave.seqera.io/other/repo:1.0'                       | false
