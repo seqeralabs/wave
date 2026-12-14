@@ -1143,6 +1143,29 @@ class ContainerControllerTest extends Specification {
         }
     }
 
+    def 'should reject a custom container file from anonymous users unless enabled' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))
+        // freeze without a custom build repository fails right after the new check,
+        // so that error shows the request got past it
+        def req = new SubmitContainerTokenRequest(containerFile: encode('FROM foo'), freeze: true)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, V2)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        ENABLED | IDENTITY                               | V2    | ERROR
+        null    | PlatformId.NULL                        | true  | 'Missing user access token - a custom container file requires an authenticated user'
+        false   | PlatformId.NULL                        | true  | 'Missing user access token - a custom container file requires an authenticated user'
+        false   | PlatformId.NULL                        | false | 'Missing user access token - a custom container file requires an authenticated user'
+        true    | PlatformId.NULL                        | true  | 'Attribute `buildRepository` must be specified when using freeze mode [1]'
+        false   | new PlatformId(new User(id: 100))      | true  | 'Attribute `buildRepository` must be specified when using freeze mode [1]'
+        false   | new PlatformId(new User(id: 100))      | false | 'Attribute `buildRepository` must be specified when using freeze mode [1]'
+    }
+
     def 'should throw BadRequestException when more than one artifact (container image, container file or packages) is provided in the request' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), allowAnonymous: false, accessService: Mock(RecordAccessService))

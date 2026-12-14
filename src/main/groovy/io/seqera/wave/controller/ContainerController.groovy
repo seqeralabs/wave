@@ -136,6 +136,15 @@ class ContainerController {
     private Boolean allowAnonymous
 
     /**
+     * When {@code false} (default) anonymous users cannot submit a custom container file
+     * (Dockerfile or Singularity file), because it runs arbitrary code in the build.
+     * They can still request existing images and builds from packages.
+     */
+    @Inject
+    @Value('${wave.capabilities.anonymous-container-file:false}')
+    private Boolean anonymousContainerFile
+
+    /**
      * When {@code false} the ephemeral-token capability is disabled, i.e. the container pull path
      * (on-the-fly augmentation and pass-through proxying of an existing image) is turned off, and
      * requests must use "freeze" mode to provision a container via an actual image build. Useful for
@@ -274,6 +283,10 @@ class ContainerController {
     protected HttpResponse<SubmitContainerTokenResponse> handleRequest(HttpRequest httpRequest, SubmitContainerTokenRequest req, PlatformId identity, boolean v2) {
         if( !identity && !allowAnonymous )
             throw new BadRequestException("Missing user access token")
+        // checked before packages are turned into a container file below,
+        // so only a container file sent by the caller is rejected
+        if( !identity && req.containerFile && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )
