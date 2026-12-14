@@ -740,7 +740,9 @@ class ContainerHelperTest extends Specification {
         System.currentTimeMillis() - start < 2_000
 
         where:
-        WORD << ['xxd ', 'base64 ', 'openssl enc ', '|']
+        // the last one is a run of base64 chars just under the 200 threshold: the encoded
+        // payload pattern must not restart the scan inside it
+        WORD << ['xxd ', 'base64 ', 'openssl enc ', '|', 'A' * 199 + ' ']
     }
 
     def 'should accept container file without encoded payload' () {

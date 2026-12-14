@@ -337,8 +337,10 @@ class ContainerHelper {
         return makeContainerId(containerFile, condaFile, ContainerPlatform.MULTI_PLATFORM, repository, buildContext, containerConfig, tenant)
     }
 
-    // a run of base64 characters long enough to hide a script or binary
-    static final private Pattern ENCODED_PAYLOAD = ~/[A-Za-z0-9+\/]{200,}={0,2}/
+    // a run of base64 characters long enough to hide a script or binary.
+    // The look-behind pins the start of the run, so the scan cannot restart inside one;
+    // without it a file made of near-200 runs costs seconds of CPU (see the linear time test)
+    static final private Pattern ENCODED_PAYLOAD = ~/(?<![A-Za-z0-9+\/])[A-Za-z0-9+\/]{200,}/
 
     // a tool that turns encoded text back into content: base64 -d, xxd -r, openssl enc -d,
     // with the decode option anywhere in the same command e.g. base64 -w0 -d, xxd -p -r.
