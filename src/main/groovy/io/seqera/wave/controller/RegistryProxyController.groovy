@@ -347,7 +347,7 @@ class RegistryProxyController {
                 ? manifestFromRegistry(route, httpRequest)
                 : manifestForPath(route, httpRequest)
         if( !entry ) {
-            throw new DockerRegistryException("Unable to find cache manifest for '$httpRequest.path'", 400, 'UNKNOWN')
+            throw new DockerRegistryException("Unable to find manifest for '$httpRequest.path'", 400, 'UNKNOWN')
         }
 
         return fromCacheDigest(entry)

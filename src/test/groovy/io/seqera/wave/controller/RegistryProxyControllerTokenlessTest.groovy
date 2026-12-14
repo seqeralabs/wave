@@ -27,6 +27,7 @@ import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.proxy.DelegateResponse
+import io.seqera.wave.storage.DockerDigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.storage.ZippedDigestStore
 import io.seqera.wave.exception.DockerRegistryException
@@ -136,6 +137,56 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         1 * proxyService.handleHead(route, _) >> new DelegateResponse(statusCode: 200, headers: [:])
         and:
         resp.status.code == 200
+    }
+
+    def 'should not follow a cached docker redirect for a token-less blob'() {
+        given:
+        def storage = Mock(Storage)
+        def proxyService = Mock(RegistryProxyService)
+        def controller = new RegistryProxyController()
+        controller.@storage = storage
+        controller.@proxyService = proxyService
+        and:
+        def route = RoutePath.v2tokenlessPath('blobs', 'docker.io', 'library/ubuntu', 'sha256:abc')
+        // a blob cached by a request with credentials, mapped to a private repository
+        storage.getBlob(_) >> Optional.of(new DockerDigestStore('docker://private.io/v2/foo/blobs/sha256:abc', 'application/octet-stream', 'sha256:abc', 10))
+
+        when:
+        def resp = controller.handleGet0(route, request(HttpMethod.GET))
+        then:
+        0 * storage._
+        1 * proxyService.handleRequest({ RoutePath it -> it.is(route) }, _) >> new DelegateResponse(statusCode: 307, location: 'https://cdn.io/blob', headers: [:])
+        and:
+        resp.status.code == 307
+
+        when:
+        resp = controller.handleGet0(route, request(HttpMethod.HEAD))
+        then:
+        0 * storage._
+        1 * proxyService.handleHead({ RoutePath it -> it.is(route) }, _) >> new DelegateResponse(statusCode: 200, headers: [:])
+        and:
+        resp.status.code == 200
+    }
+
+    def 'should list the tags of a token-less request from the registry'() {
+        given:
+        def storage = Mock(Storage)
+        def proxyService = Mock(RegistryProxyService)
+        def controller = new RegistryProxyController()
+        controller.@storage = storage
+        controller.@proxyService = proxyService
+        and:
+        def route = RoutePath.v2tokenlessPath('tags', 'docker.io', 'library/ubuntu', 'list')
+        def body = '{"name":"library/ubuntu","tags":["latest"]}'
+
+        when:
+        def resp = controller.handleGet0(route, request(HttpMethod.GET))
+        then:
+        0 * storage._
+        1 * proxyService.handleRequest(route, _) >> new DelegateResponse(statusCode: 200, body: body.bytes, headers: [:])
+        and:
+        resp.status.code == 200
+        new String(resp.body() as byte[]) == body
     }
 
     def 'should serve a blob of a request with wave token from the cache'() {
