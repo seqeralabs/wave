@@ -133,6 +133,11 @@ class RegistryHostGuardTest extends Specification {
                 'https://169.254.169.254.nip.io/v2/',
                 'https://0:8080/v2/',
                 'https://0.0/v2/',
+                // rejected by SsrfValidator since lib-util-net 0.2.1
+                'https://[::]/v2/',
+                'https://100.64.0.1/v2/',
+                'https://100.100.100.200/v2/',
+                'https://100.127.255.255/v2/',
                 'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
         ]
     }
@@ -178,12 +183,21 @@ class RegistryHostGuardTest extends Specification {
         thrown(SecurityException)
     }
 
-    def 'should allow a public host' () {
+    @Unroll
+    def 'should allow the public host #uri' () {
         when:
-        guard(true).checkUri(new URI('https://quay.io/v2/'))
+        guard(true).checkUri(new URI(uri))
 
         then:
         noExceptionThrown()
+
+        where:
+        uri << [
+                'https://quay.io/v2/',
+                // next to the shared address space 100.64.0.0/10
+                'https://100.63.255.255/v2/',
+                'https://100.128.0.1/v2/',
+        ]
     }
 
     def 'should not check hosts when protection is disabled' () {
