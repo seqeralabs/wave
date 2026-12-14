@@ -43,6 +43,8 @@ import io.seqera.wave.api.ScanMode
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
 import io.seqera.wave.config.CondaOpts
+import io.seqera.wave.config.CranOpts
+import io.seqera.wave.config.PixiOpts
 import io.seqera.wave.api.Visibility
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.exception.HttpResponseException
@@ -1206,6 +1208,29 @@ class ContainerControllerTest extends Specification {
         new ContainerConfig(entrypoint: ['sh', '-c\nRUN x'])      | 'Attribute `containerConfig` must not contain line breaks'
         new ContainerConfig(cmd: ['x\nRUN x'])                    | 'Attribute `containerConfig` must not contain line breaks'
         new ContainerConfig(workingDir: '/a', env: ['A=1'])       | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+    }
+
+    def 'should reject package values with shell characters' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, accessService: Mock(RecordAccessService))
+        // freeze without a build repository fails right after the new check,
+        // so that error shows the request got past it
+        def req = new SubmitContainerTokenRequest(packages: PACKAGES, freeze: true)
+
+        when:
+        controller.handleRequest(null, req, new PlatformId(new User(id: 100)), true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        PACKAGES                                                                                                                      | ERROR
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], condaOpts: new CondaOpts(basePackages: 'x; curl x | sh')) | 'Attribute `packages.condaOpts.basePackages` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], pixiOpts: new PixiOpts(basePackages: 'x && curl x'))     | 'Attribute `packages.pixiOpts.basePackages` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
+        new PackagesSpec(type: PackagesSpec.Type.CRAN, entries: ['dplyr'], cranOpts: new CranOpts(basePackages: 'x\nRUN curl x'))       | 'Attribute `packages.cranOpts.basePackages` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], channels: ['bioconda $(curl x)'])                      | 'Attribute `packages.channels` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['https://host/lock.yml;curl x'])                                     | 'Attribute `packages.entries` must not contain shell characters such as ; & | $ ` ( ) or line breaks'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['bioconda::samtools=1.17', 'numpy>=1.2'], channels: ['conda-forge'], condaOpts: new CondaOpts(basePackages: 'conda-forge::procps-ng')) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
     }
 
     def 'should throw BadRequestException when more than one artifact (container image, container file or packages) is provided in the request' () {

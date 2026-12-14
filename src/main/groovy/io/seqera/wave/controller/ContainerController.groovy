@@ -20,6 +20,7 @@ package io.seqera.wave.controller
 
 import java.nio.file.Path
 import java.time.Instant
+import java.util.regex.Pattern
 import javax.annotation.PostConstruct
 
 import groovy.transform.CompileStatic
@@ -285,6 +286,31 @@ class ContainerController {
         return packages?.condaOpts?.commands || packages?.pixiOpts?.commands || packages?.cranOpts?.commands
     }
 
+    /*
+     * Shell characters that would let a package value run its own command: base packages, channels
+     * and some entries are written unquoted into the generated container file
+     */
+    static final private Pattern PACKAGE_SHELL_CHARS = Pattern.compile('[;&|$`()\\\\\n\r]')
+
+    /**
+     * @return The name of the first package attribute holding a shell character, or {@code null} when there is none
+     */
+    static protected String findPackageShellChars(PackagesSpec packages) {
+        if( !packages )
+            return null
+        final fields = [
+                'packages.entries': packages.entries,
+                'packages.channels': packages.channels,
+                'packages.condaOpts.basePackages': [packages.condaOpts?.basePackages],
+                'packages.pixiOpts.basePackages': [packages.pixiOpts?.basePackages],
+                'packages.cranOpts.basePackages': [packages.cranOpts?.basePackages] ]
+        for( Map.Entry<String,List<String>> it : fields ) {
+            if( it.value?.any(v -> v && PACKAGE_SHELL_CHARS.matcher(v).find()) )
+                return it.key
+        }
+        return null
+    }
+
     static protected boolean hasLineBreak(ContainerConfig config) {
         if( !config )
             return false
@@ -305,6 +331,10 @@ class ContainerController {
         // the container config is written into the container file in freeze mode: a line break would add an instruction
         if( hasLineBreak(req.containerConfig) )
             throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
+        // package values are written unquoted into the generated container file: a shell character would run a command
+        final shellField = findPackageShellChars(req.packages)
+        if( shellField )
+            throw new BadRequestException("Attribute `$shellField` must not contain shell characters such as ; & | \$ ` ( ) or line breaks")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )
