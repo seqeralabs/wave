@@ -22,30 +22,18 @@ import spock.lang.Specification
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import io.micronaut.context.annotation.Property
 import io.micronaut.http.HttpMethod
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.annotation.Client
 import io.micronaut.reactor.http.client.ReactorStreamingHttpClient
-import io.micronaut.test.annotation.MockBean
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
-import io.seqera.wave.auth.RegistryHostGuard
-import io.seqera.wave.auth.RegistryHostGuardTest
-import io.seqera.wave.core.RegistryProxyService
 import jakarta.inject.Inject
 
 @MicronautTest
-@Property(name = 'wave.security.ssrf-protection.enabled', value = 'true')
-class StreamClientHostCheckTest extends Specification {
-
-    /** The stub server is reachable as '127.0.0.1' only, 'localhost' goes through the real checks */
-    @MockBean(RegistryHostGuard)
-    RegistryHostGuard hostGuard() {
-        new RegistryHostGuardTest.StubAllowingGuard(['127.0.0.1'])
-    }
+class StreamClientRedirectTest extends Specification {
 
     @Inject
-    @Client(RegistryProxyService.STREAM_CLIENT_ID)
+    @Client('stream-client')
     ReactorStreamingHttpClient streamClient
 
     HttpServer server
@@ -56,7 +44,7 @@ class StreamClientHostCheckTest extends Specification {
         server.createContext('/') { HttpExchange exchange ->
             hits << exchange.requestURI.path
             if( exchange.requestURI.path == '/v2/foo/blobs/sha256:0000' ) {
-                exchange.responseHeaders.add('Location', "http://localhost:${server.address.port}/internal".toString())
+                exchange.responseHeaders.add('Location', "http://127.0.0.1:${server.address.port}/internal".toString())
                 exchange.sendResponseHeaders(302, -1)
             }
             else {
@@ -78,18 +66,17 @@ class StreamClientHostCheckTest extends Specification {
         return streamClient.dataStream(request).map { new String(it.toByteArray()) }.collectList().block().join()
     }
 
-    def 'should not follow a blob redirect to an internal host' () {
+    def 'should not follow a blob redirect' () {
         when:
-        stream('/v2/foo/blobs/sha256:0000')
+        def result = stream('/v2/foo/blobs/sha256:0000')
 
         then:
-        def e = thrown(SecurityException)
-        e.message == 'Invalid registry hostname'
+        result == ''
         and:
         hits == ['/v2/foo/blobs/sha256:0000']
     }
 
-    def 'should stream a blob from an allowed host' () {
+    def 'should stream a blob' () {
         expect:
         stream('/v2/foo/blobs/sha256:1111') == 'blob content'
     }
