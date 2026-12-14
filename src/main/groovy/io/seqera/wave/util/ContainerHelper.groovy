@@ -343,7 +343,7 @@ class ContainerHelper {
     // a tool that turns encoded text back into content: base64 -d, xxd -r, openssl enc -d,
     // with the decode option anywhere in the same command e.g. base64 -w0 -d, xxd -p -r.
     // The gaps are bounded, so a long line is checked in linear time
-    static final private Pattern DECODER = ~/\b(base64\b[^\n|;&]{0,200}\s(-\w*[dD]\w*|--decode)|xxd\b[^\n|;&]{0,200}\s-\w*r|openssl\s+(enc|base64)\b[^\n]{0,200}\s-d)\b/
+    static final private Pattern DECODER = ~/\b(base64\b[^\n|;&]{0,200}\s(-\w*[dD]\w*|--decode)|xxd\b[^\n|;&]{0,200}\s-\w*r|openssl\s+(enc|base64)\b[^\n|;&]{0,200}\s-d)\b/
 
     // running what was decoded: piping to a shell or interpreter, sh <file>, eval, source.
     // A shell name must not be the tail of a file name e.g. /opt/setup.sh, but can be an absolute path e.g. /bin/sh

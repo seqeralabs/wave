@@ -718,6 +718,7 @@ class ContainerHelperTest extends Specification {
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/bash /r.sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /usr/bin/bash -s'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh -s'
         103  | 'FROM alpine\nRUN xxd -r -p /x.hex | bash'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -w0 -d | sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -i --decode | sh'
@@ -752,6 +753,7 @@ class ContainerHelperTest extends Specification {
         FILE << [
                 'FROM alpine\nRUN echo "$KEY" | base64 -d > /etc/key.pem',
                 'FROM alpine\nRUN base64 -d /x.b64 > /opt/setup.sh && chmod +x /opt/setup.sh',
+                'FROM alpine\nRUN openssl base64 -in a -out b && rm -d /tmp/x && sh /x.sh',
                 'FROM ubuntu\nRUN curl -fsSL https://example.com/install.sh | bash',
                 'FROM ubuntu\nRUN echo "3f2a0d0c1e9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c  f.tgz" | sha256sum -c',
                 'FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y',
