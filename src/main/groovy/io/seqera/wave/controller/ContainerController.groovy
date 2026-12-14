@@ -369,11 +369,11 @@ class ContainerController {
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
-        // the container config is written into the container file in freeze mode: a line break would add an instruction
-        if( hasLineBreak(req.containerConfig) )
+        // in freeze mode the container config is written into the container file: a line break would add an instruction
+        if( req.freeze && hasLineBreak(req.containerConfig) )
             throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
-        // in freeze mode the layer digest is written into an ADD instruction
-        if( hasInvalidLayerDigest(req.containerConfig) )
+        // in freeze mode the layer digest is written into an ADD instruction and used as a build context path
+        if( req.freeze && hasInvalidLayerDigest(req.containerConfig) )
             throw new BadRequestException("Attribute `containerConfig.layers` must have digests in the form 'sha256:<64 hex characters>'")
         // package values are written into the generated container file: only package names, versions, channels, URLs and images are allowed
         final invalidField = findInvalidPackageValue(req.packages)

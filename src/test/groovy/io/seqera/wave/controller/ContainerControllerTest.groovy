@@ -1212,6 +1212,21 @@ class ContainerControllerTest extends Specification {
         new ContainerConfig(workingDir: '/a', env: ['A=1'], layers: [new ContainerLayer('https://h/l.tgz', 'sha256:' + 'a' * 64, 10, 'sha256:' + 'b' * 64)]) | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
     }
 
+    def 'should not check container config line breaks and layer digests without freeze' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), allowAnonymous: true, accessService: Mock(RecordAccessService))
+        // the config is applied by the augmenter, not written into a container file: the request gets past the checks
+        // and fails later on the conflicting attributes
+        def config = new ContainerConfig(env: ['A=1\nB=2'], layers: [new ContainerLayer('https://h/l.tgz', 'sha256:abc', 10, 'sha256:xyz')])
+        def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu', containerFile: 'FROM ubuntu', containerConfig: config, packages: new PackagesSpec())
+
+        when:
+        controller.handleRequest(null, req, new PlatformId(new User(id: 100)), true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == 'Attribute `containerFile` and `packages` conflicts each other'
+    }
+
     def 'should reject package values that are not allowed' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, accessService: Mock(RecordAccessService))
