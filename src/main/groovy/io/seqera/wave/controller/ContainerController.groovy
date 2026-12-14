@@ -317,8 +317,11 @@ class ContainerController {
         final entries = cran
                 ? words(packages.entries)
                 : packages.entries?.findAll(it -> it?.startsWith('http://') || it?.startsWith('https://'))
+        // CRAN entries starting with a URL are written unquoted in the install command
+        final joined = packages.entries?.join(' ')
+        final cranUrl = cran && joined && (joined.startsWith('http://') || joined.startsWith('https://'))
         final checks = [
-                ['packages.entries', entries, cran ? CRAN_PACKAGE : SHELL_WORD],
+                ['packages.entries', entries, cran && !cranUrl ? CRAN_PACKAGE : SHELL_WORD],
                 ['packages.channels', packages.channels, cran ? CRAN_REPOSITORY : SHELL_WORD],
                 ['packages.condaOpts.basePackages', words([packages.condaOpts?.basePackages]), SHELL_WORD],
                 ['packages.pixiOpts.basePackages', words([packages.pixiOpts?.basePackages]), SHELL_WORD],
