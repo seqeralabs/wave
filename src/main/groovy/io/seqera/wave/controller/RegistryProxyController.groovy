@@ -171,20 +171,23 @@ class RegistryProxyController {
         }
 
         if( route.manifest ) {
-            final entry = route.digest
-                    ? storage.getManifest(route.targetPath).orElse(null) ?: rebuildAugmentedManifest(route, httpRequest)
-                    : manifestForPath(route, httpRequest)
+            final entry = route.tokenless
+                    ? manifestFromRegistry(route, httpRequest)
+                    : route.digest
+                        ? storage.getManifest(route.targetPath).orElse(null) ?: rebuildAugmentedManifest(route, httpRequest)
+                        : manifestForPath(route, httpRequest)
             if( entry ) {
                 return fromCacheDigest(entry)
             }
         }
 
-        if( route.blob ) {
+        // a token-less blob is never served from the cache, see manifestFromRegistry
+        if( route.blob && !route.tokenless ) {
             final entry = storage.getBlob(route.getTargetPath()).orElse(null)
             String location
             if( location=dockerRedirection(entry) ) {
                 log.debug "Blob found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-                return handleDelegate0(redirectRoute(location, route), httpRequest)
+                return handleDelegate0(RoutePath.parse(location, route.identity), httpRequest)
             }
             else if ( location=httpRedirect(entry) ) {
                 log.debug "Blob found in the cache [http]: ${route.path} ==> mapping to: ${location}"
@@ -318,13 +321,13 @@ class RegistryProxyController {
     }
 
     /**
-     * The route of a cached blob location, keeping the request token-less when it was
+     * A token-less request is always resolved against the registry without credentials, never
+     * from Wave's caches: an entry there may come from a request made with credentials, while the
+     * registry itself checks that the image can be read anonymously
      */
-    static protected RoutePath redirectRoute(String location, RoutePath route) {
-        final target = RoutePath.parse(location, route.identity)
-        return route.tokenless
-                ? RoutePath.v2tokenlessPath(target.type, target.registry, target.image, target.reference)
-                : target
+    protected DigestStore manifestFromRegistry(RoutePath route, HttpRequest httpRequest) {
+        final headers = httpRequest.headers.asMap() as Map<String, List<String>>
+        return proxyService.handleManifest(route, headers)
     }
 
     static protected MutableHttpResponse<?> badRequest(String message) {
@@ -340,7 +343,9 @@ class RegistryProxyController {
             throw new DockerRegistryException("Invalid request HEAD '$httpRequest.path'", 400, 'UNKNOWN')
         }
 
-        final entry = manifestForPath(route, httpRequest)
+        final entry = route.tokenless
+                ? manifestFromRegistry(route, httpRequest)
+                : manifestForPath(route, httpRequest)
         if( !entry ) {
             throw new DockerRegistryException("Unable to find cache manifest for '$httpRequest.path'", 400, 'UNKNOWN')
         }
@@ -353,11 +358,14 @@ class RegistryProxyController {
      * to find out the layer size before fetching it lazily
      */
     protected MutableHttpResponse<?> handleHeadBlob(RoutePath route, HttpRequest httpRequest) {
+        // a token-less blob is never served from the cache, see manifestFromRegistry
+        if( route.tokenless )
+            return handleHeadDelegate0(route, httpRequest)
         final entry = storage.getBlob(route.getTargetPath()).orElse(null)
         String location
         if( location=dockerRedirection(entry) ) {
             log.debug "Blob HEAD found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-            return handleHeadDelegate0(redirectRoute(location, route), httpRequest)
+            return handleHeadDelegate0(RoutePath.parse(location, route.identity), httpRequest)
         }
         if( entry ) {
             log.trace "Blob HEAD found in the cache [digest]: ${route.path} ==> entry: ${entry}"

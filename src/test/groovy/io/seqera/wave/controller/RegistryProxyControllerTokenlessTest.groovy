@@ -20,8 +20,15 @@ package io.seqera.wave.controller
 
 import spock.lang.Specification
 
+import io.micronaut.http.HttpHeaders
+import io.micronaut.http.HttpMethod
+import io.micronaut.http.HttpRequest
 import io.seqera.wave.configuration.BuildConfig
+import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
+import io.seqera.wave.proxy.DelegateResponse
+import io.seqera.wave.storage.Storage
+import io.seqera.wave.storage.ZippedDigestStore
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.tower.PlatformId
@@ -75,22 +82,88 @@ class RegistryProxyControllerTokenlessTest extends Specification {
         ]
     }
 
-    def 'should keep a cached blob redirect token-less'() {
+    def 'should not serve a token-less manifest from the cache'() {
         given:
+        def storage = Mock(Storage)
+        def proxyService = Mock(RegistryProxyService)
+        def controller = new RegistryProxyController()
+        controller.@storage = storage
+        controller.@proxyService = proxyService
+        and:
+        def manifest = ZippedDigestStore.fromUncompressed('{}'.bytes, 'application/vnd.oci.image.manifest.v1+json', 'sha256:abc', 2)
+        def route = RoutePath.v2tokenlessPath('manifests', 'docker.io', 'library/ubuntu', REFERENCE)
+
+        when:
+        def resp = controller.handleGet0(route, request(METHOD))
+        then:
+        0 * storage._
+        1 * proxyService.handleManifest(route, _) >> manifest
+        and:
+        resp.status.code == 200
+        resp.headers.get('docker-content-digest') == 'sha256:abc'
+
+        where:
+        METHOD          | REFERENCE
+        HttpMethod.GET  | 'latest'
+        HttpMethod.GET  | 'sha256:abc'
+        HttpMethod.HEAD | 'latest'
+    }
+
+    def 'should not serve a token-less blob from the cache'() {
+        given:
+        def storage = Mock(Storage)
+        def proxyService = Mock(RegistryProxyService)
+        def controller = new RegistryProxyController()
+        controller.@storage = storage
+        controller.@proxyService = proxyService
+        and:
         def route = RoutePath.v2tokenlessPath('blobs', 'docker.io', 'library/ubuntu', 'sha256:abc')
+        def redirect = new DelegateResponse(statusCode: 307, location: 'https://cdn.io/blob', headers: [:])
 
         when:
-        def target = RegistryProxyController.redirectRoute('docker://quay.io/v2/foo/bar/blobs/sha256:xyz', route)
+        def resp = controller.handleGet0(route, request(HttpMethod.GET))
         then:
-        target.tokenless
-        target.registry == 'quay.io'
-        target.image == 'foo/bar'
-        target.reference == 'sha256:xyz'
-        target.path == '/v2/foo/bar/blobs/sha256:xyz'
+        0 * storage._
+        1 * proxyService.handleRequest(route, _) >> redirect
+        and:
+        resp.status.code == 307
+        resp.headers.get('Location') == 'https://cdn.io/blob'
 
         when:
-        target = RegistryProxyController.redirectRoute('docker://quay.io/v2/foo/bar/blobs/sha256:xyz', RoutePath.v2path('blobs', 'docker.io', 'library/ubuntu', 'sha256:abc', ContainerRequest.of(PlatformId.NULL), '1234'))
+        resp = controller.handleGet0(route, request(HttpMethod.HEAD))
         then:
-        !target.tokenless
+        0 * storage._
+        1 * proxyService.handleHead(route, _) >> new DelegateResponse(statusCode: 200, headers: [:])
+        and:
+        resp.status.code == 200
+    }
+
+    def 'should serve a blob of a request with wave token from the cache'() {
+        given:
+        def storage = Mock(Storage)
+        def proxyService = Mock(RegistryProxyService)
+        def controller = new RegistryProxyController()
+        controller.@storage = storage
+        controller.@proxyService = proxyService
+        and:
+        def route = RoutePath.v2path('blobs', 'docker.io', 'library/ubuntu', 'sha256:abc', ContainerRequest.of(PlatformId.NULL), '1234')
+        def blob = ZippedDigestStore.fromUncompressed('hello'.bytes, 'application/octet-stream', 'sha256:abc', 5)
+
+        when:
+        def resp = controller.handleGet0(route, request(HttpMethod.GET))
+        then:
+        1 * storage.getBlob(route.targetPath) >> Optional.of(blob)
+        0 * proxyService._
+        and:
+        resp.status.code == 200
+    }
+
+    private HttpRequest request(HttpMethod method) {
+        final headers = Mock(HttpHeaders) { asMap() >> [:] }
+        return Mock(HttpRequest) {
+            getMethod() >> method
+            getHeaders() >> headers
+            getPath() >> '/v2/library/ubuntu/manifests/latest'
+        }
     }
 }

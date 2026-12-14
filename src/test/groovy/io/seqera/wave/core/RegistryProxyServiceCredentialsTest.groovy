@@ -22,6 +22,8 @@ import spock.lang.Specification
 
 import io.seqera.wave.auth.RegistryCredentials
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.proxy.DelegateResponse
+import io.seqera.wave.proxy.ProxyCache
 
 /**
  * Verify the 'wave.capabilities.credentials-federation' flag gates proxy-pull credential injection.
@@ -83,6 +85,24 @@ class RegistryProxyServiceCredentialsTest extends Specification {
         0 * provider.getCredentials(_, _)
         and:
         result == null
+    }
+
+    def 'should not use the proxy cache for a token-less blob'() {
+        given:
+        def cache = Mock(ProxyCache) { getEnabled() >> true }
+        def service = Spy(RegistryProxyService)
+        service.@cache = cache
+        and:
+        def route = RoutePath.v2tokenlessPath('blobs', 'docker.io', 'library/ubuntu', 'sha256:abc')
+        def resp = new DelegateResponse(statusCode: 307, location: 'https://cdn.io/blob', headers: [:])
+
+        when:
+        def result = service.handleRequest(route, [:])
+        then:
+        1 * service.handleRequest0(route, [:]) >> resp
+        0 * cache.getOrCompute(*_)
+        and:
+        result == resp
     }
 
 }
