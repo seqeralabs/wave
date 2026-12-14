@@ -723,6 +723,21 @@ class ContainerHelperTest extends Specification {
         103  | 'Bootstrap: docker\nFrom: alpine\n%post\n    echo abc | base64 -d | sh'
     }
 
+    def 'should check a long line in linear time' () {
+        given:
+        def line = 'FROM alpine\nRUN ' + (WORD * 50_000)
+
+        when:
+        def start = System.currentTimeMillis()
+        ContainerHelper.checkContainerSpec(line)
+        then:
+        noExceptionThrown()
+        System.currentTimeMillis() - start < 2_000
+
+        where:
+        WORD << ['xxd ', 'base64 ', 'openssl enc ']
+    }
+
     def 'should accept container file without encoded payload' () {
         when:
         ContainerHelper.checkContainerSpec(FILE)
@@ -732,6 +747,7 @@ class ContainerHelperTest extends Specification {
         where:
         FILE << [
                 'FROM alpine\nRUN echo "$KEY" | base64 -d > /etc/key.pem',
+                'FROM alpine\nRUN base64 -d /x.b64 > /opt/setup.sh && chmod +x /opt/setup.sh',
                 'FROM ubuntu\nRUN curl -fsSL https://example.com/install.sh | bash',
                 'FROM ubuntu\nRUN echo "3f2a0d0c1e9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c  f.tgz" | sha256sum -c',
                 'FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y',

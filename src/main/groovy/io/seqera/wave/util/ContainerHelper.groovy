@@ -341,11 +341,13 @@ class ContainerHelper {
     static final private Pattern ENCODED_PAYLOAD = ~/[A-Za-z0-9+\/]{200,}={0,2}/
 
     // a tool that turns encoded text back into content: base64 -d, xxd -r, openssl enc -d,
-    // with the decode option anywhere in the same command e.g. base64 -w0 -d, xxd -p -r
-    static final private Pattern DECODER = ~/\b(base64\b[^\n|;&]*\s(-\w*[dD]\w*|--decode)|xxd\b[^\n|;&]*\s-\w*r|openssl\s+(enc|base64)\b[^\n]*\s-d)\b/
+    // with the decode option anywhere in the same command e.g. base64 -w0 -d, xxd -p -r.
+    // The gaps are bounded, so a long line is checked in linear time
+    static final private Pattern DECODER = ~/\b(base64\b[^\n|;&]{0,200}\s(-\w*[dD]\w*|--decode)|xxd\b[^\n|;&]{0,200}\s-\w*r|openssl\s+(enc|base64)\b[^\n]{0,200}\s-d)\b/
 
-    // running what was decoded: piping to a shell or interpreter, sh <file>, eval, source
-    static final private Pattern EXECUTE = ~/\|\s*(ba|da|z|a)?sh\b|\b(ba|da|z|a)?sh\s+\S|\beval\b|\bsource\s|\|\s*(python\d*|perl|ruby|node)\b/
+    // running what was decoded: piping to a shell or interpreter, sh <file>, eval, source.
+    // A shell name must not be the tail of a file name e.g. /opt/setup.sh
+    static final private Pattern EXECUTE = ~/\|\s*(ba|da|z|a)?sh\b|(?<![\w.\/-])(ba|da|z|a)?sh\s+\S|\beval\b|\bsource\s|\|\s*(python\d*|perl|ruby|node)\b/
 
     static void checkContainerSpec(String file) {
         if( !file )
@@ -357,7 +359,7 @@ class ContainerHelper {
         // join continued lines, so a command split with a trailing backslash is checked as one
         final logical = file.replaceAll(/\\\r?\n/, ' ')
         if( ENCODED_PAYLOAD.matcher(logical).find() )
-            throw new BadRequestException("Provided container file is not allowed - it contains a long encoded (e.g. base64) payload; add such content to the build context or split it on multiple lines (error code: 102)")
+            throw new BadRequestException("Provided container file is not allowed - it contains a long encoded (e.g. base64) payload; add such content to the build context instead (error code: 102)")
         for( String line : logical.readLines() ) {
             if( DECODER.matcher(line).find() && EXECUTE.matcher(line).find() )
                 throw new BadRequestException("Provided container file is not allowed - it decodes encoded content and runs it in the same command (error code: 103)")
