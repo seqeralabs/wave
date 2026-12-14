@@ -29,7 +29,7 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 /**
  * Marks the {@link JwtAuth} records that {@link JwtMonitor} must stop refreshing, because the
- * workflow that sent the token has completed. The value is the epoch millis of the mark.
+ * workflow that sent the token is no longer active. The value is the epoch millis of the mark.
  *
  * The refresh timers in {@link JwtTimeStore} cannot be removed one by one, so the monitor
  * checks this mark instead and drops the record.

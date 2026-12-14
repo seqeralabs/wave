@@ -295,9 +295,11 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     }
 
     /**
-     * The workflow has completed: the Platform token it sent to Wave no longer needs to be kept
-     * fresh by {@link io.seqera.wave.tower.auth.JwtMonitor}. Its record stays in the store, so a
-     * late call can still refresh it on demand.
+     * The workflow is no longer active (completed, status unresolved, or lookup rejected by
+     * Platform), so the watcher stops tracking the request and its container token lapses. The
+     * Platform token it sent to Wave no longer needs to be kept fresh by
+     * {@link io.seqera.wave.tower.auth.JwtMonitor}. Its record stays in the store, so a late call
+     * can still refresh it on demand.
      */
     protected void stopJwtRefresh(ContainerRequest request) {
         final identity = request.identity

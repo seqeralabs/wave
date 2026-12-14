@@ -113,9 +113,9 @@ class JwtMonitor implements Runnable {
             log.warn "JWT record has no endpoint field - entry=$entry"
             return
         }
-        // the workflow that sent this token has completed, no more refresh is needed
+        // the workflow that sent this token is no longer active, no more refresh is needed
         if( jwtStopStore.isStopped(key) ) {
-            log.debug "JWT record refresh stopped, workflow completed - entry=$entry"
+            log.debug "JWT record refresh stopped, workflow no longer active - entry=$entry"
             return
         }
         // check if the JWT record is expired
