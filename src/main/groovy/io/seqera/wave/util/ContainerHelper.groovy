@@ -399,9 +399,12 @@ class ContainerHelper {
         final syntax = file =~ /(?im)^\s*#\s*syntax\s*=\s*(\S+)/
         while( syntax.find() )
             result.add(syntax.group(1))
-        // join continued lines, with the escape character set by the parser directive
+        // join continued lines, with the escape character set by the parser directive.
+        // The directives are removed first: '# escape=`' ends with the escape character itself
         final escape = (file =~ /(?im)^\s*#\s*escape\s*=\s*`/).find() ? '`' : '\\'
-        final logical = file.replaceAll(Pattern.quote(escape) + /[ \t]*\r?\n/, ' ')
+        final logical = file
+                .replaceAll(/(?im)^\s*#\s*(escape|syntax)\s*=.*$/, '')
+                .replaceAll(Pattern.quote(escape) + /[ \t]*\r?\n/, ' ')
         final args = new HashMap<String,String>()
         for( String it : logical.readLines() ) {
             final line = it.trim()
