@@ -120,16 +120,17 @@ class ValidationServiceTest extends Specification {
 
 
     @Unroll
-    def 'should check image on Wave own registries: #IMAGE' () {
+    def 'should check image on Wave own registries and denied registries: #IMAGE' () {
         given:
         def service = new ValidationServiceImpl()
         service.@buildConfig = new BuildConfig(
                 defaultBuildRepository: 'private.cr.seqera.io/wave/build',
                 defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
                 defaultPublicRepository: 'community.wave.seqera.io/library')
+        service.@denyRegistries = ['169.254.169.254', ' private.cr.stage-seqera.io ']
 
         expect:
-        service.checkOwnRegistryImage(IMAGE) == (ALLOWED ? null : "Container image not allowed - offending value: '$IMAGE' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead")
+        service.checkOwnRegistryImage(IMAGE) == (ALLOWED ? null : "Container image not allowed - offending value: '$IMAGE'")
 
         where:
         IMAGE                                                           | ALLOWED
@@ -158,6 +159,21 @@ class ValidationServiceTest extends Specification {
         'Community.Wave.Seqera.IO./library/samtools:1.0'                | true
         'community.wave.seqera.io/other/repo:1.0'                       | false
         'community.wave.seqera.io/library/../other/repo:1.0'            | false
+        // a denied registry, in any spelling or port
+        '169.254.169.254/latest:1'                                      | false
+        'private.cr.stage-seqera.io/wave/build/stage:abc123'            | false
+        'Private.CR.Stage-Seqera.IO.:443/foo:1'                         | false
+        'private.cr.stage-seqera.io.example.com/foo:1'                  | true
+    }
+
+    def 'should check a denied registry when builds are disabled' () {
+        given:
+        def service = new ValidationServiceImpl()
+        service.@denyRegistries = ['169.254.169.254']
+
+        expect:
+        service.checkOwnRegistryImage('169.254.169.254/latest:1') == "Container image not allowed - offending value: '169.254.169.254/latest:1'"
+        service.checkOwnRegistryImage('private.cr.seqera.io/wave/build:abc123') == null
     }
 
     @Unroll

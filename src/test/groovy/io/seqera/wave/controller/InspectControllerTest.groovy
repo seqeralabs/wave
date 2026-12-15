@@ -109,7 +109,7 @@ class InspectControllerTest extends Specification {
         then:
         def e = thrown(HttpClientResponseException)
         e.status.code == 400
-        e.message == "Container image not allowed - offending value: '$IMAGE' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead"
+        e.message == "Container image not allowed - offending value: '$IMAGE'"
 
         where:
         IMAGE << [

@@ -113,10 +113,13 @@ class ValidationServiceImpl implements ValidationService {
     }
 
     /**
-     * Wave reads its own build, cache and public registries with its own credentials, whoever the caller is
-     * (see RegistryCredentialsProviderImpl). So a request may name an image on them only in the public repository,
-     * whose images anyone may pull. An image of the build repository is reached by sending the request that
-     * builds it, never by its name: the name is shown in logs and pages, so it can't grant access to the image.
+     * Check an image a request names e.g. its container image or the image to inspect. It may not be on a registry
+     * in {@code wave.proxy.deny-registries}. Wave reads its own build, cache and public registries with its own
+     * credentials, whoever the caller is (see RegistryCredentialsProviderImpl), so an image on them is allowed only
+     * in the public repository, whose images anyone may pull. An image of the build repository is reached by
+     * sending the request that builds it, never by its name: the name is shown in logs and pages, so it can't
+     * grant access to the image. The tokens Wave issues for its own builds and mirrors are not checked here, so
+     * they still pull from those registries.
      *
      * @param image The container image requested by the caller
      * @return An error message when the image is not allowed, or {@code null} otherwise
@@ -124,12 +127,13 @@ class ValidationServiceImpl implements ValidationService {
     @Override
     String checkOwnRegistryImage(String image) {
         // an invalid name is reported by checkContainerName
-        final coords = buildConfig ? parseOrNull(image) : null
-        if( coords == null || !isOwnRegistry(coords.registry, buildConfig) )
+        final coords = parseOrNull(image)
+        if( coords == null )
             return null
-        return inRepository(repositoryName(coords.registry, coords.image), buildConfig.defaultPublicRepository)
-                ? null
-                : "Container image not allowed - offending value: '$image' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead"
+        final allowed = !ContainerCoordinates.isDeniedHost(coords.registry, denyRegistries)
+                && (!isOwnRegistry(coords.registry, buildConfig)
+                    || inRepository(repositoryName(coords.registry, coords.image), buildConfig.defaultPublicRepository))
+        return allowed ? null : "Container image not allowed - offending value: '$image'"
     }
 
     /**

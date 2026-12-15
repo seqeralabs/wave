@@ -71,16 +71,16 @@ class InspectControllerSsrfTest extends Specification {
         then:
         def e = thrown(HttpClientResponseException)
         e.status == HttpStatus.BAD_REQUEST
-        e.response.getBody(String).get().contains('Invalid registry hostname')
+        e.response.getBody(String).get().contains(error)
 
         where:
-        image << [
-                'kubernetes.default.svc/probe:1',
-                '127.0.0.1:8080/probe:1',
-                '10.0.0.1:8080/probe:1',
-                '169.254.169.254/probe:1',
-                '169.254.169.254.nip.io/probe:1',
-        ]
+        // a host of 'wave.proxy.deny-registries' is refused by name, before any connection
+        image                               | error
+        'kubernetes.default.svc/probe:1'    | 'Container image not allowed'
+        '127.0.0.1:8080/probe:1'            | 'Container image not allowed'
+        '169.254.169.254/probe:1'           | 'Container image not allowed'
+        '10.0.0.1:8080/probe:1'             | 'Invalid registry hostname'
+        '169.254.169.254.nip.io/probe:1'    | 'Invalid registry hostname'
     }
 
     /** Refused as an invalid image name; like any invalid image name, inspect answers it with a 500 */
