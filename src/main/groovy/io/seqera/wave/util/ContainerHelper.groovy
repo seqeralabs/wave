@@ -475,7 +475,9 @@ class ContainerHelper {
 
     /**
      * The logical lines of a Dockerfile: the parser directives at the top are skipped, comment and blank lines
-     * are dropped, also inside a continued line, and continued lines are joined
+     * are dropped, also inside a continued line, and continued lines are joined. As in BuildKit, a line continues
+     * when it ends with the escape character not preceded by another one, and the next line is appended with
+     * no separator
      *
      * @param file The container file content
      * @param escape The escape character that continues a line, {@code \} or {@code `}
@@ -488,8 +490,20 @@ class ContainerHelper {
                 .findAll(it -> it.trim() && !it.trim().startsWith('#'))
                 .collect(it -> it.stripTrailing())
                 .join('\n')
-                .replace(escape + '\n', ' ')
+                .replaceAll(continuation(escape), '\$1')
                 .readLines()
+    }
+
+    /**
+     * BuildKit's line continuation rule, see {@code lineContinuationRegex} in its {@code parser.go}
+     *
+     * @param escape The escape character, {@code \} or {@code `}
+     * @return A pattern for the escape character that ends a line and the line break after it, keeping the
+     *      character before it in group 1
+     */
+    static private String continuation(String escape) {
+        final e = escape == '\\' ? '\\\\' : escape
+        return "(?m)([^${e}])${e}\\n|^${e}\\n"
     }
 
     /**
