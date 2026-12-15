@@ -1,6 +1,16 @@
 # Wave changelog
-Unreleased
-- With `wave.security.ssrf-protection.enabled`, also reject registries in 100.64.0.0/10 (carrier-grade NAT, used by EKS custom networking and Tailscale), 198.18.0.0/15, 240.0.0.0/4, the unspecified address `::` and IPv6 addresses that embed an internal IPv4 address (#1362)
+1.48.0 - 15 Dec 2026
+- Send Retry-After on rate limit 429 responses (#1357) [ea44a94ee]
+- Charge only the first manifest pull per token and digest (#1358) [1024f62f6]
+- Never serve anonymous proxy requests from Wave's caches (#1378) [091f03f2c]
+- Serve a manifest stored by digest without fetching it again (#1380) [fdfe5fa43]
+- Reject images on Wave's own registries other than the images it built (#1383) [f3338d498]
+- Never build on images of Wave's own registries (#1388) [1ab8ef490]
+- Reject container files that read images of Wave's own registries (#1389) [7d098b87e]
+- Scan container files for an encoded payload in linear time (#1381) [aa68ecf11]
+- Block streams and blob redirects to internal hosts (#1386) [248fee197]
+- Check registry hosts without wrapping the HTTP client (#1385) [c07629789]
+- With `wave.security.ssrf-protection.enabled`, also reject registries in 100.64.0.0/10 (carrier-grade NAT, used by EKS custom networking and Tailscale), 198.18.0.0/15, 240.0.0.0/4, the unspecified address `::` and IPv6 addresses that embed an internal IPv4 address (#1362) [10be503ff]
 
 1.47.0 - 14 Dec 2026
 - Never use Wave credentials for proxy requests without a token (#1376) [ab65fe111]
