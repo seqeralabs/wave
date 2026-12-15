@@ -122,24 +122,16 @@ class ValidationServiceImpl implements ValidationService {
      */
     @Override
     String checkOwnRegistryImage(String image) {
-        if( !image || !buildConfig )
-            return null
-        final ContainerCoordinates coords
-        try {
-            coords = ContainerCoordinates.parse(image)
-        }
-        catch (IllegalArgumentException e) {
-            return null  // reported by checkContainerName
-        }
-        final buildRepo = buildConfig.defaultBuildRepository
-        final publicRepo = buildConfig.defaultPublicRepository
-        if( !coords.sameRegistry(buildRepo) && !coords.sameRegistry(buildConfig.defaultCacheRepository) && !coords.sameRegistry(publicRepo) )
+        // an invalid name is reported by checkContainerName
+        final coords = buildConfig ? parseOrNull(image) : null
+        if( coords == null || !isOwnRegistry(coords.registry, buildConfig) )
             return null
         // an image Wave built: '<build repo>:<tag>', '<build repo>/<name>:<tag>' (the 'imageSuffix' name strategy)
         // or '<public repo>/<name>:<tag>'
-        if( inRepository(coords, buildRepo) || inRepository(coords, publicRepo) )
-            return null
-        return "Container image not allowed - offending value: '$image'"
+        final name = repositoryName(coords.registry, coords.image)
+        return inRepository(name, buildConfig.defaultBuildRepository) || inRepository(name, buildConfig.defaultPublicRepository)
+                ? null
+                : "Container image not allowed - offending value: '$image'"
     }
 
     /**
@@ -155,15 +147,11 @@ class ValidationServiceImpl implements ValidationService {
     String checkSourceImage(String image) {
         if( image == null )
             return null
-        final ContainerCoordinates coords
-        try {
-            coords = ContainerCoordinates.parse(image)
-        }
-        catch (IllegalArgumentException e) {
-            // fail closed: a name this check can't read may still be read by the build
+        // fail closed: a name this check can't read may still be read by the build
+        final coords = parseOrNull(image)
+        if( coords == null )
             return "Invalid container image name - offending value: '$image'"
-        }
-        final reason = deniedSource(coords.registry, coords.image)
+        final reason = deniedSource(coords.registry, coords.image, denyRegistries, buildConfig)
         return reason ? "Container image '$image' $reason" : null
     }
 
@@ -178,33 +166,49 @@ class ValidationServiceImpl implements ValidationService {
     String checkLayerLocation(String location) {
         if( !location?.startsWith('docker://') )
             return null
-        final RoutePath route
-        try {
-            route = RoutePath.parse(location)
-        }
-        catch (IllegalArgumentException e) {
+        final route = routeOrNull(location)
+        if( route == null )
             return "Invalid container layer location - offending value: '$location'"
-        }
-        final reason = deniedSource(route.registry, route.image)
+        final reason = deniedSource(route.registry, route.image, denyRegistries, buildConfig)
         return reason ? "Container layer location '$location' $reason" : null
     }
 
     /**
      * @return Why an image cannot be built on, or {@code null} when it can
      */
-    protected String deniedSource(String registry, String image) {
-        if( ContainerCoordinates.isDeniedHost(registry, denyRegistries) )
+    static protected String deniedSource(String registry, String image, List<String> denied, BuildConfig config) {
+        if( ContainerCoordinates.isDeniedHost(registry, denied) )
             return "is on a registry that is not allowed"
-        if( !buildConfig )
-            return null
-        final ownRegistry = [buildConfig.defaultBuildRepository, buildConfig.defaultCacheRepository, buildConfig.defaultPublicRepository]
-                .any(it -> it && ContainerCoordinates.normalizeHost(registryOf(it))==ContainerCoordinates.normalizeHost(registry))
-        if( !ownRegistry )
-            return null
         // the public repository holds the images anyone may pull
-        if( inRepository(ContainerCoordinates.normalizeHost(registry) + '/' + image, buildConfig.defaultPublicRepository) )
-            return null
-        return "is on a registry Wave builds to and cannot be used to build another image - use an image from another registry"
+        final ownImage = isOwnRegistry(registry, config) && !inRepository(repositoryName(registry, image), config.defaultPublicRepository)
+        return ownImage ? "is on a registry Wave builds to and cannot be used to build another image - use an image from another registry" : null
+    }
+
+    /**
+     * @return Whether the registry is the one of Wave's build, cache or public repository
+     */
+    static private boolean isOwnRegistry(String registry, BuildConfig config) {
+        final host = ContainerCoordinates.normalizeHost(registry)
+        return config && [config.defaultBuildRepository, config.defaultCacheRepository, config.defaultPublicRepository]
+                .any(it -> it && ContainerCoordinates.normalizeHost(registryOf(it)) == host)
+    }
+
+    /**
+     * @param name A repository name, with the registry host in its canonical form, see {@link #repositoryName}
+     * @param repo A configured repository e.g. {@code wave.build.repo}
+     * @return Whether the name is the repository or below it; a '.' or '..' segment could leave it, so it never is
+     */
+    static private boolean inRepository(String name, String repo) {
+        final segments = name.tokenize('/')
+        if( !repo || segments.contains('.') || segments.contains('..') )
+            return false
+        final registry = registryOf(repo)
+        final canonical = repositoryName(registry, repo.substring(registry.length()).replaceFirst('^/', ''))
+        return name == canonical || name.startsWith(canonical + '/')
+    }
+
+    static private String repositoryName(String registry, String image) {
+        return ContainerCoordinates.normalizeHost(registry) + (image ? '/' + image : '')
     }
 
     static private String registryOf(String repository) {
@@ -212,22 +216,22 @@ class ValidationServiceImpl implements ValidationService {
         return p!=-1 ? repository.substring(0,p) : repository
     }
 
-    static private boolean inRepository(ContainerCoordinates coords, String repo) {
-        return inRepository(ContainerCoordinates.normalizeHost(coords.registry) + '/' + coords.image, repo)
+    static private ContainerCoordinates parseOrNull(String image) {
+        try {
+            return image ? ContainerCoordinates.parse(image) : null
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
     }
 
-    /**
-     * @param name A repository name, with the registry host in its canonical form
-     * @param repo A configured repository e.g. {@code wave.build.repo}
-     */
-    static private boolean inRepository(String name, String repo) {
-        // a '.' or '..' segment could leave the repository
-        final segments = name.tokenize('/')
-        if( !repo || segments.contains('.') || segments.contains('..') )
-            return false
-        final registry = registryOf(repo)
-        final canonical = ContainerCoordinates.normalizeHost(registry) + repo.substring(registry.length())
-        return name == canonical || name.startsWith(canonical + '/')
+    static private RoutePath routeOrNull(String location) {
+        try {
+            return RoutePath.parse(location)
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
     }
 
     boolean isCustomRepo(String repo) {

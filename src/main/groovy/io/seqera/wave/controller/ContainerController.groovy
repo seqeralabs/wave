@@ -43,6 +43,7 @@ import io.micronaut.security.authentication.AuthorizationException
 import io.micronaut.security.rules.SecurityRule
 import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
+import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.api.ContainerStatusResponse
 import io.seqera.wave.api.ImageNameStrategy
 import io.seqera.wave.api.PackagesSpec
@@ -931,29 +932,19 @@ class ContainerController {
      * @return An error message for the first image not allowed, or {@code null} when there is none
      */
     protected String findInvalidSourceImage(SubmitContainerTokenRequest req) {
-        final images = new ArrayList<String>()
-        if( req.mirror || req.freeze )
-            images.add(req.containerImage)
-        if( req.containerIncludes )
-            images.addAll(req.containerIncludes)
         final packages = req.packages
+        final List<String> images = [req.mirror || req.freeze ? req.containerImage : null]
+        images.addAll(req.containerIncludes ?: List.<String>of())
         images.addAll([
                 packages?.condaOpts?.mambaImage,
                 packages?.condaOpts?.baseImage,
                 packages?.pixiOpts?.pixiImage,
                 packages?.pixiOpts?.baseImage,
                 packages?.cranOpts?.rImage ])
-        for( String it : images ) {
-            final msg = validationService.checkSourceImage(it)
-            if( msg ) return msg
-        }
-        final locations = (req.containerConfig?.layers ?: []).collect(it -> it.location)
+        final List<String> locations = (req.containerConfig?.layers ?: List.<ContainerLayer>of()).collect(it -> it.location)
         locations.add(req.buildContext?.location)
-        for( String it : locations ) {
-            final msg = validationService.checkLayerLocation(it)
-            if( msg ) return msg
-        }
-        return null
+        return images.findResult(it -> validationService.checkSourceImage(it))
+                ?: locations.findResult(it -> validationService.checkLayerLocation(it))
     }
 
     protected void validateLayersSize(ContainerConfig config) throws BadRequestException {
