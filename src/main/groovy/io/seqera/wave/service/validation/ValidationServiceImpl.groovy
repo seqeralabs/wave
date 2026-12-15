@@ -19,8 +19,10 @@
 package io.seqera.wave.service.validation
 
 import groovy.transform.CompileStatic
+import io.micronaut.context.annotation.Value
 import io.micronaut.core.annotation.Nullable
 import io.seqera.wave.configuration.BuildConfig
+import io.seqera.wave.core.RoutePath
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.util.StringUtils
 import jakarta.inject.Inject
@@ -41,6 +43,10 @@ class ValidationServiceImpl implements ValidationService {
     @Inject
     @Nullable
     private BuildConfig buildConfig
+
+    @Nullable
+    @Value('${wave.proxy.deny-registries}')
+    private List<String> denyRegistries
 
     @Override
     String checkEndpoint(String endpoint) {
@@ -116,28 +122,141 @@ class ValidationServiceImpl implements ValidationService {
      */
     @Override
     String checkOwnRegistryImage(String image) {
-        if( !image || !buildConfig )
-            return null
-        final ContainerCoordinates coords
-        try {
-            coords = ContainerCoordinates.parse(image)
-        }
-        catch (IllegalArgumentException e) {
-            return null  // reported by checkContainerName
-        }
-        final buildRepo = buildConfig.defaultBuildRepository
-        final publicRepo = buildConfig.defaultPublicRepository
-        if( !coords.sameRegistry(buildRepo) && !coords.sameRegistry(buildConfig.defaultCacheRepository) && !coords.sameRegistry(publicRepo) )
+        // an invalid name is reported by checkContainerName
+        final coords = buildConfig ? parseOrNull(image) : null
+        if( coords == null || !isOwnRegistry(coords.registry, buildConfig) )
             return null
         // an image Wave built: '<build repo>:<tag>', '<build repo>/<name>:<tag>' (the 'imageSuffix' name strategy)
         // or '<public repo>/<name>:<tag>'
-        if( inRepository(coords, buildRepo) || inRepository(coords, publicRepo) )
-            return null
-        return "Container image not allowed - offending value: '$image'"
+        final name = repositoryName(coords.registry, coords.image)
+        return inRepository(name, buildConfig.defaultBuildRepository) || inRepository(name, buildConfig.defaultPublicRepository)
+                ? null
+                : "Container image not allowed - offending value: '$image'"
     }
 
-    static private boolean inRepository(ContainerCoordinates coords, String repo) {
-        return repo && (coords.repository == repo || coords.repository?.startsWith(repo + '/'))
+    /**
+     * Check an image a request builds on: the base of a build, an included image or the source of a mirror.
+     * No request may build on an image of Wave's build, cache or public registries, other than an image of the
+     * public repository, nor on an image of a registry in {@code wave.proxy.deny-registries}: Wave would read
+     * it with its own credentials, or from an internal host.
+     *
+     * @param image The container image name
+     * @return An error message when the image is not allowed, or {@code null} otherwise
+     */
+    @Override
+    String checkSourceImage(String image) {
+        // an empty value is a field the request doesn't set
+        if( !image )
+            return null
+        // fail closed: a name this check can't read may still be read by the build
+        final coords = parseOrNull(image)
+        if( coords == null )
+            return "Invalid container image name - offending value: '$image'"
+        final reason = deniedSource(coords.registry, coords.image, denyRegistries, buildConfig)
+        return reason ? "Container image '$image' $reason" : null
+    }
+
+    /**
+     * Check the location of a container layer or build context: a {@code docker://} location is a blob read
+     * through Wave, so it follows the same rule as {@link #checkSourceImage(java.lang.String)}
+     *
+     * @param location The layer location
+     * @return An error message when the location is not allowed, or {@code null} otherwise
+     */
+    @Override
+    String checkLayerLocation(String location) {
+        if( !location?.startsWith('docker://') )
+            return null
+        final route = routeOrNull(location)
+        if( route == null )
+            return "Invalid container layer location - offending value: '$location'"
+        final reason = deniedSource(route.registry, route.image, denyRegistries, buildConfig)
+        return reason ? "Container layer location '$location' $reason" : null
+    }
+
+    /**
+     * The rule shared by {@link #checkSourceImage} and {@link #checkLayerLocation}: a denied registry is never
+     * allowed, and an own registry only for an image of the public repository
+     *
+     * @param registry The registry host of the image e.g. {@code quay.io}
+     * @param image The image path in the registry, without tag or digest e.g. {@code user/image}
+     * @param denied The denied registries, see {@code wave.proxy.deny-registries}
+     * @param config The build config with Wave's own repositories, {@code null} when builds are disabled
+     * @return Why the image cannot be built on, to be appended to the image name, or {@code null} when it can
+     */
+    static protected String deniedSource(String registry, String image, List<String> denied, BuildConfig config) {
+        if( ContainerCoordinates.isDeniedHost(registry, denied) )
+            return "is on a registry that is not allowed"
+        // the public repository holds the images anyone may pull
+        final ownImage = isOwnRegistry(registry, config) && !inRepository(repositoryName(registry, image), config.defaultPublicRepository)
+        return ownImage ? "is on a registry Wave builds to and cannot be used to build another image - use an image from another registry" : null
+    }
+
+    /**
+     * @param registry A registry host, compared in its canonical form, see {@link ContainerCoordinates#normalizeHost}
+     * @param config The build config, {@code null} when builds are disabled
+     * @return Whether the registry is the one of Wave's build, cache or public repository
+     */
+    static private boolean isOwnRegistry(String registry, BuildConfig config) {
+        final host = ContainerCoordinates.normalizeHost(registry)
+        return config && [config.defaultBuildRepository, config.defaultCacheRepository, config.defaultPublicRepository]
+                .any(it -> it && ContainerCoordinates.normalizeHost(registryOf(it)) == host)
+    }
+
+    /**
+     * @param name A repository name, with the registry host in its canonical form, see {@link #repositoryName}
+     * @param repo A configured repository e.g. {@code wave.build.repo}
+     * @return Whether the name is the repository or below it; a '.' or '..' segment could leave it, so it never is
+     */
+    static private boolean inRepository(String name, String repo) {
+        final segments = name.tokenize('/')
+        if( !repo || segments.contains('.') || segments.contains('..') )
+            return false
+        final registry = registryOf(repo)
+        final canonical = repositoryName(registry, repo.substring(registry.length()).replaceFirst('^/', ''))
+        return name == canonical || name.startsWith(canonical + '/')
+    }
+
+    /**
+     * @param registry A registry host e.g. {@code Quay.io.}
+     * @param image The image path in the registry e.g. {@code user/image}, or empty for the registry alone
+     * @return The repository name with the host in its canonical form e.g. {@code quay.io/user/image}
+     */
+    static private String repositoryName(String registry, String image) {
+        return ContainerCoordinates.normalizeHost(registry) + (image ? '/' + image : '')
+    }
+
+    /**
+     * @param repository A repository name e.g. {@code quay.io/user/image}
+     * @return Its registry host, as written e.g. {@code quay.io}
+     */
+    static private String registryOf(String repository) {
+        final p = repository.indexOf('/')
+        return p!=-1 ? repository.substring(0,p) : repository
+    }
+
+    /**
+     * @return The coordinates of the image, or {@code null} when it is empty or cannot be parsed
+     */
+    static private ContainerCoordinates parseOrNull(String image) {
+        try {
+            return image ? ContainerCoordinates.parse(image) : null
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
+    }
+
+    /**
+     * @return The route of a {@code docker://} location, or {@code null} when it cannot be parsed
+     */
+    static private RoutePath routeOrNull(String location) {
+        try {
+            return RoutePath.parse(location)
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
     }
 
     boolean isCustomRepo(String repo) {

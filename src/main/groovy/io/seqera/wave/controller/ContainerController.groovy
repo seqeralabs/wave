@@ -43,6 +43,7 @@ import io.micronaut.security.authentication.AuthorizationException
 import io.micronaut.security.rules.SecurityRule
 import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
+import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.api.ContainerStatusResponse
 import io.seqera.wave.api.ImageNameStrategy
 import io.seqera.wave.api.PackagesSpec
@@ -905,6 +906,9 @@ class ContainerController {
         // check the image is not on Wave's own registries, other than an image Wave built
         msg = validationService.checkOwnRegistryImage(req.containerImage)
         if( msg ) throw new BadRequestException(msg)
+        // check the images the request builds on are not Wave's own builds, nor on a denied registry
+        msg = findInvalidSourceImage(req)
+        if( msg ) throw new BadRequestException(msg)
         // stop here for mirror request
         if( req.mirror )
             return
@@ -915,6 +919,32 @@ class ContainerController {
         // check cache repository
         msg = validationService.checkBuildRepository(req.cacheRepository, ValidationServiceImpl.RepoType.Cache)
         if( msg ) throw new BadRequestException(msg)
+    }
+
+    /**
+     * Wave reads the images a request builds on with its own credentials when they are on its own registries.
+     * So no request may build on them: the base image of a package build, an included image, a {@code docker://}
+     * layer or build context, the source of a mirror, or the container image when it's frozen.
+     * Pulling an image Wave built is still allowed, see {@link ValidationService#checkOwnRegistryImage(java.lang.String)},
+     * and so is extending it with a container config without freeze (e.g. the Fusion layer): the augmented image
+     * serves the same base layers as a plain pull.
+     *
+     * @return An error message for the first image not allowed, or {@code null} when there is none
+     */
+    protected String findInvalidSourceImage(SubmitContainerTokenRequest req) {
+        final packages = req.packages
+        final List<String> images = [req.mirror || req.freeze ? req.containerImage : null]
+        images.addAll(req.containerIncludes ?: List.<String>of())
+        images.addAll([
+                packages?.condaOpts?.mambaImage,
+                packages?.condaOpts?.baseImage,
+                packages?.pixiOpts?.pixiImage,
+                packages?.pixiOpts?.baseImage,
+                packages?.cranOpts?.rImage ])
+        final List<String> locations = (req.containerConfig?.layers ?: List.<ContainerLayer>of()).collect(it -> it.location)
+        locations.add(req.buildContext?.location)
+        return images.findResult(it -> validationService.checkSourceImage(it))
+                ?: locations.findResult(it -> validationService.checkLayerLocation(it))
     }
 
     protected void validateLayersSize(ContainerConfig config) throws BadRequestException {

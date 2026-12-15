@@ -46,6 +46,7 @@ import io.seqera.wave.core.RouteHandler
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.exchange.RegistryErrorResponse
+import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.proxy.DelegateResponse
 import io.seqera.wave.ratelimit.AcquireRequest
 import io.seqera.wave.ratelimit.PullChargeStore
@@ -339,8 +340,7 @@ class RegistryProxyController {
     }
 
     protected boolean isTokenlessDenied(RoutePath route) {
-        final registry = route.registry
-        if( denyRegistries?.any(it -> it?.trim()?.equalsIgnoreCase(registry)) )
+        if( ContainerCoordinates.isDeniedHost(route.registry, denyRegistries) )
             return true
         return isOwnRegistry(route)
     }

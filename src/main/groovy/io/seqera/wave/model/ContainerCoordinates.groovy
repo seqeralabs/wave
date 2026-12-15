@@ -101,6 +101,49 @@ class ContainerCoordinates implements ContainerPath {
         return new ContainerCoordinates(scheme, reg, image, ref)
     }
 
+    /**
+     * A registry host in a canonical form, so each spelling of a host compares equal: lower case, without
+     * the trailing dot of a fully qualified name and without the default HTTPS port
+     *
+     * @param host The registry host, optionally with a port e.g. {@code quay.io} or {@code localhost:5000}
+     * @return The canonical host
+     */
+    static String normalizeHost(String host) {
+        if( !host )
+            return host
+        String result = host.trim().toLowerCase()
+        if( result.endsWith(':443') )
+            result = result.substring(0, result.length()-4)
+        while( result.endsWith('.') )
+            result = result.substring(0, result.length()-1)
+        return result
+    }
+
+    /**
+     * Check a registry against a list of denied hosts e.g. {@code wave.proxy.deny-registries}.
+     * Both sides are compared in their canonical form, see {@link #normalizeHost(java.lang.String)}, and the
+     * port is ignored: a denied host is denied on any port
+     *
+     * @param registry The registry host, optionally with a port e.g. {@code private.cr.io:5000}
+     * @param denied The denied hosts, {@code null} or empty when none is denied
+     * @return Whether the registry is denied
+     */
+    static boolean isDeniedHost(String registry, Collection<String> denied) {
+        if( !registry || !denied )
+            return false
+        final host = hostName(normalizeHost(registry))
+        return denied.any(it -> it && hostName(normalizeHost(it))==host)
+    }
+
+    /**
+     * @param host A host in its canonical form, optionally with a port e.g. {@code localhost:5000} or {@code [::1]:5000}
+     * @return The host without the port; an IPv6 address in brackets keeps its colons
+     */
+    static private String hostName(String host) {
+        final p = host.lastIndexOf(':')
+        return p!=-1 && p>host.lastIndexOf(']') ? host.substring(0,p) : host
+    }
+
     static boolean isValidRegistry(String name) {
         if( !name || URI_DELIMITERS.matcher(name).find() )
             return false

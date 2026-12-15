@@ -338,7 +338,7 @@ Configure how Wave builds container images and manages build logs.
 : Public repository for container images built by Wave. Wave uses this repository as the build target when a freeze mode build is requested with Conda or pip packages via the v2 API and no `buildRepository` is provided. Images stored here default to the `imageSuffix` naming strategy. The registry hostname must be unique so that Wave can resolve default credentials correctly (it cannot be shared with `wave.build.repo` or `wave.build.cache`). If not set, you must specify a `buildRepository` in each freeze mode operation with packages.
 
 `wave.build.repo` *(required when builds are enabled)*
-: Docker container repository for container images built by Wave.
+: Docker container repository for container images built by Wave. Its registry host must hold only images Wave builds, see [Use dedicated build registries](configure-wave.md#use-dedicated-build-registries).
 
 `wave.build.singularity-image` *(optional)*
 : [Singularity](https://quay.io/repository/singularity/singularity?tab=tags) image used in the build process (default: `public.cr.seqera.io/wave/singularity:v4.2.1-r4`).
