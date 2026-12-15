@@ -966,17 +966,20 @@ class ContainerController {
     protected void checkContainerFileImages(String containerFile, boolean singularity, String platform) {
         final condasplit = buildConfig?.condasplitImage
         final frontend = singularity ? null : containerFileDirectives(containerFile).get('syntax')
-        if( frontend!=null && !DOCKERFILE_FRONTEND.matcher(frontend).matches() && frontend!=condasplit )
+        if( frontend!=null && frontend!=condasplit && !DOCKERFILE_FRONTEND.matcher(frontend).matches() )
             throw new BadRequestException("Container file frontend not allowed - offending value: '$frontend' - use 'docker/dockerfile' or remove the syntax directive")
-        for( String it : containerFileImages(containerFile, singularity, platform) ) {
-            // Wave's own tooling image, e.g. the -fast templates mount it
-            if( it == condasplit )
-                continue
-            if( !it || UNREAD_IMAGE.matcher(it).find() )
-                throw new BadRequestException("Invalid container image name in container file - offending value: '$it'")
-            final msg = validationService.checkSourceImage(it)
-            if( msg ) throw new BadRequestException(msg)
-        }
+        // Wave's own tooling image is exempt, e.g. the -fast templates mount it
+        final msg = containerFileImages(containerFile, singularity, platform)
+                .findAll(it -> it != condasplit)
+                .findResult(it -> checkContainerFileImage(it))
+        if( msg )
+            throw new BadRequestException(msg as String)
+    }
+
+    protected String checkContainerFileImage(String image) {
+        return !image || UNREAD_IMAGE.matcher(image).find()
+                ? "Invalid container image name in container file - offending value: '$image'"
+                : validationService.checkSourceImage(image)
     }
 
     protected void validateLayersSize(ContainerConfig config) throws BadRequestException {

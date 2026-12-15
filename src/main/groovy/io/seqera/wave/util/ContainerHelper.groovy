@@ -381,34 +381,32 @@ class ContainerHelper {
     // a Singularity header keyword that sets the image or the registry it comes from
     static final private Pattern SINGULARITY_HEADER = ~/(?i)^[ \t]*(From|Registry|Namespace):[ \t]*(\S+)/
 
+    // the start of a Singularity stage
+    static final private Pattern SINGULARITY_STAGE = ~/(?im)^(?=[ \t]*bootstrap:)/
+
     /**
      * The parser directives of a container file: BuildKit reads them only from the lines at the top of the file,
-     * before any comment, blank line or instruction
+     * before any comment, blank line or instruction. A JSON file gets '{' as its 'syntax', since BuildKit reads
+     * its frontend from it.
      */
     static Map<String,String> containerFileDirectives(String file) {
-        final result = new LinkedHashMap<String,String>()
-        if( !file )
-            return result
-        final content = stripBom(file)
-        // a JSON file is read by BuildKit for its 'syntax' key
-        if( content.trim().startsWith('{') ) {
-            result.put('syntax', '{')
-            return result
-        }
-        for( String line : content.readLines() ) {
-            final m = DIRECTIVE.matcher(line)
-            if( !m.matches() )
-                break
-            result.put(m.group(1).toLowerCase(), m.group(2))
-        }
-        return result
+        if( stripBom(file ?: '').trim().startsWith('{') )
+            return [syntax: '{'] as Map<String,String>
+        return directiveLines(file).collectEntries(it -> {
+            final m = DIRECTIVE.matcher(it)
+            return m.matches() ? [(m.group(1).toLowerCase()): m.group(2)] : [:]
+        }) as Map<String,String>
+    }
+
+    static private List<String> directiveLines(String file) {
+        return stripBom(file ?: '').readLines().takeWhile(it -> DIRECTIVE.matcher(it).matches())
     }
 
     /**
      * Find the images a container file reads: the FROM images, and the images of COPY/ADD --from and RUN --mount
-     * options. The file is read the way BuildKit does: parser directives only at the top, comment and blank lines
+     * flags. The file is read the way BuildKit does: parser directives only at the top, comment and blank lines
      * dropped inside a continued line, and build arguments replaced by their default value, with the global ones
-     * for FROM and the stage ones for the options. A Wave build gets no build argument other than the automatic
+     * for FROM and the stage ones for the flags. A Wave build gets no build argument other than the automatic
      * platform ones, which are set from the target platform.
      *
      * This is a best-effort check: an image the build reads in another way, e.g. through a custom frontend or an
@@ -422,44 +420,23 @@ class ContainerHelper {
      * @return The image names; stage names are included
      */
     static List<String> containerFileImages(String file, boolean singularity, String platform=null) {
-        final result = new ArrayList<String>()
         if( !file )
-            return result
-        final content = stripBom(file)
+            return []
         if( singularity )
-            return singularityImages(content)
-
-        final directives = containerFileDirectives(content)
-        final escape = directives.get('escape') == '`' ? '`' : '\\'
-        final automatic = platformArgs(platform)
-        final global = new HashMap<String,String>(automatic)
-        Map<String,String> stage = null
-        for( String line : logicalLines(content, escape, directives.size()) ) {
-            final words = line.trim().split(/\s+/)
+            return singularityImages(stripBom(file))
+        final escape = containerFileDirectives(file).get('escape') == '`' ? '`' : '\\'
+        // the global scope first, then one scope per stage
+        final List<Map<String,String>> scopes = [platformArgs(platform)]
+        final result = new ArrayList<String>()
+        for( List<String> words : logicalLines(file, escape).collect(it -> it.trim().tokenize()) ) {
             final instruction = words[0].toUpperCase()
-            if( instruction == 'ARG' ) {
-                for( int i=1; i<words.length; i++ ) {
-                    final p = words[i].indexOf('=')
-                    final name = p>0 ? words[i].substring(0,p) : words[i]
-                    // an ARG without a value in a stage takes the global or automatic value
-                    final value = p>0 ? unquote(words[i].substring(p+1)) : (global.get(name) ?: automatic.get(name))
-                    if( value != null )
-                        (stage!=null ? stage : global).put(name, value)
-                }
+            if( instruction == 'ARG' )
+                scopes.last().putAll(argValues(words, scopes.first()))
+            if( instruction == 'FROM' ) {
+                result.add(expandArgs(fromImage(words), scopes.first()))
+                scopes.add(new HashMap<String,String>())
             }
-            else if( instruction == 'FROM' ) {
-                final image = words.drop(1).find(w -> !w.startsWith('--'))
-                result.add(image ? expandArgs(image, global) : '')
-                stage = new HashMap<String,String>()
-            }
-            // only the flags right after the instruction, e.g. 'COPY --from=x', 'ONBUILD RUN --mount=...':
-            // a '--from=' in the command that follows is the command's own
-            int i = instruction == 'ONBUILD' ? 2 : 1
-            for( ; i<words.length && words[i].startsWith('--'); i++ ) {
-                final m = FROM_OPTION.matcher(words[i])
-                if( m.find() )
-                    result.add(expandArgs(unquote(m.group(1) ?: m.group(2)), stage!=null ? stage : global))
-            }
+            result.addAll(flagImages(words).collect(it -> expandArgs(it, scopes.last())))
         }
         return result
     }
@@ -468,26 +445,46 @@ class ContainerHelper {
      * The logical lines of a Dockerfile: the parser directives at the top are skipped, comment and blank lines
      * are dropped, also inside a continued line, and continued lines are joined
      */
-    static private List<String> logicalLines(String file, String escape, int skip) {
-        final result = new ArrayList<String>()
-        StringBuilder current = null
-        final lines = file.readLines()
-        for( int i=skip; i<lines.size(); i++ ) {
-            final line = lines[i]
-            final trimmed = line.trim()
-            if( !trimmed || trimmed.startsWith('#') )
-                continue
-            final stripped = line.stripTrailing()
-            if( stripped.endsWith(escape) ) {
-                current = (current ?: new StringBuilder()).append(stripped, 0, stripped.length()-1).append(' ')
-                continue
-            }
-            result.add(current!=null ? current.append(line).toString() : line)
-            current = null
+    static private List<String> logicalLines(String file, String escape) {
+        final content = stripBom(file)
+        return content.readLines()
+                .drop(directiveLines(content).size())
+                .findAll(it -> it.trim() && !it.trim().startsWith('#'))
+                .collect(it -> it.stripTrailing())
+                .join('\n')
+                .replace(escape + '\n', ' ')
+                .readLines()
+    }
+
+    /**
+     * The values of an ARG instruction: its default, or for a name without one the global value
+     */
+    static private Map<String,String> argValues(List<String> words, Map<String,String> global) {
+        final Map<String,String> result = new HashMap<>()
+        for( String it : words.drop(1) ) {
+            final p = it.indexOf('=')
+            final value = p>0 ? unquote(it.substring(p+1)) : global.get(it)
+            if( value != null )
+                result.put(p>0 ? it.substring(0,p) : it, value)
         }
-        if( current != null )
-            result.add(current.toString())
         return result
+    }
+
+    static private String fromImage(List<String> words) {
+        return words.drop(1).find(it -> !it.startsWith('--')) ?: ''
+    }
+
+    /**
+     * The images of the flags right after the instruction, e.g. 'COPY --from=x' or 'ONBUILD RUN --mount=...':
+     * a '--from=' in the command that follows is the command's own
+     */
+    static private List<String> flagImages(List<String> words) {
+        return words.drop(words[0].equalsIgnoreCase('ONBUILD') ? 2 : 1)
+                .takeWhile(it -> it.startsWith('--'))
+                .findResults(it -> {
+                    final m = FROM_OPTION.matcher(it)
+                    return m.find() ? unquote(m.group(1) ?: m.group(2)) : null
+                }) as List<String>
     }
 
     /**
@@ -495,87 +492,51 @@ class ContainerHelper {
      * section, and gives one image
      */
     static private List<String> singularityImages(String file) {
-        final result = new ArrayList<String>()
-        Map<String,String> header = null
-        boolean inHeader = false
-        for( String line : file.readLines() ) {
-            if( line.trim().toLowerCase().startsWith('bootstrap:') ) {
-                addSingularityImage(header, result)
-                header = new HashMap<String,String>()
-                inHeader = true
-            }
-            else if( line.trim().startsWith('%') ) {
-                inHeader = false
-            }
-            final m = SINGULARITY_HEADER.matcher(line)
-            if( (inHeader || header==null) && m.find() ) {
-                // a header without 'Bootstrap:' starts at the first keyword
-                if( header==null ) {
-                    header = new HashMap<String,String>()
-                    inHeader = true
-                }
-                header.put(m.group(1).toLowerCase(), m.group(2))
-            }
-        }
-        addSingularityImage(header, result)
-        return result
+        return SINGULARITY_STAGE.split(file).toList()
+                .collect(it -> singularityImage(it.readLines().takeWhile(line -> !line.trim().startsWith('%'))))
+                .findAll() as List<String>
     }
 
-    static private void addSingularityImage(Map<String,String> header, List<String> result) {
-        String image = header?.get('from')
-        if( image == null )
-            return
-        // e.g. 'From: docker://ubuntu'
-        final p = image.indexOf('://')
-        if( p != -1 )
-            image = image.substring(p+3)
-        // the 'Registry' and 'Namespace' keywords say where the 'From' image comes from
-        if( header.get('namespace') )
-            image = header.get('namespace') + '/' + image
-        if( header.get('registry') )
-            image = header.get('registry') + '/' + image
-        result.add(image)
+    static private String singularityImage(List<String> header) {
+        final Map<String,String> keys = header.collectEntries(it -> {
+            final m = SINGULARITY_HEADER.matcher(it)
+            return m.find() ? [(m.group(1).toLowerCase()): m.group(2)] : [:]
+        }) as Map<String,String>
+        final from = keys.get('from')
+        if( !from )
+            return null
+        // e.g. 'From: docker://ubuntu'; the 'Registry' and 'Namespace' keywords say where it comes from
+        final image = from.contains('://') ? from.substring(from.indexOf('://')+3) : from
+        return [keys.get('registry'), keys.get('namespace'), image].findAll().join('/')
     }
 
     static private Map<String,String> platformArgs(String platform) {
-        final result = new HashMap<String,String>()
         if( !platform )
-            return result
+            return new HashMap<String,String>()
         // a multi-platform build is checked with its first platform: each one sets the same arguments
         final value = platform.tokenize(',')[0].trim()
         final parts = value.tokenize('/')
-        for( String prefix : ['TARGET', 'BUILD'] ) {
-            result.put(prefix + 'PLATFORM', value)
-            result.put(prefix + 'OS', parts[0])
-            if( parts.size()>1 ) result.put(prefix + 'ARCH', parts[1])
-            if( parts.size()>2 ) result.put(prefix + 'VARIANT', parts[2])
-        }
-        return result
+        final values = [PLATFORM: value, OS: parts[0], ARCH: parts[1], VARIANT: parts[2]].findAll(it -> it.value)
+        return ['TARGET', 'BUILD'].collectEntries(prefix -> values.collectEntries(it -> [(prefix + it.key): it.value])) as Map<String,String>
     }
 
     static private String stripBom(String value) {
-        return value.startsWith('\uFEFF') ? value.substring(1) : value
+        return value.startsWith('﻿') ? value.substring(1) : value
     }
 
     static private String unquote(String value) {
-        if( value.length()>=2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'")) )
-            return value.substring(1, value.length()-1)
-        return value
+        final quoted = value.length()>=2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'"))
+        return quoted ? value.substring(1, value.length()-1) : value
     }
 
     static protected String expandArgs(String value, Map<String,String> args) {
-        String result = value
         // a few rounds, for a default value that references another argument
-        for( int i=0; i<5 && result.contains('$'); i++ ) {
-            result = ARG_REF.matcher(result).replaceAll(m -> {
-                final name = m.group(1) ?: m.group(4)
-                final current = args.get(name)
-                final String replacement = m.group(2) == '-' ? (current ?: m.group(3))
-                        : m.group(2) == '+' ? (current ? m.group(3) : '')
-                        : (current ?: '')
-                return java.util.regex.Matcher.quoteReplacement(replacement)
-            })
-        }
-        return result
+        return (0..<5).inject(value, (String result, Integer i) -> !result.contains('$') ? result : ARG_REF.matcher(result).replaceAll(m -> {
+            final current = args.get(m.group(1) ?: m.group(4))
+            final String replacement = m.group(2) == '-' ? (current ?: m.group(3))
+                    : m.group(2) == '+' ? (current ? m.group(3) : '')
+                    : (current ?: '')
+            return java.util.regex.Matcher.quoteReplacement(replacement)
+        })) as String
     }
 }
