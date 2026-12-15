@@ -174,7 +174,14 @@ class ValidationServiceImpl implements ValidationService {
     }
 
     /**
-     * @return Why an image cannot be built on, or {@code null} when it can
+     * The rule shared by {@link #checkSourceImage} and {@link #checkLayerLocation}: a denied registry is never
+     * allowed, and an own registry only for an image of the public repository
+     *
+     * @param registry The registry host of the image e.g. {@code quay.io}
+     * @param image The image path in the registry, without tag or digest e.g. {@code user/image}
+     * @param denied The denied registries, see {@code wave.proxy.deny-registries}
+     * @param config The build config with Wave's own repositories, {@code null} when builds are disabled
+     * @return Why the image cannot be built on, to be appended to the image name, or {@code null} when it can
      */
     static protected String deniedSource(String registry, String image, List<String> denied, BuildConfig config) {
         if( ContainerCoordinates.isDeniedHost(registry, denied) )
@@ -185,6 +192,8 @@ class ValidationServiceImpl implements ValidationService {
     }
 
     /**
+     * @param registry A registry host, compared in its canonical form, see {@link ContainerCoordinates#normalizeHost}
+     * @param config The build config, {@code null} when builds are disabled
      * @return Whether the registry is the one of Wave's build, cache or public repository
      */
     static private boolean isOwnRegistry(String registry, BuildConfig config) {
@@ -207,15 +216,27 @@ class ValidationServiceImpl implements ValidationService {
         return name == canonical || name.startsWith(canonical + '/')
     }
 
+    /**
+     * @param registry A registry host e.g. {@code Quay.io.}
+     * @param image The image path in the registry e.g. {@code user/image}, or empty for the registry alone
+     * @return The repository name with the host in its canonical form e.g. {@code quay.io/user/image}
+     */
     static private String repositoryName(String registry, String image) {
         return ContainerCoordinates.normalizeHost(registry) + (image ? '/' + image : '')
     }
 
+    /**
+     * @param repository A repository name e.g. {@code quay.io/user/image}
+     * @return Its registry host, as written e.g. {@code quay.io}
+     */
     static private String registryOf(String repository) {
         final p = repository.indexOf('/')
         return p!=-1 ? repository.substring(0,p) : repository
     }
 
+    /**
+     * @return The coordinates of the image, or {@code null} when it is empty or cannot be parsed
+     */
     static private ContainerCoordinates parseOrNull(String image) {
         try {
             return image ? ContainerCoordinates.parse(image) : null
@@ -225,6 +246,9 @@ class ValidationServiceImpl implements ValidationService {
         }
     }
 
+    /**
+     * @return The route of a {@code docker://} location, or {@code null} when it cannot be parsed
+     */
     static private RoutePath routeOrNull(String location) {
         try {
             return RoutePath.parse(location)
