@@ -62,4 +62,24 @@ class MirrorRequestTest extends Specification {
         req.offsetId == 'utc'
     }
 
+    def 'should not render the registry credentials' () {
+        given:
+        def req = MirrorRequest.create(
+                'docker.io/foo:latest',
+                'quay.io/foo:latest',
+                'sha256:12345',
+                ContainerPlatform.DEFAULT,
+                Path.of('/workspace'),
+                '{"auths":{"quay.io":{"auth":"c2VjcmV0"}}}',
+                'sc-123',
+                Instant.now(),
+                'utc',
+                null
+        )
+
+        expect:
+        !req.toString().contains('c2VjcmV0')
+        req.toString().contains('quay.io/foo:latest')
+    }
+
 }

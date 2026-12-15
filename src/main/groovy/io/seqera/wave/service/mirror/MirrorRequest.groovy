@@ -32,7 +32,7 @@ import io.seqera.random.LongRndKey
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
-@ToString(includeNames = true, includePackage = false)
+@ToString(includeNames = true, includePackage = false, excludes = ['authJson'])
 @Canonical
 @CompileStatic
 class MirrorRequest {
