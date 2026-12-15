@@ -138,6 +138,11 @@ class RegistryHostGuardTest extends Specification {
                 'https://100.64.0.1/v2/',
                 'https://100.100.100.200/v2/',
                 'https://100.127.255.255/v2/',
+                'https://198.18.0.1/v2/',
+                'https://240.0.0.1/v2/',
+                'https://255.255.255.255/v2/',
+                'https://[64:ff9b::a00:1]/v2/',
+                'https://[2002:a00:1::]/v2/',
                 'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
         ]
     }
@@ -197,6 +202,9 @@ class RegistryHostGuardTest extends Specification {
                 // next to the shared address space 100.64.0.0/10
                 'https://100.63.255.255/v2/',
                 'https://100.128.0.1/v2/',
+                // next to the benchmarking range 198.18.0.0/15
+                'https://198.17.255.255/v2/',
+                'https://198.20.0.1/v2/',
         ]
     }
 
