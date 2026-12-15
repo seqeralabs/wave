@@ -951,10 +951,10 @@ class ContainerController {
                 ?: locations.findResult(it -> validationService.checkLayerLocation(it))
     }
 
-    // the default BuildKit Dockerfile frontend, with any tag or digest
     // a character left in an image name the scan could not fully read: a variable, a quote, an escape or a template
     static final private Pattern UNREAD_IMAGE = Pattern.compile('[$"\'\\\\{}]')
 
+    // the default BuildKit Dockerfile frontend, with any tag or digest
     static final private Pattern DOCKERFILE_FRONTEND = ~/^(docker\.io\/)?docker\/dockerfile([:@][A-Za-z0-9._:-]+)?$/
 
     /**

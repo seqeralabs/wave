@@ -371,9 +371,9 @@ class ContainerHelper {
     // a build argument reference: ${NAME}, ${NAME:-word}, ${NAME:+word} or $NAME
     static final private Pattern ARG_REF = ~/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?([-+])([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/
 
-    // the image of a COPY/ADD --from option, and of a RUN --mount option e.g. --mount=type=bind,from=image,target=/x.
+    // the image of a COPY/ADD --from flag, and of a RUN --mount flag e.g. --mount=type=bind,from=image,target=/x.
     // BuildKit reads the mount keys in any case
-    static final private Pattern FROM_OPTION = ~/(?i)(?:^|\s)--from=(\S+)|(?:^|\s)--mount=\S*?\bfrom=([^,\s]+)/
+    static final private Pattern FROM_OPTION = ~/(?i)^--from=(\S+)$|^--mount=\S*?\bfrom=([^,\s]+)/
 
     // a parser directive e.g. '# syntax=image' or '# escape=`'; BuildKit also reads '// syntax=image'
     static final private Pattern DIRECTIVE = ~/^[ \t]*(?:#|\/\/)[ \t]*([A-Za-z]+)[ \t]*=[ \t]*(\S*)[ \t]*$/
@@ -452,9 +452,14 @@ class ContainerHelper {
                 result.add(image ? expandArgs(image, global) : '')
                 stage = new HashMap<String,String>()
             }
-            final m = FROM_OPTION.matcher(line)
-            while( m.find() )
-                result.add(expandArgs(unquote(m.group(1) ?: m.group(2)), stage!=null ? stage : global))
+            // only the flags right after the instruction, e.g. 'COPY --from=x', 'ONBUILD RUN --mount=...':
+            // a '--from=' in the command that follows is the command's own
+            int i = instruction == 'ONBUILD' ? 2 : 1
+            for( ; i<words.length && words[i].startsWith('--'); i++ ) {
+                final m = FROM_OPTION.matcher(words[i])
+                if( m.find() )
+                    result.add(expandArgs(unquote(m.group(1) ?: m.group(2)), stage!=null ? stage : global))
+            }
         }
         return result
     }
@@ -472,7 +477,7 @@ class ContainerHelper {
             final trimmed = line.trim()
             if( !trimmed || trimmed.startsWith('#') )
                 continue
-            final stripped = line.replaceAll(/[ \t]+$/, '')
+            final stripped = line.stripTrailing()
             if( stripped.endsWith(escape) ) {
                 current = (current ?: new StringBuilder()).append(stripped, 0, stripped.length()-1).append(' ')
                 continue
@@ -485,20 +490,41 @@ class ContainerHelper {
         return result
     }
 
+    /**
+     * The images of a Singularity file: each stage starts with its own 'Bootstrap:' header, read up to its first
+     * section, and gives one image
+     */
     static private List<String> singularityImages(String file) {
         final result = new ArrayList<String>()
-        final header = new HashMap<String,String>()
+        Map<String,String> header = null
+        boolean inHeader = false
         for( String line : file.readLines() ) {
-            // the header ends with the first section
-            if( line.trim().startsWith('%') )
-                break
+            if( line.trim().toLowerCase().startsWith('bootstrap:') ) {
+                addSingularityImage(header, result)
+                header = new HashMap<String,String>()
+                inHeader = true
+            }
+            else if( line.trim().startsWith('%') ) {
+                inHeader = false
+            }
             final m = SINGULARITY_HEADER.matcher(line)
-            if( m.find() )
+            if( (inHeader || header==null) && m.find() ) {
+                // a header without 'Bootstrap:' starts at the first keyword
+                if( header==null ) {
+                    header = new HashMap<String,String>()
+                    inHeader = true
+                }
                 header.put(m.group(1).toLowerCase(), m.group(2))
+            }
         }
-        String image = header.get('from')
+        addSingularityImage(header, result)
+        return result
+    }
+
+    static private void addSingularityImage(Map<String,String> header, List<String> result) {
+        String image = header?.get('from')
         if( image == null )
-            return result
+            return
         // e.g. 'From: docker://ubuntu'
         final p = image.indexOf('://')
         if( p != -1 )
@@ -509,7 +535,6 @@ class ContainerHelper {
         if( header.get('registry') )
             image = header.get('registry') + '/' + image
         result.add(image)
-        return result
     }
 
     static private Map<String,String> platformArgs(String platform) {
@@ -529,7 +554,7 @@ class ContainerHelper {
     }
 
     static private String stripBom(String value) {
-        return value.startsWith('﻿') ? value.substring(1) : value
+        return value.startsWith('\uFEFF') ? value.substring(1) : value
     }
 
     static private String unquote(String value) {

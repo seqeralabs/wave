@@ -1408,6 +1408,10 @@ class ContainerHelperTest extends Specification {
         'singularity'           | true  | 'Bootstrap: docker\nFrom: private.cr.io/wave/build:x\n%post\n  echo hi\n'                 | ['private.cr.io/wave/build:x']
         'singularity scheme'    | true  | 'Bootstrap: docker\nFrom: docker://private.cr.io/wave/build:x\n'                          | ['private.cr.io/wave/build:x']
         'singularity registry'  | true  | 'Bootstrap: docker\nRegistry: private.cr.io\nNamespace: wave\nFrom: build:x\n'             | ['private.cr.io/wave/build:x']
+        'singularity stages'    | true  | 'Bootstrap: docker\nFrom: alpine\nStage: one\n%post\n  echo hi\nBootstrap: docker\nFrom: private.cr.io/wave/build:x\nStage: two\n%files from one\n  /a /a\n' | ['alpine', 'private.cr.io/wave/build:x']
+        'singularity post text' | true  | 'Bootstrap: docker\nFrom: alpine\n%post\n  echo From: private.cr.io/x:1\n'                | ['alpine']
+        'from in run command'   | false | 'FROM alpine\nRUN ./migrate --from="$OLD" --mount=x\n'                                    | ['alpine']
+        'onbuild flag'          | false | 'FROM alpine\nONBUILD RUN --mount=type=bind,from=private.cr.io/x:1 ls\n'                  | ['alpine', 'private.cr.io/x:1']
         'singularity template'  | true  | 'Bootstrap: docker\nFrom: {{ BASE }}\n%arguments\n  BASE=private.cr.io/wave/build:x\n'    | ['{{']
     }
 
