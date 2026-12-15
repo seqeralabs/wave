@@ -129,7 +129,7 @@ class ValidationServiceTest extends Specification {
                 defaultPublicRepository: 'community.wave.seqera.io/library')
 
         expect:
-        service.checkOwnRegistryImage(IMAGE) == (ALLOWED ? null : "Container image not allowed - offending value: '$IMAGE'")
+        service.checkOwnRegistryImage(IMAGE) == (ALLOWED ? null : "Container image not allowed - offending value: '$IMAGE' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead")
 
         where:
         IMAGE                                                           | ALLOWED
@@ -137,10 +137,11 @@ class ValidationServiceTest extends Specification {
         'ubuntu:latest'                                                 | true
         'quay.io/biocontainers/samtools:1.0'                            | true
         'community.wave.seqera.io/library/samtools:1.0'                 | true
-        // images Wave built
-        'private.cr.seqera.io/wave/build:abc123'                        | true
-        'private.cr.seqera.io/wave/build@sha256:6d1ef012b5674ad8a127ecfa9b5e6f5178d171b90ee462846974177fd9bdd39f' | true
-        'private.cr.seqera.io/wave/build/samtools:abc123'               | true
+        // images Wave built: their name is no key to them
+        'private.cr.seqera.io/wave/build:abc123'                        | false
+        'private.cr.seqera.io/wave/build@sha256:6d1ef012b5674ad8a127ecfa9b5e6f5178d171b90ee462846974177fd9bdd39f' | false
+        'private.cr.seqera.io/wave/build/samtools:abc123'               | false
+        'PRIVATE.CR.SEQERA.IO./wave/build:abc123'                       | false
         // anything else on Wave's registry
         'private.cr.seqera.io/wave/cache:abc123'                        | false
         'private.cr.seqera.io/wave/build-other:abc123'                  | false
@@ -154,7 +155,9 @@ class ValidationServiceTest extends Specification {
         'private.cr.seqera.io/wave/build/../../seqera/platform:latest'  | false
         // the public registry: only the public repository
         'community.wave.seqera.io/library:1.0'                          | true
+        'Community.Wave.Seqera.IO./library/samtools:1.0'                | true
         'community.wave.seqera.io/other/repo:1.0'                       | false
+        'community.wave.seqera.io/library/../other/repo:1.0'            | false
     }
 
     @Unroll

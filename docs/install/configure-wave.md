@@ -74,7 +74,7 @@ Build pods run user-supplied Dockerfiles. On a build-enabled deployment, apply a
 
 As of version 1.48.0, the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` are required to hold only images Wave builds. Wave reads images on these hosts with its own credentials, so it limits how requests can use them:
 
-- A container, mirror, or inspect request can name an image on these hosts only if it's in the build repository or the public repository, that is, an image Wave built. Listing the tags of the build and cache registries is refused.
+- A container, mirror, or inspect request, and the inspect page, can name an image on these hosts only if it's in the public repository. An image of the build repository can't be named: send the request that built it instead, which returns the existing image when it's already built. Listing the tags of the build and cache registries is refused.
 - No request can build on an image of these hosts, other than an image of the public repository. This covers the base and mamba images of package builds, `containerIncludes`, `docker://` layer and build context locations, the source of a mirror, a frozen container image, and the images a container file reads (`FROM`, `COPY --from`, `RUN --mount=from=`). The `wave.build.condasplit-image` is exempt.
 - No request can use a registry in `wave.proxy.deny-registries` in any of these places.
 

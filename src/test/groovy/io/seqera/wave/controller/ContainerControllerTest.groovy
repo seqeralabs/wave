@@ -729,16 +729,23 @@ class ContainerControllerTest extends Specification {
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/seqera/platform:latest'))
         then:
         err = thrown(BadRequestException)
-        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/seqera/platform:latest'"
+        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/seqera/platform:latest' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead"
 
         when: 'a mirror request is checked too'
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/seqera/platform:latest', mirror: true, buildRepository: 'quay.io/foo'))
         then:
         err = thrown(BadRequestException)
-        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/seqera/platform:latest'"
+        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/seqera/platform:latest' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead"
 
-        when:
+        when: 'an image Wave built is not requested by name'
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc123'))
+        then:
+        err = thrown(BadRequestException)
+        err.message == "Container image not allowed - offending value: 'private.cr.seqera.io/wave/build:abc123' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead"
+
+        when: 'an image of the public repository is'
+        validation.@buildConfig = new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultCacheRepository: 'private.cr.seqera.io/wave/cache', defaultPublicRepository: 'community.wave.seqera.io/library')
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'community.wave.seqera.io/library/samtools:1.21--abc123'))
         then:
         noExceptionThrown()
     }

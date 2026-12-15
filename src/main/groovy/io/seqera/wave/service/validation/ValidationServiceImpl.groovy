@@ -114,8 +114,9 @@ class ValidationServiceImpl implements ValidationService {
 
     /**
      * Wave reads its own build, cache and public registries with its own credentials, whoever the caller is
-     * (see RegistryCredentialsProviderImpl). An image on them is therefore allowed only in the build or the
-     * public repository, i.e. an image Wave built.
+     * (see RegistryCredentialsProviderImpl). So a request may name an image on them only in the public repository,
+     * whose images anyone may pull. An image of the build repository is reached by sending the request that
+     * builds it, never by its name: the name is shown in logs and pages, so it can't grant access to the image.
      *
      * @param image The container image requested by the caller
      * @return An error message when the image is not allowed, or {@code null} otherwise
@@ -126,12 +127,9 @@ class ValidationServiceImpl implements ValidationService {
         final coords = buildConfig ? parseOrNull(image) : null
         if( coords == null || !isOwnRegistry(coords.registry, buildConfig) )
             return null
-        // an image Wave built: '<build repo>:<tag>', '<build repo>/<name>:<tag>' (the 'imageSuffix' name strategy)
-        // or '<public repo>/<name>:<tag>'
-        final name = repositoryName(coords.registry, coords.image)
-        return inRepository(name, buildConfig.defaultBuildRepository) || inRepository(name, buildConfig.defaultPublicRepository)
+        return inRepository(repositoryName(coords.registry, coords.image), buildConfig.defaultPublicRepository)
                 ? null
-                : "Container image not allowed - offending value: '$image'"
+                : "Container image not allowed - offending value: '$image' - images on Wave's registries can't be requested by name, send the container file or packages they are built from instead"
     }
 
     /**
