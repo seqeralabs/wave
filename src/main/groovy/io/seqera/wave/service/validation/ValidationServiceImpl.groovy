@@ -137,9 +137,7 @@ class ValidationServiceImpl implements ValidationService {
             return null
         // an image Wave built: '<build repo>:<tag>', '<build repo>/<name>:<tag>' (the 'imageSuffix' name strategy)
         // or '<public repo>/<name>:<tag>'
-        // a '.' or '..' segment could leave the repository
-        final segments = coords.image.tokenize('/')
-        if( !segments.contains('.') && !segments.contains('..') && (inRepository(coords, buildRepo) || inRepository(coords, publicRepo)) )
+        if( inRepository(coords, buildRepo) || inRepository(coords, publicRepo) )
             return null
         return "Container image not allowed - offending value: '$image'"
     }
@@ -203,9 +201,8 @@ class ValidationServiceImpl implements ValidationService {
                 .any(it -> it && ContainerCoordinates.normalizeHost(registryOf(it))==ContainerCoordinates.normalizeHost(registry))
         if( !ownRegistry )
             return null
-        // the public repository holds the images anyone may pull; a '.' or '..' segment could leave it
-        final segments = image.tokenize('/')
-        if( !segments.contains('.') && !segments.contains('..') && inRepository(ContainerCoordinates.normalizeHost(registry) + '/' + image, buildConfig.defaultPublicRepository) )
+        // the public repository holds the images anyone may pull
+        if( inRepository(ContainerCoordinates.normalizeHost(registry) + '/' + image, buildConfig.defaultPublicRepository) )
             return null
         return "is on a registry Wave builds to and cannot be used to build another image - use an image from another registry"
     }
@@ -224,7 +221,9 @@ class ValidationServiceImpl implements ValidationService {
      * @param repo A configured repository e.g. {@code wave.build.repo}
      */
     static private boolean inRepository(String name, String repo) {
-        if( !repo )
+        // a '.' or '..' segment could leave the repository
+        final segments = name.tokenize('/')
+        if( !repo || segments.contains('.') || segments.contains('..') )
             return false
         final registry = registryOf(repo)
         final canonical = ContainerCoordinates.normalizeHost(registry) + repo.substring(registry.length())
