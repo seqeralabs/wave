@@ -1429,5 +1429,10 @@ class ContainerHelperTest extends Specification {
         'after a comment'   | '# hello\n# syntax=foo:1\nFROM alpine\n'          | [:]
         'after a blank'     | '\n# syntax=foo:1\nFROM alpine\n'                 | [:]
         'json'              | '{"syntax": "foo:1"}'                             | [syntax: '{']
+        'syntax with args'  | '# syntax=foo/frontend:1 --opt x\nFROM alpine\n' | [syntax: 'foo/frontend:1']
+        'digit in key'      | '# k8s=x\n# syntax=foo:1\nFROM alpine\n'         | [:]
+        'unknown key'       | '# foo=bar\n# escape=`\nFROM alpine\n'           | [:]
+        'check key'         | '# check=skip=all\n# syntax=foo:1\nFROM alpine\n' | [check: 'skip=all', syntax: 'foo:1']
+        'after a shebang'   | '#!/usr/bin/env x\n# syntax=foo:1\n# escape=`\nFROM alpine\n' | [syntax: 'foo:1']
     }
 }

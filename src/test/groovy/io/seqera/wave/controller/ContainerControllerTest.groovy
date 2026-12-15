@@ -832,6 +832,22 @@ class ContainerControllerTest extends Specification {
         controller.checkContainerFileImages('Bootstrap: docker\nFrom: {{ BASE }}\n', true, 'linux/amd64')
         then:
         thrown(BadRequestException)
+
+        when: 'a custom frontend with arguments'
+        controller.checkContainerFileImages('# syntax=docker.io/someone/frontend:1 --opt x\nFROM alpine\n', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'a custom frontend after a shebang'
+        controller.checkContainerFileImages('#!/usr/bin/env x\n# syntax=docker.io/someone/frontend:1\nFROM alpine\n', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'an escape character left in an image name'
+        controller.checkContainerFileImages('# escape=`\nFROM private.cr.seqera.io`/wave/build:x\n', false, 'linux/amd64')
+        then:
+        def err = thrown(BadRequestException)
+        err.message == "Invalid container image name in container file - offending value: 'private.cr.seqera.io`/wave/build:x'"
     }
 
     def 'should allow a request that builds on public images' () {

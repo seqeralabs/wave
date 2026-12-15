@@ -376,7 +376,10 @@ class ContainerHelper {
     static final private Pattern FROM_OPTION = ~/(?i)^--from=(\S+)$|^--mount=\S*?\bfrom=([^,\s]+)/
 
     // a parser directive e.g. '# syntax=image' or '# escape=`'; BuildKit also reads '// syntax=image'
-    static final private Pattern DIRECTIVE = ~/^[ \t]*(?:#|\/\/)[ \t]*([A-Za-z]+)[ \t]*=[ \t]*(\S*)[ \t]*$/
+    static final private Pattern DIRECTIVE = ~/^[ \t]*(?:#|\/\/)[ \t]*([A-Za-z][A-Za-z0-9]*)[ \t]*=[ \t]*(.+?)[ \t]*$/
+
+    // the parser directives BuildKit knows: it stops reading directives at any other key
+    static final private List<String> DIRECTIVE_KEYS = ['syntax', 'escape', 'check']
 
     // a Singularity header keyword that sets the image or the registry it comes from
     static final private Pattern SINGULARITY_HEADER = ~/(?i)^[ \t]*(From|Registry|Namespace):[ \t]*(\S+)/
@@ -386,27 +389,49 @@ class ContainerHelper {
 
     /**
      * The parser directives of a container file: BuildKit reads them only from the lines at the top of the file,
-     * before any comment, blank line or instruction. A JSON file gets '{' as its 'syntax', since BuildKit reads
-     * its frontend from it.
+     * before any comment, blank line, instruction or unknown directive. A JSON file gets '{' as its 'syntax',
+     * since BuildKit reads its frontend from it. Like BuildKit, the 'syntax' is its first word, and is also read
+     * after a shebang ({@code #!}) first line, which ends the directives for the rest of the file.
      *
      * @param file The container file content, optionally starting with a byte order mark
      * @return The directives by lower case name e.g. {@code [syntax: 'docker/dockerfile:1', escape: '`']},
      *      empty when there is none
      */
     static Map<String,String> containerFileDirectives(String file) {
-        if( stripBom(file ?: '').trim().startsWith('{') )
+        final lines = stripBom(file ?: '').readLines()
+        if( lines.join('\n').trim().startsWith('{') )
             return [syntax: '{'] as Map<String,String>
-        return directiveLines(file).collectEntries(it -> {
-            final m = DIRECTIVE.matcher(it)
-            return m.matches() ? [(m.group(1).toLowerCase()): m.group(2)] : [:]
-        }) as Map<String,String>
+        final result = directives(lines)
+        // BuildKit skips a shebang line only when it looks for the frontend
+        if( lines && lines[0].startsWith('#!') )
+            result.putAll(directives(lines.drop(1)).subMap(['syntax']))
+        return result
+    }
+
+    /**
+     * @param lines The lines of a container file
+     * @return The directives of the leading lines, by lower case name
+     */
+    static private Map<String,String> directives(List<String> lines) {
+        return lines.collect(it -> directive(it)).takeWhile(it -> it != null)
+                .collectEntries(it -> [(it[0]): it[0]=='syntax' ? it[1].tokenize(' \t')[0] : it[1]]) as Map<String,String>
+    }
+
+    /**
+     * @return The name, in lower case, and the value of a directive BuildKit knows, or {@code null} when the
+     *      line is not one
+     */
+    static private List<String> directive(String line) {
+        final m = DIRECTIVE.matcher(line)
+        final key = m.matches() ? m.group(1).toLowerCase() : null
+        return key in DIRECTIVE_KEYS ? [key, m.group(2)] : null
     }
 
     /**
      * @return The parser directive lines at the top of the file, up to the first line that is not one
      */
     static private List<String> directiveLines(String file) {
-        return stripBom(file ?: '').readLines().takeWhile(it -> DIRECTIVE.matcher(it).matches())
+        return stripBom(file ?: '').readLines().takeWhile(it -> directive(it) != null)
     }
 
     /**
