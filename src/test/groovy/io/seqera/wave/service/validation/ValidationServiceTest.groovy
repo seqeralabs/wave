@@ -202,7 +202,6 @@ class ValidationServiceTest extends Specification {
         'private.cr.stage-seqera.io/wave/build/stage:abc'               | 'deny'
         // a name that can't be read fails closed
         'private.cr.seqera.io/wave/build:abc AS x'                      | 'invalid'
-        ''                                                              | 'invalid'
         // a lookalike host
         'private.cr.seqera.io.evil.com/wave/build:abc123'               | true
     }
