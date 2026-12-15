@@ -774,6 +774,25 @@ class ContainerControllerTest extends Specification {
         'mirror source'     | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', mirror: true, buildRepository: 'quay.io/foo')
     }
 
+    def 'should reject a container file that reads an image of Wave own registries' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        def buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                defaultPublicRepository: 'community.wave.seqera.io/library',
+                buildWorkspace: '/some/wsp')
+        validation.@buildConfig = buildConfig
+        def controller = new ContainerController(validationService: validation, buildConfig: buildConfig, inspectService: Mock(ContainerInspectServiceImpl))
+
+        when:
+        def file = 'ARG BASE=private.cr.seqera.io/wave/build:abc\nFROM $BASE\nRUN echo hi\n'
+        controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
+        then:
+        def err = thrown(BadRequestException)
+        err.message == "Container image not allowed as a source image - offending value: 'private.cr.seqera.io/wave/build:abc'"
+    }
+
     def 'should allow a request that builds on public images' () {
         given:
         def validation = new ValidationServiceImpl()

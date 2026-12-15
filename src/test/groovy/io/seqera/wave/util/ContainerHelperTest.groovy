@@ -1370,4 +1370,30 @@ class ContainerHelperTest extends Specification {
         ContainerHelper.makeMultiPlatformContainerId(containerFile, null, repo, null, null) == '19bc00e2e889a343'
     }
 
+    @Unroll
+    def 'should find the images a container file reads: #DESC' () {
+        expect:
+        ContainerHelper.containerFileImages(FILE, SING) == EXPECTED
+
+        where:
+        DESC                    | SING  | FILE                                                                                      | EXPECTED
+        'none'                  | false | null                                                                                      | []
+        'from'                  | false | 'FROM ubuntu:24.04\nRUN echo hi\n'                                                        | ['ubuntu:24.04']
+        'platform and stage'    | false | 'FROM --platform=$BUILDPLATFORM golang:1.22 AS build\nFROM alpine\nCOPY --from=build /x /x\n' | ['golang:1.22', 'alpine', 'build']
+        'lower case'            | false | 'from quay.io/foo/bar:1\n'                                                                | ['quay.io/foo/bar:1']
+        'copy from image'       | false | 'FROM alpine\nCOPY --from=private.cr.io/wave/build:abc /a /a\n'                          | ['alpine', 'private.cr.io/wave/build:abc']
+        'add from image'        | false | 'FROM alpine\nADD --chown=1 --from="private.cr.io/x:1" /a /a\n'                          | ['alpine', 'private.cr.io/x:1']
+        'run mount'             | false | 'FROM alpine\nRUN --mount=type=bind,from=private.cr.io/x:1,target=/m cat /m/f\n'         | ['alpine', 'private.cr.io/x:1']
+        'onbuild'               | false | 'FROM alpine\nONBUILD COPY --from=private.cr.io/x:1 /a /a\n'                              | ['alpine', 'private.cr.io/x:1']
+        'arg default'           | false | 'ARG BASE=private.cr.io/wave/build:abc\nFROM $BASE\n'                                     | ['private.cr.io/wave/build:abc']
+        'arg braces quoted'     | false | 'ARG REG="private.cr.io"\nARG TAG=abc\nFROM ${REG}/wave/build:${TAG}\n'                   | ['private.cr.io/wave/build:abc']
+        'arg split'             | false | 'ARG A=private.cr\nARG B=.io\nFROM ${A}${B}/wave/build:x\n'                                | ['private.cr.io/wave/build:x']
+        'arg fallback'          | false | 'FROM ${BASE:-private.cr.io/wave/build:x}\n'                                              | ['private.cr.io/wave/build:x']
+        'arg nested'            | false | 'ARG R=private.cr.io\nARG BASE=$R/wave/build:x\nFROM $BASE\n'                             | ['private.cr.io/wave/build:x']
+        'continued line'        | false | 'FROM \\\n  private.cr.io/wave/build:x\n'                                                  | ['private.cr.io/wave/build:x']
+        'escape directive'      | false | '# escape=`\nFROM `\n  private.cr.io/wave/build:x\n'                                      | ['private.cr.io/wave/build:x']
+        'syntax directive'      | false | '# syntax=private.cr.io/frontend:1\nFROM alpine\n'                                        | ['private.cr.io/frontend:1', 'alpine']
+        'comment'               | false | '# FROM private.cr.io/wave/build:x\nFROM alpine\n'                                        | ['alpine']
+        'singularity'           | true  | 'Bootstrap: docker\nFrom: private.cr.io/wave/build:x\n%post\n  echo hi\n'                 | ['private.cr.io/wave/build:x']
+    }
 }

@@ -102,6 +102,7 @@ import static io.seqera.wave.service.builder.BuildFormat.DOCKER
 import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
 import static io.seqera.service.pairing.PairingService.TOWER_SERVICE
 import static io.seqera.wave.util.ContainerHelper.checkContainerSpec
+import static io.seqera.wave.util.ContainerHelper.containerFileImages
 import static io.seqera.wave.util.ContainerHelper.condaFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.containerFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.decodeBase64OrFail
@@ -547,6 +548,11 @@ class ContainerController {
                 && buildConfig.isCommunityRepo(buildRepository) ? ImageNameStrategy.imageSuffix : req.nameStrategy
 
         checkContainerSpec(containerSpec)
+        // the images a container file reads come with Wave's credentials when they are on its own registries
+        for( String it : containerFileImages(containerSpec, format==SINGULARITY) ) {
+            final msg = validationService.checkSourceImage(it)
+            if( msg ) throw new BadRequestException(msg)
+        }
 
         // create a unique digest to identify the build req
         // resolved before the id: a private build hashes its tenant, so the two cannot disagree

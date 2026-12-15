@@ -367,4 +367,86 @@ class ContainerHelper {
                 throw new BadRequestException("Provided container file is not allowed - it decodes encoded content and runs it in the same command (error code: 103)")
         }
     }
+
+    // a build argument reference: ${NAME}, ${NAME:-word}, ${NAME:+word} or $NAME
+    static final private Pattern ARG_REF = ~/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?([-+])([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/
+
+    // the image of a COPY/ADD --from option, and of a RUN --mount option e.g. --mount=type=bind,from=image,target=/x
+    static final private Pattern FROM_OPTION = ~/(?:^|\s)--from=(\S+)|(?:^|\s)--mount=\S*?\bfrom=([^,\s]+)/
+
+    /**
+     * Find the images a container file reads: the FROM images, the images of COPY/ADD --from and RUN --mount
+     * options, and the frontend of a {@code # syntax} directive. Build arguments are replaced by their default
+     * value, since a Wave build gets no build argument, so {@code ARG BASE=image} then {@code FROM $BASE} is
+     * found too. This is a best-effort check: an image the build reads in another way is not found.
+     *
+     * @param file The container file content
+     * @param singularity Whether it is a Singularity definition file
+     * @return The image names, as written after replacing the build arguments; stage names are included
+     */
+    static List<String> containerFileImages(String file, boolean singularity) {
+        final result = new ArrayList<String>()
+        if( !file )
+            return result
+        if( singularity ) {
+            for( String line : file.readLines() ) {
+                final m = line =~ /(?i)^\s*From:\s*(\S+)/
+                if( m.find() )
+                    result.add(m.group(1))
+            }
+            return result
+        }
+        final syntax = file =~ /(?im)^\s*#\s*syntax\s*=\s*(\S+)/
+        while( syntax.find() )
+            result.add(syntax.group(1))
+        // join continued lines, with the escape character set by the parser directive
+        final escape = (file =~ /(?im)^\s*#\s*escape\s*=\s*`/).find() ? '`' : '\\'
+        final logical = file.replaceAll(Pattern.quote(escape) + /[ \t]*\r?\n/, ' ')
+        final args = new HashMap<String,String>()
+        for( String it : logical.readLines() ) {
+            final line = it.trim()
+            if( !line || line.startsWith('#') )
+                continue
+            final words = line.split(/\s+/)
+            final instruction = words[0].toUpperCase()
+            if( instruction == 'ARG' ) {
+                for( int i=1; i<words.length; i++ ) {
+                    final p = words[i].indexOf('=')
+                    if( p>0 )
+                        args.put(words[i].substring(0,p), unquote(words[i].substring(p+1)))
+                }
+            }
+            else if( instruction == 'FROM' ) {
+                final image = words.drop(1).find(w -> !w.startsWith('--'))
+                if( image )
+                    result.add(expandArgs(image, args))
+            }
+            final m = FROM_OPTION.matcher(line)
+            while( m.find() )
+                result.add(expandArgs(unquote(m.group(1) ?: m.group(2)), args))
+        }
+        return result
+    }
+
+    static private String unquote(String value) {
+        if( value.length()>=2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'")) )
+            return value.substring(1, value.length()-1)
+        return value
+    }
+
+    static protected String expandArgs(String value, Map<String,String> args) {
+        String result = value
+        // a few rounds, for a default value that references another argument
+        for( int i=0; i<5 && result.contains('$'); i++ ) {
+            result = ARG_REF.matcher(result).replaceAll(m -> {
+                final name = m.group(1) ?: m.group(4)
+                final current = args.get(name)
+                final String replacement = m.group(2) == '-' ? (current ?: m.group(3))
+                        : m.group(2) == '+' ? (current ? m.group(3) : '')
+                        : (current ?: '')
+                return java.util.regex.Matcher.quoteReplacement(replacement)
+            })
+        }
+        return result
+    }
 }
