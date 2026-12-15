@@ -148,6 +148,10 @@ class ValidationServiceTest extends Specification {
         'private.cr.seqera.io/foo'                                      | false
         // a bare registry name: no repository
         'private.cr.seqera.io'                                          | false
+        // other spellings of the host, and a '..' segment out of the build repository
+        'private.cr.seqera.io./seqera/platform:latest'                  | false
+        'PRIVATE.CR.SEQERA.IO:443/seqera/platform:latest'               | false
+        'private.cr.seqera.io/wave/build/../../seqera/platform:latest'  | false
         // the public registry: only the public repository
         'community.wave.seqera.io/library:1.0'                          | true
         'community.wave.seqera.io/other/repo:1.0'                       | false
@@ -164,7 +168,10 @@ class ValidationServiceTest extends Specification {
         service.@denyRegistries = ['169.254.169.254', ' private.cr.stage-seqera.io ']
 
         expect:
-        service.checkSourceImage(IMAGE) == (ALLOWED ? null : "Container image not allowed as a source image - offending value: '$IMAGE'")
+        service.checkSourceImage(IMAGE) == (ALLOWED==true ? null
+                : ALLOWED=='deny' ? "Container image '$IMAGE' is on a registry that is not allowed"
+                : ALLOWED=='invalid' ? "Invalid container image name - offending value: '$IMAGE'"
+                : "Container image '$IMAGE' is on a registry Wave builds to and cannot be used to build another image - use an image from another registry")
 
         where:
         IMAGE                                                           | ALLOWED
@@ -185,9 +192,15 @@ class ValidationServiceTest extends Specification {
         // the public registry outside the public repository
         'community.wave.seqera.io/other/repo:1.0'                       | false
         'COMMUNITY.wave.seqera.io/library/samtools:1.0'                 | true
-        // denied registries
-        '169.254.169.254/foo:1'                                         | false
-        'private.cr.stage-seqera.io/wave/build/stage:abc'               | false
+        // the public repository can't be left with a '.' or '..' segment
+        'community.wave.seqera.io/library/../other/repo:1.0'           | false
+        // denied registries, on any port
+        '169.254.169.254/foo:1'                                         | 'deny'
+        '169.254.169.254:80/foo:1'                                      | 'deny'
+        'private.cr.stage-seqera.io/wave/build/stage:abc'               | 'deny'
+        // a name that can't be read fails closed
+        'private.cr.seqera.io/wave/build:abc AS x'                      | 'invalid'
+        ''                                                              | 'invalid'
         // a lookalike host
         'private.cr.seqera.io.evil.com/wave/build:abc123'               | true
     }
@@ -211,7 +224,7 @@ class ValidationServiceTest extends Specification {
         'data:aGVsbG8='                                                             | null
         'docker://quay.io/v2/foo/bar/blobs/sha256:' + 'a'*64                        | null
         'docker://community.wave.seqera.io/v2/library/foo/blobs/sha256:' + 'a'*64   | null
-        'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' + 'a'*64        | "Container layer location not allowed - offending value: 'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:${'a'*64}'"
+        'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' + 'a'*64        | "Container layer location 'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:${'a'*64}' is on a registry Wave builds to and cannot be used to build another image - use an image from another registry"
         'docker://foo'                                                              | "Invalid container layer location - offending value: 'docker://foo'"
     }
 }

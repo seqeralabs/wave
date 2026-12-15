@@ -43,7 +43,6 @@ import io.micronaut.security.authentication.AuthorizationException
 import io.micronaut.security.rules.SecurityRule
 import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
-import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.api.ContainerStatusResponse
 import io.seqera.wave.api.ImageNameStrategy
 import io.seqera.wave.api.PackagesSpec
@@ -924,14 +923,16 @@ class ContainerController {
     /**
      * Wave reads the images a request builds on with its own credentials when they are on its own registries.
      * So no request may build on them: the base image of a package build, an included image, a {@code docker://}
-     * layer, the source of a mirror, or the container image when it's frozen or extended with a container config.
-     * Pulling an image Wave built is still allowed, see {@link ValidationService#checkOwnRegistryImage(java.lang.String)}.
+     * layer or build context, the source of a mirror, or the container image when it's frozen.
+     * Pulling an image Wave built is still allowed, see {@link ValidationService#checkOwnRegistryImage(java.lang.String)},
+     * and so is extending it with a container config without freeze (e.g. the Fusion layer): the augmented image
+     * serves the same base layers as a plain pull.
      *
      * @return An error message for the first image not allowed, or {@code null} when there is none
      */
     protected String findInvalidSourceImage(SubmitContainerTokenRequest req) {
         final images = new ArrayList<String>()
-        if( req.mirror || req.freeze || (req.containerConfig && !req.containerConfig.empty()) || req.containerIncludes )
+        if( req.mirror || req.freeze )
             images.add(req.containerImage)
         if( req.containerIncludes )
             images.addAll(req.containerIncludes)
@@ -946,8 +947,10 @@ class ContainerController {
             final msg = validationService.checkSourceImage(it)
             if( msg ) return msg
         }
-        for( ContainerLayer it : req.containerConfig?.layers ) {
-            final msg = validationService.checkLayerLocation(it.location)
+        final locations = (req.containerConfig?.layers ?: []).collect(it -> it.location)
+        locations.add(req.buildContext?.location)
+        for( String it : locations ) {
+            final msg = validationService.checkLayerLocation(it)
             if( msg ) return msg
         }
         return null

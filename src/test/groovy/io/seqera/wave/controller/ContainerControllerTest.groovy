@@ -33,6 +33,7 @@ import io.micronaut.http.client.annotation.Client
 import io.micronaut.http.server.util.HttpClientAddressResolver
 import io.micronaut.test.annotation.MockBean
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import io.seqera.wave.api.BuildContext
 import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
 import io.seqera.wave.api.ContainerLayer
@@ -769,7 +770,7 @@ class ContainerControllerTest extends Specification {
         'denied host'       | '169.254.169.254/foo:1'                           | new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['jq'], condaOpts: new CondaOpts(baseImage: '169.254.169.254/foo:1')))
         'docker:// layer'   | 'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' | new SubmitContainerTokenRequest(containerImage: 'ubuntu:24.04', containerConfig: new ContainerConfig(layers: [new ContainerLayer('docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' + 'a'*64, 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)]))
         'frozen image'      | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', freeze: true, buildRepository: 'quay.io/foo/bar')
-        'extended image'    | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', containerConfig: new ContainerConfig(env: ['FOO=1']))
+        'build context'     | 'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' | new SubmitContainerTokenRequest(containerFile: 'RlJPTSB1YnVudHU=', buildContext: BuildContext.of(new ContainerLayer('docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' + 'a'*64, 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)))
         'mirror source'     | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', mirror: true, buildRepository: 'quay.io/foo')
     }
 
@@ -784,6 +785,11 @@ class ContainerControllerTest extends Specification {
 
         when: 'pulling an image Wave built is still allowed'
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc'))
+        then:
+        noExceptionThrown()
+
+        when: 'and extending it without freeze, e.g. with the Fusion layer'
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', containerConfig: new ContainerConfig(env: ['FOO=1'], layers: [new ContainerLayer('https://fusionfs.seqera.io/releases/pkg/2/fusion.tar.gz', 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)])))
         then:
         noExceptionThrown()
 

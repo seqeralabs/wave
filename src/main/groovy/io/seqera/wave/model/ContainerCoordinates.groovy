@@ -101,6 +101,41 @@ class ContainerCoordinates implements ContainerPath {
         return new ContainerCoordinates(scheme, reg, image, ref)
     }
 
+    /**
+     * A registry host in a canonical form, so each spelling of a host compares equal: lower case, without
+     * the trailing dot of a fully qualified name and without the default HTTPS port
+     *
+     * @param host The registry host, optionally with a port e.g. {@code quay.io} or {@code localhost:5000}
+     * @return The canonical host
+     */
+    static String normalizeHost(String host) {
+        if( !host )
+            return host
+        String result = host.trim().toLowerCase()
+        if( result.endsWith(':443') )
+            result = result.substring(0, result.length()-4)
+        while( result.endsWith('.') )
+            result = result.substring(0, result.length()-1)
+        return result
+    }
+
+    /**
+     * Check a registry against a list of denied hosts e.g. {@code wave.proxy.deny-registries}.
+     * The port is ignored: a denied host is denied on any port
+     */
+    static boolean isDeniedHost(String registry, Collection<String> denied) {
+        if( !registry || !denied )
+            return false
+        final host = hostName(normalizeHost(registry))
+        return denied.any(it -> it && hostName(normalizeHost(it))==host)
+    }
+
+    static private String hostName(String host) {
+        // an IPv6 address in brackets keeps its colons
+        final p = host.lastIndexOf(':')
+        return p!=-1 && p>host.lastIndexOf(']') ? host.substring(0,p) : host
+    }
+
     static boolean isValidRegistry(String name) {
         if( !name || URI_DELIMITERS.matcher(name).find() )
             return false
