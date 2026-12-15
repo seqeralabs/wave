@@ -59,6 +59,9 @@ micronaut:
       stream-client:
         read-timeout: '30s'
         read-idle-timeout: '120s'
+        # the blob is streamed only after the registry answered the same request without a redirect,
+        # so a redirect here is unexpected and could point Wave to an internal host
+        follow-redirects: false
   security:
     enabled: true
     intercept-url-map:
