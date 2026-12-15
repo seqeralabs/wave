@@ -102,6 +102,7 @@ import static io.seqera.wave.service.builder.BuildFormat.DOCKER
 import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
 import static io.seqera.service.pairing.PairingService.TOWER_SERVICE
 import static io.seqera.wave.util.ContainerHelper.checkContainerSpec
+import static io.seqera.wave.util.ContainerHelper.containerFileDirectives
 import static io.seqera.wave.util.ContainerHelper.containerFileImages
 import static io.seqera.wave.util.ContainerHelper.condaFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.containerFileFromRequest
@@ -528,6 +529,8 @@ class ContainerController {
         final condaContent = condaFileFromRequest(req)
         final format = req.formatSingularity() ? SINGULARITY : DOCKER
         final platform = ContainerPlatform.parseOrDefault(req.containerPlatform)
+        // before the credentials lookup below, which reads the registry of each image in the file
+        checkContainerFileImages(containerSpec, format==SINGULARITY, platform.toString())
         final buildRepository = targetRepo( req.buildRepository ?: (req.freeze && buildConfig.defaultPublicRepository
                 ? buildConfig.defaultPublicRepository
                 : buildConfig.defaultBuildRepository), req.nameStrategy)
@@ -548,11 +551,6 @@ class ContainerController {
                 && buildConfig.isCommunityRepo(buildRepository) ? ImageNameStrategy.imageSuffix : req.nameStrategy
 
         checkContainerSpec(containerSpec)
-        // the images a container file reads come with Wave's credentials when they are on its own registries
-        for( String it : containerFileImages(containerSpec, format==SINGULARITY) ) {
-            final msg = validationService.checkSourceImage(it)
-            if( msg ) throw new BadRequestException(msg)
-        }
 
         // create a unique digest to identify the build req
         // resolved before the id: a private build hashes its tenant, so the two cannot disagree
@@ -951,6 +949,34 @@ class ContainerController {
         locations.add(req.buildContext?.location)
         return images.findResult(it -> validationService.checkSourceImage(it))
                 ?: locations.findResult(it -> validationService.checkLayerLocation(it))
+    }
+
+    // the default BuildKit Dockerfile frontend, with any tag or digest
+    // a character left in an image name the scan could not fully read: a variable, a quote, an escape or a template
+    static final private Pattern UNREAD_IMAGE = Pattern.compile('[$"\'\\\\{}]')
+
+    static final private Pattern DOCKERFILE_FRONTEND = ~/^(docker\.io\/)?docker\/dockerfile([:@][A-Za-z0-9._:-]+)?$/
+
+    /**
+     * A build reads the images of its container file with Wave's credentials when they are on Wave's own registries,
+     * so they follow the same rule as the images a request builds on. A custom frontend ({@code # syntax}) is code
+     * that can read any image with the build credentials, so only the BuildKit Dockerfile frontend and the
+     * condasplit image of Wave's own templates are allowed. A name the scan can't fully read is rejected.
+     */
+    protected void checkContainerFileImages(String containerFile, boolean singularity, String platform) {
+        final condasplit = buildConfig?.condasplitImage
+        final frontend = singularity ? null : containerFileDirectives(containerFile).get('syntax')
+        if( frontend!=null && !DOCKERFILE_FRONTEND.matcher(frontend).matches() && frontend!=condasplit )
+            throw new BadRequestException("Container file frontend not allowed - offending value: '$frontend' - use 'docker/dockerfile' or remove the syntax directive")
+        for( String it : containerFileImages(containerFile, singularity, platform) ) {
+            // Wave's own tooling image, e.g. the -fast templates mount it
+            if( it == condasplit )
+                continue
+            if( !it || UNREAD_IMAGE.matcher(it).find() )
+                throw new BadRequestException("Invalid container image name in container file - offending value: '$it'")
+            final msg = validationService.checkSourceImage(it)
+            if( msg ) throw new BadRequestException(msg)
+        }
     }
 
     protected void validateLayersSize(ContainerConfig config) throws BadRequestException {

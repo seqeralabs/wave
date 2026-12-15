@@ -790,7 +790,48 @@ class ContainerControllerTest extends Specification {
         controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
         then:
         def err = thrown(BadRequestException)
-        err.message == "Container image not allowed as a source image - offending value: 'private.cr.seqera.io/wave/build:abc'"
+        err.message.startsWith("Container image 'private.cr.seqera.io/wave/build:abc' is on a registry Wave builds to")
+
+        when: 'a name the scan cannot fully read'
+        file = 'ARG B=private.cr.seqera.io/wave/build:abc\nFROM ${B%:abc}:abc\n'
+        controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
+        then:
+        err = thrown(BadRequestException)
+        err.message == "Invalid container image name in container file - offending value: '\${B%:abc}:abc'"
+
+        when: 'a custom frontend'
+        file = '# syntax=docker.io/someone/frontend:1\nFROM alpine\n'
+        controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
+        then:
+        err = thrown(BadRequestException)
+        err.message.startsWith("Container file frontend not allowed - offending value: 'docker.io/someone/frontend:1'")
+    }
+
+    def 'should check the container file frontend and images' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        def buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                condasplitImage: 'private.cr.seqera.io/wave/condasplit:v5')
+        validation.@buildConfig = buildConfig
+        def controller = new ContainerController(validationService: validation, buildConfig: buildConfig)
+
+        when: 'the BuildKit frontend and the condasplit image of the -fast templates'
+        controller.checkContainerFileImages('# syntax=docker/dockerfile:1.7\nFROM alpine\n', false, 'linux/amd64')
+        controller.checkContainerFileImages('# syntax=private.cr.seqera.io/wave/condasplit:v5\nFROM alpine\nRUN --mount=type=bind,from=private.cr.seqera.io/wave/condasplit:v5,source=/,target=/t ls\n', false, 'linux/amd64')
+        then:
+        noExceptionThrown()
+
+        when:
+        controller.checkContainerFileImages('{"syntax": "docker.io/someone/frontend:1"}', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when:
+        controller.checkContainerFileImages('Bootstrap: docker\nFrom: {{ BASE }}\n', true, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
     }
 
     def 'should allow a request that builds on public images' () {
