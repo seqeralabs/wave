@@ -742,6 +742,61 @@ class ContainerControllerTest extends Specification {
         noExceptionThrown()
     }
 
+    @Unroll
+    def 'should reject a request that builds on an image of Wave own registries: #DESC' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        validation.@buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                defaultPublicRepository: 'community.wave.seqera.io/library')
+        validation.@denyRegistries = ['169.254.169.254']
+        def controller = new ContainerController(validationService: validation, pairingService: Mock(PairingService), pairingChannel: Mock(PairingChannel), accessService: Mock(RecordAccessService))
+
+        when:
+        controller.validateContainerRequest(REQUEST)
+        then:
+        def err = thrown(BadRequestException)
+        err.message.contains(OFFENDING)
+
+        where:
+        DESC                | OFFENDING                                         | REQUEST
+        'include'           | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'ubuntu:24.04', containerIncludes: ['private.cr.seqera.io/wave/build:abc'])
+        'conda base image'  | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['jq'], condaOpts: new CondaOpts(baseImage: 'private.cr.seqera.io/wave/build:abc')))
+        'mamba image'       | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['jq'], condaOpts: new CondaOpts(mambaImage: 'private.cr.seqera.io/wave/build:abc')))
+        'pixi image'        | 'private.cr.seqera.io/wave/cache:abc'             | new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['jq'], pixiOpts: new PixiOpts(pixiImage: 'private.cr.seqera.io/wave/cache:abc')))
+        'R image'           | 'PRIVATE.CR.SEQERA.IO/wave/build:abc'             | new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CRAN, entries: ['dplyr'], cranOpts: new CranOpts(rImage: 'PRIVATE.CR.SEQERA.IO/wave/build:abc')))
+        'denied host'       | '169.254.169.254/foo:1'                           | new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['jq'], condaOpts: new CondaOpts(baseImage: '169.254.169.254/foo:1')))
+        'docker:// layer'   | 'docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' | new SubmitContainerTokenRequest(containerImage: 'ubuntu:24.04', containerConfig: new ContainerConfig(layers: [new ContainerLayer('docker://private.cr.seqera.io/v2/wave/build/blobs/sha256:' + 'a'*64, 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)]))
+        'frozen image'      | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', freeze: true, buildRepository: 'quay.io/foo/bar')
+        'extended image'    | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', containerConfig: new ContainerConfig(env: ['FOO=1']))
+        'mirror source'     | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', mirror: true, buildRepository: 'quay.io/foo')
+    }
+
+    def 'should allow a request that builds on public images' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        validation.@buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                defaultPublicRepository: 'community.wave.seqera.io/library')
+        def controller = new ContainerController(validationService: validation, pairingService: Mock(PairingService), pairingChannel: Mock(PairingChannel), accessService: Mock(RecordAccessService))
+
+        when: 'pulling an image Wave built is still allowed'
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc'))
+        then:
+        noExceptionThrown()
+
+        when: 'and so is building on the public repository'
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(
+                containerImage: 'community.wave.seqera.io/library/samtools:1.0',
+                containerIncludes: ['community.wave.seqera.io/library/bwa:0.7'],
+                containerConfig: new ContainerConfig(env: ['FOO=1'], layers: [new ContainerLayer('docker://quay.io/v2/foo/bar/blobs/sha256:' + 'a'*64, 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)]),
+                packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['jq'], condaOpts: new CondaOpts(baseImage: 'ubuntu:24.04', mambaImage: 'mambaorg/micromamba:1.5'))))
+        then:
+        noExceptionThrown()
+    }
+
     def 'should validate layer size' () {
         given:
         def validation = new ValidationServiceImpl()

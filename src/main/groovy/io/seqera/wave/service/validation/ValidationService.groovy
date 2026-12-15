@@ -35,4 +35,8 @@ interface ValidationService {
 
     String checkOwnRegistryImage(String image)
 
+    String checkSourceImage(String image)
+
+    String checkLayerLocation(String location)
+
 }

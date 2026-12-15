@@ -19,8 +19,10 @@
 package io.seqera.wave.service.validation
 
 import groovy.transform.CompileStatic
+import io.micronaut.context.annotation.Value
 import io.micronaut.core.annotation.Nullable
 import io.seqera.wave.configuration.BuildConfig
+import io.seqera.wave.core.RoutePath
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.util.StringUtils
 import jakarta.inject.Inject
@@ -41,6 +43,10 @@ class ValidationServiceImpl implements ValidationService {
     @Inject
     @Nullable
     private BuildConfig buildConfig
+
+    @Nullable
+    @Value('${wave.proxy.deny-registries}')
+    private List<String> denyRegistries
 
     @Override
     String checkEndpoint(String endpoint) {
@@ -134,6 +140,96 @@ class ValidationServiceImpl implements ValidationService {
         if( inRepository(coords, buildRepo) || inRepository(coords, publicRepo) )
             return null
         return "Container image not allowed - offending value: '$image'"
+    }
+
+    /**
+     * Check an image a request builds on: the base of a build, an included image or the source of a mirror.
+     * No request may build on an image of Wave's build, cache or public registries, other than an image of the
+     * public repository, nor on an image of a registry in {@code wave.proxy.deny-registries}: Wave would read
+     * it with its own credentials, or from an internal host.
+     *
+     * @param image The container image name
+     * @return An error message when the image is not allowed, or {@code null} otherwise
+     */
+    @Override
+    String checkSourceImage(String image) {
+        if( !image )
+            return null
+        final ContainerCoordinates coords
+        try {
+            coords = ContainerCoordinates.parse(image)
+        }
+        catch (IllegalArgumentException e) {
+            return null  // reported by checkContainerName or when the image is pulled
+        }
+        return isDeniedSource(coords.registry, coords.image)
+                ? "Container image not allowed as a source image - offending value: '$image'"
+                : null
+    }
+
+    /**
+     * Check the location of a container layer: a {@code docker://} location is a blob read through Wave,
+     * so it follows the same rule as {@link #checkSourceImage(java.lang.String)}
+     *
+     * @param location The layer location
+     * @return An error message when the location is not allowed, or {@code null} otherwise
+     */
+    @Override
+    String checkLayerLocation(String location) {
+        if( !location?.startsWith('docker://') )
+            return null
+        final RoutePath route
+        try {
+            route = RoutePath.parse(location)
+        }
+        catch (IllegalArgumentException e) {
+            return "Invalid container layer location - offending value: '$location'"
+        }
+        return isDeniedSource(route.registry, route.image)
+                ? "Container layer location not allowed - offending value: '$location'"
+                : null
+    }
+
+    protected boolean isDeniedSource(String registry, String image) {
+        final host = normalizeHost(registry)
+        if( denyRegistries?.any(it -> normalizeHost(it?.trim())==host) )
+            return true
+        if( !buildConfig )
+            return false
+        final ownRegistries = [buildConfig.defaultBuildRepository, buildConfig.defaultCacheRepository, buildConfig.defaultPublicRepository]
+        if( !ownRegistries.any(it -> it && normalizeHost(registryOf(it))==host) )
+            return false
+        // the public repository holds the images anyone may pull
+        final publicRepo = normalizeRepository(buildConfig.defaultPublicRepository)
+        final repo = host + '/' + image
+        return !publicRepo || (repo!=publicRepo && !repo.startsWith(publicRepo + '/'))
+    }
+
+    static private String registryOf(String repository) {
+        final p = repository.indexOf('/')
+        return p!=-1 ? repository.substring(0,p) : repository
+    }
+
+    static private String normalizeRepository(String repository) {
+        if( !repository )
+            return null
+        final registry = registryOf(repository)
+        return normalizeHost(registry) + repository.substring(registry.length())
+    }
+
+    /**
+     * A registry host in a canonical form: lower case, without the trailing dot of a fully qualified
+     * name and without the default HTTPS port, so that each spelling of a host compares equal
+     */
+    static protected String normalizeHost(String host) {
+        if( !host )
+            return host
+        String result = host.toLowerCase()
+        if( result.endsWith(':443') )
+            result = result.substring(0, result.length()-4)
+        while( result.endsWith('.') )
+            result = result.substring(0, result.length()-1)
+        return result
     }
 
     static private boolean inRepository(ContainerCoordinates coords, String repo) {
