@@ -70,6 +70,16 @@ Size the build node pool and cap concurrency with `wave.job-manager.max-running-
 
 Build pods run user-supplied Dockerfiles. On a build-enabled deployment, apply a `NetworkPolicy` to the build namespace that limits egress to your registries and S3.
 
+### Use dedicated build registries
+
+As of version 1.48.0, the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` are required to hold only images Wave builds. Wave reads images on these hosts with its own credentials, so it limits how requests can use them:
+
+- A container, mirror, or inspect request can name an image on these hosts only if it's in the build repository or the public repository, that is, an image Wave built. Listing the tags of the build and cache registries is refused.
+- No request can build on an image of these hosts, other than an image of the public repository. This covers the base and mamba images of package builds, `containerIncludes`, `docker://` layer and build context locations, the source of a mirror, a frozen container image, and the images a container file reads (`FROM`, `COPY --from`, `RUN --mount=from=`). The `wave.build.condasplit-image` is exempt.
+- No request can use a registry in `wave.proxy.deny-registries` in any of these places.
+
+The check covers the whole registry host, not only the build and cache repositories. A request that uses another image kept on the same host, for example a base image next to the build repository on the single Amazon ECR host of an AWS account, fails with a `400` error. Give the build and cache repositories a registry host of their own, or keep other images on another registry.
+
 ### Review security headers
 
 Wave sends HTTP security headers by default: HTTP Strict Transport Security (HSTS), frame options, content-type options, referrer policy, permissions policy, and a content security policy. Review them against your environment and adjust the content security policy if you front Wave with additional origins. See [Security headers](reference.md#security-headers) in the Configuration reference.
