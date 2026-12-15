@@ -955,6 +955,10 @@ class ContainerController {
     // (a backslash, or a backtick set by the 'escape' directive) or a template
     static final private Pattern UNREAD_IMAGE = Pattern.compile('[$"\'\\\\`{}]')
 
+    // a character BuildKit reads as white space and the scan doesn't: a control character other than tab and line
+    // feed, a carriage return not before a line feed, or a non-ASCII space
+    static final private Pattern UNREAD_SPACE = ~/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u0085]|\r(?!\n)|[\p{Z}&&[^ ]]/
+
     // the default BuildKit Dockerfile frontend, with any tag or digest
     static final private Pattern DOCKERFILE_FRONTEND = ~/^(docker\.io\/)?docker\/dockerfile([:@][A-Za-z0-9._:-]+)?$/
 
@@ -962,7 +966,8 @@ class ContainerController {
      * A build reads the images of its container file with Wave's credentials when they are on Wave's own registries,
      * so they follow the same rule as the images a request builds on. A custom frontend ({@code # syntax}) is code
      * that can read any image with the build credentials, so only the BuildKit Dockerfile frontend and the
-     * condasplit image of Wave's own templates are allowed. A name the scan can't fully read is rejected.
+     * condasplit image of Wave's own templates are allowed. A name the scan can't fully read is rejected, and so is
+     * a file holding white space the scan doesn't read as BuildKit does.
      *
      * @param containerFile The container file content
      * @param singularity Whether it is a Singularity definition file, which has no frontend
@@ -970,6 +975,8 @@ class ContainerController {
      * @throws BadRequestException When the frontend or an image of the file is not allowed
      */
     protected void checkContainerFileImages(String containerFile, boolean singularity, String platform) {
+        if( containerFile && UNREAD_SPACE.matcher(containerFile).find() )
+            throw new BadRequestException("Container file not allowed - it contains a control character or a non-ASCII space")
         final condasplit = buildConfig?.condasplitImage
         final frontend = singularity ? null : containerFileDirectives(containerFile).get('syntax')
         if( frontend!=null && frontend!=condasplit && !DOCKERFILE_FRONTEND.matcher(frontend).matches() )

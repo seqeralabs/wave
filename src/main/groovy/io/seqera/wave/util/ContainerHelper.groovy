@@ -371,18 +371,21 @@ class ContainerHelper {
     // a build argument reference: ${NAME}, ${NAME:-word}, ${NAME:+word} or $NAME
     static final private Pattern ARG_REF = ~/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?([-+])([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/
 
+    // longer than any image name: an expansion that grows a value past it is rejected, so nested arguments cannot blow up
+    static final private int MAX_ARG_LENGTH = 1000
+
     // the image of a COPY/ADD --from flag, and of a RUN --mount flag e.g. --mount=type=bind,from=image,target=/x.
     // BuildKit reads the mount keys in any case
     static final private Pattern FROM_OPTION = ~/(?i)^--from=(\S+)$|^--mount=\S*?\bfrom=([^,\s]+)/
 
     // a parser directive e.g. '# syntax=image' or '# escape=`'; BuildKit also reads '// syntax=image'
-    static final private Pattern DIRECTIVE = ~/^[ \t]*(?:#|\/\/)[ \t]*([A-Za-z][A-Za-z0-9]*)[ \t]*=[ \t]*(.+?)[ \t]*$/
+    static final private Pattern DIRECTIVE = ~/^[ \t]*(?:#|\/\/)[ \t]*([A-Za-z][A-Za-z0-9]*)[ \t]*=[ \t]*(.+)$/
 
     // the parser directives BuildKit knows: it stops reading directives at any other key
     static final private List<String> DIRECTIVE_KEYS = ['syntax', 'escape', 'check']
 
     // a Singularity header keyword that sets the image or the registry it comes from
-    static final private Pattern SINGULARITY_HEADER = ~/(?i)^[ \t]*(From|Registry|Namespace):[ \t]*(\S+)/
+    static final private Pattern SINGULARITY_HEADER = ~/(?i)^[ \t]*(From|Registry|Namespace)[ \t]*:[ \t]*(\S+)/
 
     // the start of a Singularity stage
     static final private Pattern SINGULARITY_STAGE = ~/(?im)^(?=[ \t]*bootstrap:)/
@@ -413,7 +416,7 @@ class ContainerHelper {
      * @return The directives of the leading lines, by lower case name
      */
     static private Map<String,String> directives(List<String> lines) {
-        return lines.collect(it -> directive(it)).takeWhile(it -> it != null)
+        return lines.takeWhile(it -> directive(it) != null).collect(it -> directive(it))
                 .collectEntries(it -> [(it[0]): it[0]=='syntax' ? it[1].tokenize(' \t')[0] : it[1]]) as Map<String,String>
     }
 
@@ -424,7 +427,7 @@ class ContainerHelper {
     static private List<String> directive(String line) {
         final m = DIRECTIVE.matcher(line)
         final key = m.matches() ? m.group(1).toLowerCase() : null
-        return key in DIRECTIVE_KEYS ? [key, m.group(2)] : null
+        return key in DIRECTIVE_KEYS ? [key, m.group(2).trim()] : null
     }
 
     /**
@@ -463,7 +466,7 @@ class ContainerHelper {
         for( List<String> words : logicalLines(file, escape).collect(it -> it.trim().tokenize()) ) {
             final instruction = words[0].toUpperCase()
             if( instruction == 'ARG' )
-                scopes.last().putAll(argValues(words, scopes.first()))
+                scopes.last().putAll(argValues(words, scopes.first(), scopes.last()))
             if( instruction == 'FROM' ) {
                 result.add(expandArgs(fromImage(words), scopes.first()))
                 scopes.add(new HashMap<String,String>())
@@ -507,17 +510,19 @@ class ContainerHelper {
     }
 
     /**
-     * The values of an ARG instruction: its default, or for a name without one the global value
+     * The values of an ARG instruction: its default, expanded where it is declared as BuildKit does, or for a name
+     * without one the global value
      *
      * @param words The words of the instruction, the first being {@code ARG}
      * @param global The global and automatic arguments
+     * @param scope The arguments declared before it in the same scope
      * @return The argument values by name; a name without a value anywhere is left out
      */
-    static private Map<String,String> argValues(List<String> words, Map<String,String> global) {
+    static private Map<String,String> argValues(List<String> words, Map<String,String> global, Map<String,String> scope) {
         final Map<String,String> result = new HashMap<>()
         for( String it : words.drop(1) ) {
             final p = it.indexOf('=')
-            final value = p>0 ? unquote(it.substring(p+1)) : global.get(it)
+            final value = p>0 ? expandArgs(unquote(it.substring(p+1)), scope) : global.get(it)
             if( value != null )
                 result.put(p>0 ? it.substring(0,p) : it, value)
         }
@@ -619,15 +624,19 @@ class ContainerHelper {
      * @param args The argument values in scope
      * @return The expanded value; a form BuildKit supports and this method does not, e.g. {@code ${NAME%suffix}},
      *      is left as is, so the caller sees a {@code $} in it
+     * @throws BadRequestException When the expansion makes the value longer than any image name
      */
     static protected String expandArgs(String value, Map<String,String> args) {
-        // a few rounds, for a default value that references another argument
-        return (0..<5).inject(value, (String result, Integer i) -> !result.contains('$') ? result : ARG_REF.matcher(result).replaceAll(m -> {
+        // one round: the argument values are already expanded where they are declared
+        final result = ARG_REF.matcher(value).replaceAll(m -> {
             final current = args.get(m.group(1) ?: m.group(4))
             final String replacement = m.group(2) == '-' ? (current ?: m.group(3))
                     : m.group(2) == '+' ? (current ? m.group(3) : '')
                     : (current ?: '')
             return java.util.regex.Matcher.quoteReplacement(replacement)
-        })) as String
+        })
+        if( result.length() > Math.max(MAX_ARG_LENGTH, value.length()) )
+            throw new BadRequestException("Container file not allowed - a build argument expands to more than ${MAX_ARG_LENGTH} characters")
+        return result
     }
 }

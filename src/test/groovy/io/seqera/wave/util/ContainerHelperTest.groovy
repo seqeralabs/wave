@@ -1392,6 +1392,7 @@ class ContainerHelperTest extends Specification {
         'arg fallback'          | false | 'FROM ${BASE:-private.cr.io/wave/build:x}\n'                                              | ['private.cr.io/wave/build:x']
         'arg nested'            | false | 'ARG R=private.cr.io\nARG BASE=$R/wave/build:x\nFROM $BASE\n'                             | ['private.cr.io/wave/build:x']
         'arg stage scope'       | false | 'ARG BASE=private.cr.io/wave/build:x\nFROM alpine\nARG BASE=ubuntu:24.04\nFROM $BASE\n'    | ['alpine', 'private.cr.io/wave/build:x']
+        'arg declared'          | false | 'ARG A=private.cr.io/wave/build:x\nARG B=$A\nARG A=alpine\nFROM $B\n'                  | ['private.cr.io/wave/build:x']
         'arg in stage option'   | false | 'FROM alpine\nARG SRC=private.cr.io/x:1\nCOPY --from=$SRC /a /a\n'                       | ['alpine', 'private.cr.io/x:1']
         'automatic arg'         | false | 'FROM ${TARGETOS:+private.cr.io/wave/build:x}\n'                                          | ['private.cr.io/wave/build:x']
         'unsupported expansion' | false | 'ARG B=private.cr.io/wave/build:x\nFROM ${B%:x}:x\n'                                       | ['${B%:x}:x']
@@ -1412,12 +1413,25 @@ class ContainerHelperTest extends Specification {
         'heredoc'               | false | 'FROM alpine\nRUN <<EOF\nFROM ubuntu:24.04\nEOF\n'                                         | ['alpine', 'ubuntu:24.04']
         'singularity'           | true  | 'Bootstrap: docker\nFrom: private.cr.io/wave/build:x\n%post\n  echo hi\n'                 | ['private.cr.io/wave/build:x']
         'singularity scheme'    | true  | 'Bootstrap: docker\nFrom: docker://private.cr.io/wave/build:x\n'                          | ['private.cr.io/wave/build:x']
+        'singularity key space' | true  | 'Bootstrap: docker\nFrom : private.cr.io/wave/build:x\n'                                | ['private.cr.io/wave/build:x']
         'singularity registry'  | true  | 'Bootstrap: docker\nRegistry: private.cr.io\nNamespace: wave\nFrom: build:x\n'             | ['private.cr.io/wave/build:x']
         'singularity stages'    | true  | 'Bootstrap: docker\nFrom: alpine\nStage: one\n%post\n  echo hi\nBootstrap: docker\nFrom: private.cr.io/wave/build:x\nStage: two\n%files from one\n  /a /a\n' | ['alpine', 'private.cr.io/wave/build:x']
         'singularity post text' | true  | 'Bootstrap: docker\nFrom: alpine\n%post\n  echo From: private.cr.io/x:1\n'                | ['alpine']
         'from in run command'   | false | 'FROM alpine\nRUN ./migrate --from="$OLD" --mount=x\n'                                    | ['alpine']
         'onbuild flag'          | false | 'FROM alpine\nONBUILD RUN --mount=type=bind,from=private.cr.io/x:1 ls\n'                  | ['alpine', 'private.cr.io/x:1']
         'singularity template'  | true  | 'Bootstrap: docker\nFrom: {{ BASE }}\n%arguments\n  BASE=private.cr.io/wave/build:x\n'    | ['{{']
+    }
+
+    def 'should reject build arguments that expand past any image name' () {
+        when:
+        ContainerHelper.containerFileImages('ARG A=xxxxxxxxxx\nARG B=$A$A$A$A$A$A$A$A$A$A\nARG C=$B$B$B$B$B$B$B$B$B$B\nARG D=$C$C$C$C$C$C$C$C$C$C\nFROM $D\n', false)
+        then:
+        thrown(BadRequestException)
+
+        when: 'a long literal value'
+        def images = ContainerHelper.containerFileImages("ARG PKGS=${'x' * 2000}\nFROM alpine\n", false)
+        then:
+        images == ['alpine']
     }
 
     @Unroll
@@ -1435,6 +1449,7 @@ class ContainerHelperTest extends Specification {
         'after a blank'     | '\n# syntax=foo:1\nFROM alpine\n'                 | [:]
         'json'              | '{"syntax": "foo:1"}'                             | [syntax: '{']
         'syntax with args'  | '# syntax=foo/frontend:1 --opt x\nFROM alpine\n' | [syntax: 'foo/frontend:1']
+        'trailing spaces'   | '# escape=`   \nFROM alpine\n'                   | [escape: '`']
         'digit in key'      | '# k8s=x\n# syntax=foo:1\nFROM alpine\n'         | [:]
         'unknown key'       | '# foo=bar\n# escape=`\nFROM alpine\n'           | [:]
         'check key'         | '# check=skip=all\n# syntax=foo:1\nFROM alpine\n' | [check: 'skip=all', syntax: 'foo:1']

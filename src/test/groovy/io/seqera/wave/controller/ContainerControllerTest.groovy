@@ -848,6 +848,22 @@ class ContainerControllerTest extends Specification {
         then:
         def err = thrown(BadRequestException)
         err.message == "Invalid container image name in container file - offending value: 'private.cr.seqera.io`/wave/build:x'"
+
+        when: 'a form feed BuildKit reads as white space in a directive'
+        controller.checkContainerFileImages('#\f syntax=docker.io/someone/frontend:1\nFROM alpine\n', false, 'linux/amd64')
+        then:
+        err = thrown(BadRequestException)
+        err.message == 'Container file not allowed - it contains a control character or a non-ASCII space'
+
+        when: 'a non-breaking space before an instruction'
+        controller.checkContainerFileImages('FROM alpine\n\u00A0FROM private.cr.seqera.io/wave/build:x\n', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'windows line endings'
+        controller.checkContainerFileImages('FROM alpine\r\nRUN echo hi\r\n', false, 'linux/amd64')
+        then:
+        noExceptionThrown()
     }
 
     def 'should allow a request that builds on public images' () {
