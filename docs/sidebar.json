@@ -53,6 +53,7 @@
         "install/post-install",
         "install/aws-build",
         "install/configure-wave",
+        "install/mirror-fusion",
         "install/reference"
       ]
     },
