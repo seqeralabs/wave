@@ -880,7 +880,7 @@ class ContainerControllerTest extends Specification {
         noExceptionThrown()
     }
 
-    def 'should allow a request that builds on public images' () {
+    def 'should allow a request that names or builds on public images' () {
         given:
         def validation = new ValidationServiceImpl()
         validation.@buildConfig = new BuildConfig(
@@ -889,13 +889,23 @@ class ContainerControllerTest extends Specification {
                 defaultPublicRepository: 'community.wave.seqera.io/library')
         def controller = new ContainerController(validationService: validation, pairingService: Mock(PairingService), pairingChannel: Mock(PairingChannel), accessService: Mock(RecordAccessService))
 
-        when: 'pulling an image Wave built is still allowed'
+        when: 'naming an image of the build repository is refused'
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc'))
+        then:
+        thrown(BadRequestException)
+
+        when: 'also when extending it without freeze, e.g. with the Fusion layer'
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', containerConfig: new ContainerConfig(env: ['FOO=1'], layers: [new ContainerLayer('https://fusionfs.seqera.io/releases/pkg/2/fusion.tar.gz', 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)])))
+        then:
+        thrown(BadRequestException)
+
+        when: 'naming an image of the public repository is allowed'
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'community.wave.seqera.io/library/samtools:1.0'))
         then:
         noExceptionThrown()
 
         when: 'and extending it without freeze, e.g. with the Fusion layer'
-        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', containerConfig: new ContainerConfig(env: ['FOO=1'], layers: [new ContainerLayer('https://fusionfs.seqera.io/releases/pkg/2/fusion.tar.gz', 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)])))
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'community.wave.seqera.io/library/samtools:1.0', containerConfig: new ContainerConfig(env: ['FOO=1'], layers: [new ContainerLayer('https://fusionfs.seqera.io/releases/pkg/2/fusion.tar.gz', 'sha256:' + 'a'*64, 10, 'sha256:' + 'b'*64)])))
         then:
         noExceptionThrown()
 
