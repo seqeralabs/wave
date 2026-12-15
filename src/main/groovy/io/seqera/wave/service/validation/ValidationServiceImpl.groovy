@@ -145,7 +145,8 @@ class ValidationServiceImpl implements ValidationService {
      */
     @Override
     String checkSourceImage(String image) {
-        if( image == null )
+        // an empty value is a field the request doesn't set
+        if( !image )
             return null
         // fail closed: a name this check can't read may still be read by the build
         final coords = parseOrNull(image)

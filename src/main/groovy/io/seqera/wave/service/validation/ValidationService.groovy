@@ -40,7 +40,7 @@ interface ValidationService {
      * source of a mirror: it may not be on a denied registry, nor on Wave's own registries other than in the
      * public repository
      *
-     * @param image The container image name, {@code null} when the request has none
+     * @param image The container image name, {@code null} or empty when the request has none
      * @return An error message when the image is not allowed, or {@code null} otherwise
      */
     String checkSourceImage(String image)

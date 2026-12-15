@@ -176,6 +176,8 @@ class ValidationServiceTest extends Specification {
         where:
         IMAGE                                                           | ALLOWED
         null                                                            | true
+        ''                                                              | true
+        ' '                                                             | 'invalid'
         'ubuntu:24.04'                                                  | true
         'quay.io/biocontainers/samtools:1.0'                            | true
         'community.wave.seqera.io/library/samtools:1.0'                 | true
