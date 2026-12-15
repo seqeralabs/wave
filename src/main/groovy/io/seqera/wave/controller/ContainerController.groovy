@@ -962,6 +962,11 @@ class ContainerController {
      * so they follow the same rule as the images a request builds on. A custom frontend ({@code # syntax}) is code
      * that can read any image with the build credentials, so only the BuildKit Dockerfile frontend and the
      * condasplit image of Wave's own templates are allowed. A name the scan can't fully read is rejected.
+     *
+     * @param containerFile The container file content
+     * @param singularity Whether it is a Singularity definition file, which has no frontend
+     * @param platform The target platform, setting the automatic platform arguments of the file
+     * @throws BadRequestException When the frontend or an image of the file is not allowed
      */
     protected void checkContainerFileImages(String containerFile, boolean singularity, String platform) {
         final condasplit = buildConfig?.condasplitImage
@@ -976,6 +981,11 @@ class ContainerController {
             throw new BadRequestException(msg as String)
     }
 
+    /**
+     * @param image An image found in the container file
+     * @return An error message when the scan could not fully read the name, or the image is not allowed by
+     *      {@link ValidationService#checkSourceImage(java.lang.String)}, otherwise {@code null}
+     */
     protected String checkContainerFileImage(String image) {
         return !image || UNREAD_IMAGE.matcher(image).find()
                 ? "Invalid container image name in container file - offending value: '$image'"

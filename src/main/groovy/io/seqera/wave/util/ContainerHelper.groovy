@@ -388,6 +388,10 @@ class ContainerHelper {
      * The parser directives of a container file: BuildKit reads them only from the lines at the top of the file,
      * before any comment, blank line or instruction. A JSON file gets '{' as its 'syntax', since BuildKit reads
      * its frontend from it.
+     *
+     * @param file The container file content, optionally starting with a byte order mark
+     * @return The directives by lower case name e.g. {@code [syntax: 'docker/dockerfile:1', escape: '`']},
+     *      empty when there is none
      */
     static Map<String,String> containerFileDirectives(String file) {
         if( stripBom(file ?: '').trim().startsWith('{') )
@@ -398,6 +402,9 @@ class ContainerHelper {
         }) as Map<String,String>
     }
 
+    /**
+     * @return The parser directive lines at the top of the file, up to the first line that is not one
+     */
     static private List<String> directiveLines(String file) {
         return stripBom(file ?: '').readLines().takeWhile(it -> DIRECTIVE.matcher(it).matches())
     }
@@ -444,6 +451,10 @@ class ContainerHelper {
     /**
      * The logical lines of a Dockerfile: the parser directives at the top are skipped, comment and blank lines
      * are dropped, also inside a continued line, and continued lines are joined
+     *
+     * @param file The container file content
+     * @param escape The escape character that continues a line, {@code \} or {@code `}
+     * @return One line per instruction
      */
     static private List<String> logicalLines(String file, String escape) {
         final content = stripBom(file)
@@ -458,6 +469,10 @@ class ContainerHelper {
 
     /**
      * The values of an ARG instruction: its default, or for a name without one the global value
+     *
+     * @param words The words of the instruction, the first being {@code ARG}
+     * @param global The global and automatic arguments
+     * @return The argument values by name; a name without a value anywhere is left out
      */
     static private Map<String,String> argValues(List<String> words, Map<String,String> global) {
         final Map<String,String> result = new HashMap<>()
@@ -470,6 +485,10 @@ class ContainerHelper {
         return result
     }
 
+    /**
+     * @param words The words of a FROM instruction e.g. {@code [FROM, --platform=linux/amd64, alpine, AS, base]}
+     * @return The image, the first word that is not a flag, or an empty string when there is none
+     */
     static private String fromImage(List<String> words) {
         return words.drop(1).find(it -> !it.startsWith('--')) ?: ''
     }
@@ -477,6 +496,9 @@ class ContainerHelper {
     /**
      * The images of the flags right after the instruction, e.g. 'COPY --from=x' or 'ONBUILD RUN --mount=...':
      * a '--from=' in the command that follows is the command's own
+     *
+     * @param words The words of the instruction
+     * @return The images of its {@code --from} and {@code --mount ... from=} flags, unquoted but not expanded
      */
     static private List<String> flagImages(List<String> words) {
         return words.drop(words[0].equalsIgnoreCase('ONBUILD') ? 2 : 1)
@@ -490,6 +512,9 @@ class ContainerHelper {
     /**
      * The images of a Singularity file: each stage starts with its own 'Bootstrap:' header, read up to its first
      * section, and gives one image
+     *
+     * @param file The Singularity definition file content
+     * @return One image per stage that has a 'From:' keyword
      */
     static private List<String> singularityImages(String file) {
         return SINGULARITY_STAGE.split(file).toList()
@@ -497,6 +522,11 @@ class ContainerHelper {
                 .findAll() as List<String>
     }
 
+    /**
+     * @param header The header lines of one stage
+     * @return Its image, prefixed by the 'Registry' and 'Namespace' keywords and without a {@code docker://}
+     *      scheme, or {@code null} when it has no 'From' keyword
+     */
     static private String singularityImage(List<String> header) {
         final Map<String,String> keys = header.collectEntries(it -> {
             final m = SINGULARITY_HEADER.matcher(it)
@@ -510,6 +540,13 @@ class ContainerHelper {
         return [keys.get('registry'), keys.get('namespace'), image].findAll().join('/')
     }
 
+    /**
+     * The automatic platform arguments BuildKit sets: TARGETPLATFORM, TARGETOS, TARGETARCH and TARGETVARIANT,
+     * and the BUILD* ones, which are taken from the target platform too
+     *
+     * @param platform The target platform e.g. {@code linux/arm64/v8}, a list for a multi-platform build
+     * @return The arguments by name, empty when no platform is given
+     */
     static private Map<String,String> platformArgs(String platform) {
         if( !platform )
             return new HashMap<String,String>()
@@ -520,15 +557,30 @@ class ContainerHelper {
         return ['TARGET', 'BUILD'].collectEntries(prefix -> values.collectEntries(it -> [(prefix + it.key): it.value])) as Map<String,String>
     }
 
+    /**
+     * @return The value without a leading byte order mark
+     */
     static private String stripBom(String value) {
-        return value.startsWith('﻿') ? value.substring(1) : value
+        return value.startsWith('\uFEFF') ? value.substring(1) : value
     }
 
+    /**
+     * @return The value without the double or single quotes around it
+     */
     static private String unquote(String value) {
         final quoted = value.length()>=2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'"))
         return quoted ? value.substring(1, value.length()-1) : value
     }
 
+    /**
+     * Replace the build argument references of a value, the way BuildKit does for an image name: an unset
+     * argument becomes an empty string, unless a {@code :-} default is given
+     *
+     * @param value The value e.g. {@code ${REGISTRY:-quay.io}/user/image:$TAG}
+     * @param args The argument values in scope
+     * @return The expanded value; a form BuildKit supports and this method does not, e.g. {@code ${NAME%suffix}},
+     *      is left as is, so the caller sees a {@code $} in it
+     */
     static protected String expandArgs(String value, Map<String,String> args) {
         // a few rounds, for a default value that references another argument
         return (0..<5).inject(value, (String result, Integer i) -> !result.contains('$') ? result : ARG_REF.matcher(result).replaceAll(m -> {
