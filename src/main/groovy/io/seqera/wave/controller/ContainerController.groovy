@@ -102,6 +102,8 @@ import static io.seqera.wave.service.builder.BuildFormat.DOCKER
 import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
 import static io.seqera.service.pairing.PairingService.TOWER_SERVICE
 import static io.seqera.wave.util.ContainerHelper.checkContainerSpec
+import static io.seqera.wave.util.ContainerHelper.containerFileDirectives
+import static io.seqera.wave.util.ContainerHelper.containerFileImages
 import static io.seqera.wave.util.ContainerHelper.condaFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.containerFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.decodeBase64OrFail
@@ -527,6 +529,8 @@ class ContainerController {
         final condaContent = condaFileFromRequest(req)
         final format = req.formatSingularity() ? SINGULARITY : DOCKER
         final platform = ContainerPlatform.parseOrDefault(req.containerPlatform)
+        // before the credentials lookup below, which reads the registry of each image in the file
+        checkContainerFileImages(containerSpec, format==SINGULARITY, platform.toString())
         final buildRepository = targetRepo( req.buildRepository ?: (req.freeze && buildConfig.defaultPublicRepository
                 ? buildConfig.defaultPublicRepository
                 : buildConfig.defaultBuildRepository), req.nameStrategy)
@@ -945,6 +949,55 @@ class ContainerController {
         locations.add(req.buildContext?.location)
         return images.findResult(it -> validationService.checkSourceImage(it))
                 ?: locations.findResult(it -> validationService.checkLayerLocation(it))
+    }
+
+    // a character left in an image name the scan could not fully read: a variable, a quote, an escape character
+    // (a backslash, or a backtick set by the 'escape' directive) or a template
+    static final private Pattern UNREAD_IMAGE = Pattern.compile('[$"\'\\\\`{}]')
+
+    // a character BuildKit reads as white space and the scan doesn't: a control character other than tab and line
+    // feed, a carriage return not before a line feed, or a non-ASCII space
+    static final private Pattern UNREAD_SPACE = ~/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u0085]|\r(?!\n)|[\p{Z}&&[^ ]]/
+
+    // the default BuildKit Dockerfile frontend, with any tag or digest
+    static final private Pattern DOCKERFILE_FRONTEND = ~/^(docker\.io\/)?docker\/dockerfile([:@][A-Za-z0-9._:-]+)?$/
+
+    /**
+     * A build reads the images of its container file with Wave's credentials when they are on Wave's own registries,
+     * so they follow the same rule as the images a request builds on. A custom frontend ({@code # syntax}) is code
+     * that can read any image with the build credentials, so only the BuildKit Dockerfile frontend and the
+     * condasplit image of Wave's own templates are allowed. A name the scan can't fully read is rejected, and so is
+     * a file holding white space the scan doesn't read as BuildKit does.
+     *
+     * @param containerFile The container file content
+     * @param singularity Whether it is a Singularity definition file, which has no frontend
+     * @param platform The target platform, setting the automatic platform arguments of the file
+     * @throws BadRequestException When the frontend or an image of the file is not allowed
+     */
+    protected void checkContainerFileImages(String containerFile, boolean singularity, String platform) {
+        if( containerFile && UNREAD_SPACE.matcher(containerFile).find() )
+            throw new BadRequestException("Container file not allowed - it contains a control character or a non-ASCII space")
+        final condasplit = buildConfig?.condasplitImage
+        final frontend = singularity ? null : containerFileDirectives(containerFile).get('syntax')
+        if( frontend!=null && frontend!=condasplit && !DOCKERFILE_FRONTEND.matcher(frontend).matches() )
+            throw new BadRequestException("Container file frontend not allowed - offending value: '$frontend' - use 'docker/dockerfile' or remove the syntax directive")
+        // Wave's own tooling image is exempt, e.g. the -fast templates mount it
+        final msg = containerFileImages(containerFile, singularity, platform)
+                .findAll(it -> it != condasplit)
+                .findResult(it -> checkContainerFileImage(it))
+        if( msg )
+            throw new BadRequestException(msg as String)
+    }
+
+    /**
+     * @param image An image found in the container file
+     * @return An error message when the scan could not fully read the name, or the image is not allowed by
+     *      {@link ValidationService#checkSourceImage(java.lang.String)}, otherwise {@code null}
+     */
+    protected String checkContainerFileImage(String image) {
+        return !image || UNREAD_IMAGE.matcher(image).find()
+                ? "Invalid container image name in container file - offending value: '$image'"
+                : validationService.checkSourceImage(image)
     }
 
     protected void validateLayersSize(ContainerConfig config) throws BadRequestException {

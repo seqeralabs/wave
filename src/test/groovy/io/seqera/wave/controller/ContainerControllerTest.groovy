@@ -774,6 +774,98 @@ class ContainerControllerTest extends Specification {
         'mirror source'     | 'private.cr.seqera.io/wave/build:abc'             | new SubmitContainerTokenRequest(containerImage: 'private.cr.seqera.io/wave/build:abc', mirror: true, buildRepository: 'quay.io/foo')
     }
 
+    def 'should reject a container file that reads an image of Wave own registries' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        def buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                defaultPublicRepository: 'community.wave.seqera.io/library',
+                buildWorkspace: '/some/wsp')
+        validation.@buildConfig = buildConfig
+        def controller = new ContainerController(validationService: validation, buildConfig: buildConfig, inspectService: Mock(ContainerInspectServiceImpl))
+
+        when:
+        def file = 'ARG BASE=private.cr.seqera.io/wave/build:abc\nFROM $BASE\nRUN echo hi\n'
+        controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
+        then:
+        def err = thrown(BadRequestException)
+        err.message.startsWith("Container image 'private.cr.seqera.io/wave/build:abc' is on a registry Wave builds to")
+
+        when: 'a name the scan cannot fully read'
+        file = 'ARG B=private.cr.seqera.io/wave/build:abc\nFROM ${B%:abc}:abc\n'
+        controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
+        then:
+        err = thrown(BadRequestException)
+        err.message == "Invalid container image name in container file - offending value: '\${B%:abc}:abc'"
+
+        when: 'a custom frontend'
+        file = '# syntax=docker.io/someone/frontend:1\nFROM alpine\n'
+        controller.makeBuildRequest(new SubmitContainerTokenRequest(containerFile: file.bytes.encodeBase64().toString()), PlatformId.NULL, null)
+        then:
+        err = thrown(BadRequestException)
+        err.message.startsWith("Container file frontend not allowed - offending value: 'docker.io/someone/frontend:1'")
+    }
+
+    def 'should check the container file frontend and images' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        def buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                condasplitImage: 'private.cr.seqera.io/wave/condasplit:v5')
+        validation.@buildConfig = buildConfig
+        def controller = new ContainerController(validationService: validation, buildConfig: buildConfig)
+
+        when: 'the BuildKit frontend and the condasplit image of the -fast templates'
+        controller.checkContainerFileImages('# syntax=docker/dockerfile:1.7\nFROM alpine\n', false, 'linux/amd64')
+        controller.checkContainerFileImages('# syntax=private.cr.seqera.io/wave/condasplit:v5\nFROM alpine\nRUN --mount=type=bind,from=private.cr.seqera.io/wave/condasplit:v5,source=/,target=/t ls\n', false, 'linux/amd64')
+        then:
+        noExceptionThrown()
+
+        when:
+        controller.checkContainerFileImages('{"syntax": "docker.io/someone/frontend:1"}', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when:
+        controller.checkContainerFileImages('Bootstrap: docker\nFrom: {{ BASE }}\n', true, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'a custom frontend with arguments'
+        controller.checkContainerFileImages('# syntax=docker.io/someone/frontend:1 --opt x\nFROM alpine\n', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'a custom frontend after a shebang'
+        controller.checkContainerFileImages('#!/usr/bin/env x\n# syntax=docker.io/someone/frontend:1\nFROM alpine\n', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'an escape character left in an image name'
+        controller.checkContainerFileImages('# escape=`\nFROM private.cr.seqera.io`/wave/build:x\n', false, 'linux/amd64')
+        then:
+        def err = thrown(BadRequestException)
+        err.message == "Invalid container image name in container file - offending value: 'private.cr.seqera.io`/wave/build:x'"
+
+        when: 'a form feed BuildKit reads as white space in a directive'
+        controller.checkContainerFileImages('#\f syntax=docker.io/someone/frontend:1\nFROM alpine\n', false, 'linux/amd64')
+        then:
+        err = thrown(BadRequestException)
+        err.message == 'Container file not allowed - it contains a control character or a non-ASCII space'
+
+        when: 'a non-breaking space before an instruction'
+        controller.checkContainerFileImages('FROM alpine\n\u00A0FROM private.cr.seqera.io/wave/build:x\n', false, 'linux/amd64')
+        then:
+        thrown(BadRequestException)
+
+        when: 'windows line endings'
+        controller.checkContainerFileImages('FROM alpine\r\nRUN echo hi\r\n', false, 'linux/amd64')
+        then:
+        noExceptionThrown()
+    }
+
     def 'should allow a request that builds on public images' () {
         given:
         def validation = new ValidationServiceImpl()

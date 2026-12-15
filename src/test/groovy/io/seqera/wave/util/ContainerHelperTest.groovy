@@ -1370,4 +1370,89 @@ class ContainerHelperTest extends Specification {
         ContainerHelper.makeMultiPlatformContainerId(containerFile, null, repo, null, null) == '19bc00e2e889a343'
     }
 
+    @Unroll
+    def 'should find the images a container file reads: #DESC' () {
+        expect:
+        ContainerHelper.containerFileImages(FILE, SING, 'linux/amd64') == EXPECTED
+
+        where:
+        DESC                    | SING  | FILE                                                                                      | EXPECTED
+        'none'                  | false | null                                                                                      | []
+        'from'                  | false | 'FROM ubuntu:24.04\nRUN echo hi\n'                                                        | ['ubuntu:24.04']
+        'platform and stage'    | false | 'FROM --platform=$BUILDPLATFORM golang:1.22 AS build\nFROM alpine\nCOPY --from=build /x /x\n' | ['golang:1.22', 'alpine', 'build']
+        'lower case'            | false | 'from quay.io/foo/bar:1\n'                                                                | ['quay.io/foo/bar:1']
+        'copy from image'       | false | 'FROM alpine\nCOPY --from=private.cr.io/wave/build:abc /a /a\n'                          | ['alpine', 'private.cr.io/wave/build:abc']
+        'add from image'        | false | 'FROM alpine\nADD --chown=1 --from="private.cr.io/x:1" /a /a\n'                          | ['alpine', 'private.cr.io/x:1']
+        'run mount'             | false | 'FROM alpine\nRUN --mount=type=bind,from=private.cr.io/x:1,target=/m cat /m/f\n'         | ['alpine', 'private.cr.io/x:1']
+        'run mount upper key'   | false | 'FROM alpine\nRUN --mount=type=bind,FROM=private.cr.io/x:1,target=/m cat /m/f\n'         | ['alpine', 'private.cr.io/x:1']
+        'onbuild'               | false | 'FROM alpine\nONBUILD COPY --from=private.cr.io/x:1 /a /a\n'                              | ['alpine', 'private.cr.io/x:1']
+        'arg default'           | false | 'ARG BASE=private.cr.io/wave/build:abc\nFROM $BASE\n'                                     | ['private.cr.io/wave/build:abc']
+        'arg braces quoted'     | false | 'ARG REG="private.cr.io"\nARG TAG=abc\nFROM ${REG}/wave/build:${TAG}\n'                   | ['private.cr.io/wave/build:abc']
+        'arg split'             | false | 'ARG A=private.cr\nARG B=.io\nFROM ${A}${B}/wave/build:x\n'                                | ['private.cr.io/wave/build:x']
+        'arg fallback'          | false | 'FROM ${BASE:-private.cr.io/wave/build:x}\n'                                              | ['private.cr.io/wave/build:x']
+        'arg nested'            | false | 'ARG R=private.cr.io\nARG BASE=$R/wave/build:x\nFROM $BASE\n'                             | ['private.cr.io/wave/build:x']
+        'arg stage scope'       | false | 'ARG BASE=private.cr.io/wave/build:x\nFROM alpine\nARG BASE=ubuntu:24.04\nFROM $BASE\n'    | ['alpine', 'private.cr.io/wave/build:x']
+        'arg declared'          | false | 'ARG A=private.cr.io/wave/build:x\nARG B=$A\nARG A=alpine\nFROM $B\n'                  | ['private.cr.io/wave/build:x']
+        'arg in stage option'   | false | 'FROM alpine\nARG SRC=private.cr.io/x:1\nCOPY --from=$SRC /a /a\n'                       | ['alpine', 'private.cr.io/x:1']
+        'automatic arg'         | false | 'FROM ${TARGETOS:+private.cr.io/wave/build:x}\n'                                          | ['private.cr.io/wave/build:x']
+        'unsupported expansion' | false | 'ARG B=private.cr.io/wave/build:x\nFROM ${B%:x}:x\n'                                       | ['${B%:x}:x']
+        'joined with nothing'   | false | 'FROM priv\\\nate.cr.io/wave/build:x\n'                                               | ['private.cr.io/wave/build:x']
+        'joined flag'           | false | 'FROM alpine\nCOPY --from=priv\\\nate.cr.io/wave/build:x /a /b\n'                    | ['alpine', 'private.cr.io/wave/build:x']
+        'doubled escape'        | false | 'FROM alpine\nRUN echo a\\\\\nFROM private.cr.io/wave/build:x\n'                     | ['alpine', 'private.cr.io/wave/build:x']
+        'tripled escape'        | false | 'FROM alpine\nRUN echo a\\\\\\\nFROM private.cr.io/wave/build:x\n'                 | ['alpine', 'private.cr.io/wave/build:x']
+        'lone escape line'      | false | 'FROM \\\n\\\n  private.cr.io/wave/build:x\n'                                          | ['private.cr.io/wave/build:x']
+        'continued line'        | false | 'FROM \\\n  private.cr.io/wave/build:x\n'                                                  | ['private.cr.io/wave/build:x']
+        'comment in continued'  | false | 'FROM \\\n# a comment\n  private.cr.io/wave/build:x\n'                                     | ['private.cr.io/wave/build:x']
+        'blank in continued'    | false | 'FROM \\\n\n  private.cr.io/wave/build:x\n'                                                | ['private.cr.io/wave/build:x']
+        'comment ending escape' | false | 'FROM alpine\n# note \\\nFROM private.cr.io/wave/build:x\n'                               | ['alpine', 'private.cr.io/wave/build:x']
+        'escape directive'      | false | '# escape=`\nFROM `\n  private.cr.io/wave/build:x\n'                                      | ['private.cr.io/wave/build:x']
+        'late escape comment'   | false | 'FROM alpine\n# escape=`\nFROM \\\n  private.cr.io/wave/build:x\n'                        | ['alpine', 'private.cr.io/wave/build:x']
+        'byte order mark'       | false | '﻿FROM private.cr.io/wave/build:x\n'                                                 | ['private.cr.io/wave/build:x']
+        'comment'               | false | '# FROM private.cr.io/wave/build:x\nFROM alpine\n'                                        | ['alpine']
+        // deliberate: a FROM line in a heredoc is read as an instruction, it can only reject a valid file
+        'heredoc'               | false | 'FROM alpine\nRUN <<EOF\nFROM ubuntu:24.04\nEOF\n'                                         | ['alpine', 'ubuntu:24.04']
+        'singularity'           | true  | 'Bootstrap: docker\nFrom: private.cr.io/wave/build:x\n%post\n  echo hi\n'                 | ['private.cr.io/wave/build:x']
+        'singularity scheme'    | true  | 'Bootstrap: docker\nFrom: docker://private.cr.io/wave/build:x\n'                          | ['private.cr.io/wave/build:x']
+        'singularity key space' | true  | 'Bootstrap: docker\nFrom : private.cr.io/wave/build:x\n'                                | ['private.cr.io/wave/build:x']
+        'singularity registry'  | true  | 'Bootstrap: docker\nRegistry: private.cr.io\nNamespace: wave\nFrom: build:x\n'             | ['private.cr.io/wave/build:x']
+        'singularity stages'    | true  | 'Bootstrap: docker\nFrom: alpine\nStage: one\n%post\n  echo hi\nBootstrap: docker\nFrom: private.cr.io/wave/build:x\nStage: two\n%files from one\n  /a /a\n' | ['alpine', 'private.cr.io/wave/build:x']
+        'singularity post text' | true  | 'Bootstrap: docker\nFrom: alpine\n%post\n  echo From: private.cr.io/x:1\n'                | ['alpine']
+        'from in run command'   | false | 'FROM alpine\nRUN ./migrate --from="$OLD" --mount=x\n'                                    | ['alpine']
+        'onbuild flag'          | false | 'FROM alpine\nONBUILD RUN --mount=type=bind,from=private.cr.io/x:1 ls\n'                  | ['alpine', 'private.cr.io/x:1']
+        'singularity template'  | true  | 'Bootstrap: docker\nFrom: {{ BASE }}\n%arguments\n  BASE=private.cr.io/wave/build:x\n'    | ['{{']
+    }
+
+    def 'should reject build arguments that expand past any image name' () {
+        when:
+        ContainerHelper.containerFileImages('ARG A=xxxxxxxxxx\nARG B=$A$A$A$A$A$A$A$A$A$A\nARG C=$B$B$B$B$B$B$B$B$B$B\nARG D=$C$C$C$C$C$C$C$C$C$C\nFROM $D\n', false)
+        then:
+        thrown(BadRequestException)
+
+        when: 'a long literal value'
+        def images = ContainerHelper.containerFileImages("ARG PKGS=${'x' * 2000}\nFROM alpine\n", false)
+        then:
+        images == ['alpine']
+    }
+
+    @Unroll
+    def 'should read the parser directives: #DESC' () {
+        expect:
+        ContainerHelper.containerFileDirectives(FILE) == EXPECTED
+
+        where:
+        DESC                | FILE                                              | EXPECTED
+        'none'              | 'FROM alpine\n'                                   | [:]
+        'syntax'            | '# syntax=docker/dockerfile:1\nFROM alpine\n'     | [syntax: 'docker/dockerfile:1']
+        'slash syntax'      | '// syntax=foo/frontend:1\nFROM alpine\n'         | [syntax: 'foo/frontend:1']
+        'escape and syntax' | '# escape=`\n# syntax=foo:1\nFROM alpine\n'       | [escape: '`', syntax: 'foo:1']
+        'after a comment'   | '# hello\n# syntax=foo:1\nFROM alpine\n'          | [:]
+        'after a blank'     | '\n# syntax=foo:1\nFROM alpine\n'                 | [:]
+        'json'              | '{"syntax": "foo:1"}'                             | [syntax: '{']
+        'syntax with args'  | '# syntax=foo/frontend:1 --opt x\nFROM alpine\n' | [syntax: 'foo/frontend:1']
+        'trailing spaces'   | '# escape=`   \nFROM alpine\n'                   | [escape: '`']
+        'digit in key'      | '# k8s=x\n# syntax=foo:1\nFROM alpine\n'         | [:]
+        'unknown key'       | '# foo=bar\n# escape=`\nFROM alpine\n'           | [:]
+        'check key'         | '# check=skip=all\n# syntax=foo:1\nFROM alpine\n' | [check: 'skip=all', syntax: 'foo:1']
+        'after a shebang'   | '#!/usr/bin/env x\n# syntax=foo:1\n# escape=`\nFROM alpine\n' | [syntax: 'foo:1']
+    }
 }
