@@ -1,4 +1,7 @@
 # Wave changelog
+Unreleased
+- With `wave.security.ssrf-protection.enabled`, also reject registries in 100.64.0.0/10 (carrier-grade NAT, used by EKS custom networking and Tailscale), 198.18.0.0/15, 240.0.0.0/4, the unspecified address `::` and IPv6 addresses that embed an internal IPv4 address (#1362)
+
 1.47.0 - 14 Dec 2026
 - Never use Wave credentials for proxy requests without a token (#1376) [ab65fe111]
 - Allow custom container files only for authenticated users (#1375) [2ce773503]
