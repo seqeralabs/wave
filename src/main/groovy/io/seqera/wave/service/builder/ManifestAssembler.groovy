@@ -209,10 +209,9 @@ class ManifestAssembler {
     }
 
     private ProxyClient createClient(RoutePath route, PlatformId identity, boolean pushMode) {
-        final httpClient = hostGuard.neverRedirectsClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = credentialsProvider.getCredentials(route, identity)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

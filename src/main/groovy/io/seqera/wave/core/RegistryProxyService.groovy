@@ -157,10 +157,9 @@ class RegistryProxyService {
     }
 
     protected ProxyClient client(RoutePath route) {
-        final httpClient = hostGuard.neverRedirectsClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = getCredentials(route)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

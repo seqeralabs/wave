@@ -27,6 +27,7 @@ import groovy.util.logging.Slf4j
 import io.micronaut.scheduling.TaskExecutors
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.exception.RegistryForwardException
+import io.seqera.wave.http.HttpRedirects
 import io.seqera.util.retry.Retryable
 import jakarta.inject.Inject
 import jakarta.inject.Named
@@ -70,7 +71,7 @@ class RegistryLookupServiceImpl implements RegistryLookupService {
                 .retryIf((response) -> isServerError(response))
                 .onRetry((event) -> log.warn("Unable to connect '$endpoint' - attempt: ${event.attempt} status: ${event.result?.statusCode()}; body: ${event.result?.body()}"))
         // submit the request
-        final response = retryable.apply(()-> hostGuard.send(request))
+        final response = retryable.apply(()-> HttpRedirects.send(request, HttpResponse.BodyHandlers.ofString(), hostGuard.uriCheck()))
         // check response
         final code = response.statusCode()
         if( code == 401 ) {

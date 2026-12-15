@@ -34,11 +34,11 @@ import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.auth.RegistryAuth
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.exception.BadRequestException
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContentType
 import io.seqera.wave.proxy.ProxyClient
 import io.seqera.wave.storage.DigestStore
@@ -77,6 +77,7 @@ class ContainerAugmenterTest extends Specification {
     @Inject RegistryCredentialsProvider credentialsProvider
 
     @Inject HttpClientConfig httpConfig
+    @Inject RegistryHostGuard hostGuard
 
     def 'should set layer paths' () {
         given:
@@ -795,10 +796,9 @@ class ContainerAugmenterTest extends Specification {
         def TAG = 'latest'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -824,10 +824,9 @@ class ContainerAugmenterTest extends Specification {
         def REFERENCE = 'latest'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -854,10 +853,9 @@ class ContainerAugmenterTest extends Specification {
         def REFERENCE = 'sha256:a5d0ce49aa801d475da48f8cb163c354ab95cab073cd3c138bd458fc8257fbf1'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -885,10 +883,9 @@ class ContainerAugmenterTest extends Specification {
         def REFERENCE = 'sha256:79c9716db559ffde1170a4faf04910a08d930f511e6904c4899a1f7be2abfb34'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
