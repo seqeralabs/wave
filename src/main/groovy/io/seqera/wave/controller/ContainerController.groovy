@@ -907,7 +907,7 @@ class ContainerController {
         // check valid image name
         msg = validationService.checkContainerName(req.containerImage)
         if( msg ) throw new BadRequestException(msg)
-        // check the image is not on Wave's own registries, other than an image Wave built
+        // check the image is not on Wave's own registries, other than in the public repository
         msg = validationService.checkOwnRegistryImage(req.containerImage)
         if( msg ) throw new BadRequestException(msg)
         // check the images the request builds on are not Wave's own builds, nor on a denied registry
@@ -929,7 +929,7 @@ class ContainerController {
      * Wave reads the images a request builds on with its own credentials when they are on its own registries.
      * So no request may build on them: the base image of a package build, an included image, a {@code docker://}
      * layer or build context, the source of a mirror, or the container image when it's frozen.
-     * Pulling an image Wave built is still allowed, see {@link ValidationService#checkOwnRegistryImage(java.lang.String)},
+     * Naming an image of the public repository is still allowed, see {@link ValidationService#checkOwnRegistryImage(java.lang.String)},
      * and so is extending it with a container config without freeze (e.g. the Fusion layer): the augmented image
      * serves the same base layers as a plain pull.
      *

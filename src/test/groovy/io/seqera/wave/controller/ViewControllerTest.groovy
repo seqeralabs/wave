@@ -60,6 +60,8 @@ import io.seqera.wave.service.scan.ScanVulnerability
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.User
+import io.seqera.wave.configuration.BuildConfig
+import io.seqera.wave.service.validation.ValidationServiceImpl
 import jakarta.inject.Inject
 import static io.seqera.wave.controller.ViewController.Colour
 import static io.seqera.wave.util.DataTimeUtils.formatDuration
@@ -119,7 +121,7 @@ class ViewControllerTest extends Specification {
 
     def 'should create build binding' () {
         given:
-        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService)
+        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService, validationService: new ValidationServiceImpl())
         and:
         def record = new WaveBuildRecord(
                 buildId: '12345',
@@ -160,6 +162,35 @@ class ViewControllerTest extends Specification {
         binding.build_in_progress == false
         binding.build_failed == false
         binding.inspect_url == 'http://foo.com/view/inspect?image=docker.io/some:image&platform=linux/amd64'
+    }
+
+    @Unroll
+    def 'should link the inspect page only for an image it accepts: #IMAGE' () {
+        given:
+        def validation = new ValidationServiceImpl()
+        validation.@buildConfig = new BuildConfig(defaultBuildRepository: 'private.cr.seqera.io/wave/build', defaultPublicRepository: 'community.wave.seqera.io/library')
+        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService, validationService: validation)
+        and:
+        def record = new WaveBuildRecord(
+                buildId: '12345',
+                dockerFile: 'FROM foo',
+                targetImage: IMAGE,
+                startTime: Instant.now(),
+                duration: Duration.ofMinutes(1),
+                exitStatus: 0,
+                platform: 'linux/amd64' )
+
+        when:
+        def binding = controller.renderBuildView(record)
+        then:
+        binding.build_image == IMAGE
+        binding.inspect_url == (LINKED ? "http://foo.com/view/inspect?image=${IMAGE}&platform=linux/amd64" : null)
+
+        where:
+        IMAGE                                                   | LINKED
+        'private.cr.seqera.io/wave/build:foo--4d6d7b9d3a3c3b2b' | false
+        'community.wave.seqera.io/library/foo:1.0--4d6d7b9d3a3c' | true
+        'quay.io/acme/foo:1.0'                                  | true
     }
 
     def 'should render build page' () {
@@ -286,6 +317,17 @@ class ViewControllerTest extends Specification {
         response.body().contains('amd64')
     }
 
+    def 'should not inspect an image on Wave own registries'() {
+        when:
+        def request = HttpRequest.GET('/view/inspect?image=195996028523.dkr.ecr.eu-west-1.amazonaws.com/wave/build/dev:samtools-1.21--4d6d7b9d3a3c3b2b')
+        def response = client.toBlocking().exchange(request, String)
+
+        then:
+        response.status == HttpStatus.OK
+        response.body().contains('Container image not allowed')
+        !response.body().contains('Schema Version')
+    }
+
     def 'should render inspect view for multi platform container'() {
         when:
         def request = HttpRequest.GET('/view/inspect?image=ubuntu')
@@ -311,7 +353,7 @@ class ViewControllerTest extends Specification {
 
     def 'should render in progress build page' () {
         given:
-        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService)
+        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService, validationService: new ValidationServiceImpl())
         and:
         def record = new WaveBuildRecord(
                 buildId: '12345',
@@ -352,7 +394,7 @@ class ViewControllerTest extends Specification {
 
     def 'should render in progress build page' () {
         given:
-        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService)
+        def controller = new ViewController(serverUrl: serverUrl, buildLogService: buildLogService, validationService: new ValidationServiceImpl())
         and:
         def record = new WaveBuildRecord(
                 buildId: '12345',
