@@ -19,7 +19,7 @@ wave.enabled = true
 tower.accessToken = '<tower-access-token>'
 ```
 
-Replace `<tower-access-token>` with your Seqera access token. The token is optional. With a token you gain access to private repositories and higher API request limits than anonymous users.
+Replace `<tower-access-token>` with your Seqera access token. The token is optional for most requests. With a token you gain access to private repositories and higher API request limits than anonymous users. You need a token to build a container from a module Dockerfile or Singularity file, or to add custom Conda build commands. See [Builds that need an access token](../features/container-builds.mdx#builds-that-need-an-access-token).
 
 ## Next steps
 

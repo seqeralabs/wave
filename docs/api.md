@@ -102,7 +102,7 @@ The endpoint returns the name of the container request made available by Wave.
 | `containerConfig.layers.tarDigest`  | The SHA256checksum of the provided tar file, e.g., `sha256:a7c724b02...`.                                                                            |
 | `containerConfig.layers.gzipDigest` | The SHA256 checksum of the provided layer tar gzip file, e.g., `sha256:a7c724b02...`.                                                                |
 | `containerConfig.layers.gzipSize`   | The size in bytes of the the provided layer tar gzip file.                                                                                         |
-| `containerFile`                     | Dockerfile used for building a new container encoded in base64 (optional). When provided, the attribute `containerImage` must be omitted.        |
+| `containerFile`                     | Dockerfile used for building a new container encoded in base64 (optional). When provided, the attribute `containerImage` must be omitted. Requires `towerAccessToken` unless the Wave operator enables `wave.capabilities.anonymous-container-file`. |
 | `condaFile`                         | Conda environment file encoded as base64 string.                                                                                                   |
 | `containerPlatform`                 | Target container architecture of the built container, e.g., `linux/amd64` (optional). Currently only supporting amd64 and arm64.                     |
 | `buildRepository`                   | Container repository where container builds should be pushed, e.g., `docker.io/user/my-image` (optional).                                            |
@@ -229,7 +229,7 @@ To check that an option is applied, send the request with `dryRun: true` and com
 | `containerConfig.layers.tarDigest`  | The SHA256checksum of the provided tar file, e.g., `sha256:a7c724b02...`.                                                                            |
 | `containerConfig.layers.gzipDigest` | The SHA256 checksum of the provided layer tar gzip file, e.g., `sha256:a7c724b02...`.                                                                |
 | `containerConfig.layers.gzipSize`   | The size in bytes of the the provided layer tar gzip file.                                                                                         |
-| `containerFile`                     | Dockerfile used for building a new container encoded in base64 (optional). When provided, the attribute `containerImage` must be omitted.        |
+| `containerFile`                     | Dockerfile used for building a new container encoded in base64 (optional). When provided, the attribute `containerImage` must be omitted. Requires `towerAccessToken` unless the Wave operator enables `wave.capabilities.anonymous-container-file`. |
 | `condaFile`                         | Conda environment file encoded as base64 string (deprecated, use `packages` instead).                                                              |
 | `containerPlatform`                 | Target container architecture of the built container, e.g., `linux/amd64` (optional). Currently only supporting amd64 and arm64.                     |
 | `format`                            | Format of the built container. Options: `docker`, `sif` (Singularity). Default: `docker`.                                                          |

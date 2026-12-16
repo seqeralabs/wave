@@ -23,7 +23,7 @@ Use cases for building custom images on demand include:
 The build flow runs as follows:
 
 1. A client submits build instructions. Instructions come from a Nextflow pipeline, the Wave CLI, a direct Wave API call, or the Seqera Containers web interface for Conda and PyPI builds.
-2. Wave authenticates the caller. If the request includes a Seqera Platform access token, Wave verifies it. If the Wave deployment permits anonymous access and no token is supplied, Wave processes the request anonymously.
+2. Wave authenticates the caller. If the request includes a Seqera Platform access token, Wave verifies it. If the Wave deployment permits anonymous access and no token is supplied, Wave processes the request anonymously. Anonymous requests can't build from a Dockerfile or Singularity file, or add custom `commands` to a package build. See [Builds that need an access token](#builds-that-need-an-access-token).
 3. Wave computes a content-based build ID from the inputs. If the image already exists in the target registry, Wave returns the existing image URI. Otherwise Wave starts a build in the background and returns a URI immediately.
 4. A container runtime pulls the image from the returned URI. If the build is still running, the pull waits until the build completes.
 
@@ -76,6 +76,31 @@ Set the `containerPlatform` field on the build request to `linux/amd64` or `linu
 :::note
 `linux/arm64` is not the same as Apple Silicon. Apple Silicon uses a system-on-chip design for macOS. `linux/arm64` is the Linux ARM specification used on server and cloud distributions. Wave does not build images for `macos/arm64`.
 :::
+
+#### Builds that need an access token
+
+A Dockerfile or Singularity file runs arbitrary code during the build. Wave builds one only for a request that carries a Seqera Platform access token. Without a token, Wave rejects the request with this error:
+
+```text
+Missing user access token - a custom container file requires an authenticated user
+```
+
+The same applies to the `commands` of a Conda, Pixi, or CRAN package build. Without a token, Wave rejects the request with this error:
+
+```text
+Missing user access token - custom package commands require an authenticated user
+```
+
+Anonymous requests can still build from packages without `commands`. A self-hosted Wave operator can allow anonymous container file builds with `wave.capabilities.anonymous-container-file`. See [Capabilities](../install/reference.md#capabilities).
+
+#### Container file restrictions
+
+Wave rejects a container file that does any of the following:
+
+- Contains an encoded payload of 200 or more base64 characters (error code `102`). Add such content to the build context instead.
+- Decodes encoded content and runs it in the same command, for example `base64 -d` piped to a shell (error code `103`).
+- Sets a `# syntax` directive other than `docker/dockerfile`. Use `docker/dockerfile` or remove the directive.
+- Reads an image from a registry Wave builds to, for example in `FROM`, `COPY --from`, or a Singularity `From:` header. See [Wave's own registries](./authentication.mdx#waves-own-registries).
 
 ### Multi-platform builds
 
