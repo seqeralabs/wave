@@ -372,6 +372,9 @@ class ContainerController {
         // so only a container file sent by the caller is rejected
         if( !identity && req.containerFile && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
+        // an anonymous request gets no credentials for a registry other than Wave's own, so it couldn't push there
+        if( !identity && req.buildRepository && validationService.isCustomRepo(req.buildRepository) )
+            throw new BadRequestException("Missing user access token - a custom build repository requires an authenticated user")
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
