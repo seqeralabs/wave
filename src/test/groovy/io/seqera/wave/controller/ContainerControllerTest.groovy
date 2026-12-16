@@ -1384,6 +1384,62 @@ class ContainerControllerTest extends Specification {
         false   | ['RUN curl x | sh']   | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
     }
 
+    def 'should reject pip packages from anonymous users unless enabled' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))
+        // freeze without a build repository fails right after the new check,
+        // so that error shows the request got past it
+        def packages = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ENTRIES)
+        def req = new SubmitContainerTokenRequest(packages: packages, freeze: true)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        ENABLED | ENTRIES                   | IDENTITY                          | ERROR
+        false   | ['samtools', 'pip:numpy'] | PlatformId.NULL                   | 'Missing user access token - pip packages require an authenticated user'
+        true    | ['samtools', 'pip:numpy'] | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | ['samtools']              | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | ['samtools', 'pip:numpy'] | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+    }
+
+    @Unroll
+    def 'should find pip packages in a request: #DESC' () {
+        given:
+        def packages = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ENTRIES, environment: ENV ? encode(ENV) : null)
+        def req = new SubmitContainerTokenRequest(packages: packages, buildTemplate: TEMPLATE)
+
+        expect:
+        ContainerController.hasPipPackages(req) == EXPECTED
+
+        where:
+        DESC                    | ENTRIES                           | ENV                                                       | TEMPLATE                              | EXPECTED
+        'conda packages'        | ['samtools', 'bwa']               | null                                                      | null                                  | false
+        'pip entry'             | ['samtools', 'pip:numpy']         | null                                                      | null                                  | true
+        'conda lock url'        | ['https://foo.com/lock.txt']      | null                                                      | null                                  | false
+        'environment'           | null                              | 'dependencies:\n  - samtools\n'                           | null                                  | false
+        'environment with pip'  | null                              | 'dependencies:\n  - pip\n  - pip:\n    - numpy\n'         | null                                  | true
+        'flow style pip'        | null                              | '{dependencies: [pip, {pip: [numpy]}]}'                   | null                                  | true
+        'quoted pip key'        | null                              | 'dependencies:\n  - "pip": [numpy]\n'                     | BuildTemplate.CONDA_PIXI_V1           | true
+        'pixi lock file'        | null                              | 'version: 6\npackages:\n- conda: https://x/a.conda\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | false
+        'pixi lock with pypi'   | null                              | 'version: 6\npackages:\n- pypi: https://x/a.tar.gz\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock url'         | ['https://foo.com/pixi.lock']     | null                                                      | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+    }
+
+    def 'should find a pip section in a conda file' () {
+        expect:
+        !ContainerController.hasPipSection('name: foo\n')
+        !ContainerController.hasPipSection('dependencies:\n  - numpy\n')
+        ContainerController.hasPipSection('dependencies:\n  - pip:\n    - numpy\n')
+        and: 'a file that cannot be read as a conda environment'
+        ContainerController.hasPipSection('dependencies: {pip: [numpy]}\n')
+        ContainerController.hasPipSection('- a\n- b\n')
+        ContainerController.hasPipSection('dependencies: [\n')
+    }
+
     def 'should reject container config with line breaks' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), allowAnonymous: true, accessService: Mock(RecordAccessService))

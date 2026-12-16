@@ -97,6 +97,7 @@ import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.auth.JwtAuthStore
 import io.seqera.wave.util.DataTimeUtils
 import jakarta.inject.Inject
+import org.yaml.snakeyaml.Yaml
 import static io.micronaut.http.HttpHeaders.WWW_AUTHENTICATE
 import static io.seqera.wave.service.builder.BuildFormat.DOCKER
 import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
@@ -289,6 +290,46 @@ class ContainerController {
         return packages?.condaOpts?.commands || packages?.pixiOpts?.commands || packages?.cranOpts?.commands
     }
 
+    /**
+     * Whether a request installs pip or PyPI packages, which can run code at install: a pip section in the conda
+     * file, or a pixi lock file, whose PyPI entries are not read here. A lock file given by URL can't be read, and
+     * neither can a conda file that doesn't parse, so they count as having them.
+     *
+     * @param req The container request
+     * @return {@code true} when the request may install pip or PyPI packages
+     */
+    static protected boolean hasPipPackages(SubmitContainerTokenRequest req) {
+        if( req.packages?.type == PackagesSpec.Type.CONDA && req.buildTemplate == BuildTemplate.CONDA_PIXI_V1_LOCK ) {
+            final lock = condaFileFromRequest(req)
+            return lock==null || lock.contains('pypi')
+        }
+        final conda = condaFileFromRequest(req)
+        return conda ? hasPipSection(conda) : false
+    }
+
+    /**
+     * @param condaFile A conda environment file
+     * @return Whether its dependencies hold a map, i.e. a {@code pip:} section, the only map conda accepts there.
+     *      A file that can't be read as a conda environment counts as having one
+     */
+    static protected boolean hasPipSection(String condaFile) {
+        final Object yaml
+        try {
+            yaml = new Yaml().load(condaFile)
+        }
+        catch (Exception e) {
+            return true
+        }
+        if( yaml == null )
+            return false
+        if( !(yaml instanceof Map) )
+            return true
+        final deps = (yaml as Map).get('dependencies')
+        if( deps == null )
+            return false
+        return !(deps instanceof List) || (deps as List).any(it -> !(it instanceof CharSequence))
+    }
+
     /*
      * The package values that reach the generated container file are checked against an allowlist for
      * the place they are written to, so they cannot add a shell command, a tool option or an instruction
@@ -393,6 +434,9 @@ class ContainerController {
             throw new BadRequestException("Attribute `packages` is not allowed")
         if( !v2 && req.nameStrategy )
             throw new BadRequestException("Attribute `nameStrategy` is not allowed by legacy container endpoint")
+        // pip and PyPI packages can run code at install, i.e. like a custom container file
+        if( !identity && hasPipPackages(req) && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - pip packages require an authenticated user")
 
         // prevent the use of container file and freeze without a custom build repository
         if( req.containerFile && req.freeze && !validationService.isCustomRepo(req.buildRepository) && (!v2 || (v2 && !req.packages)))
