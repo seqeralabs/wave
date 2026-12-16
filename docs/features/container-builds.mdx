@@ -91,6 +91,14 @@ The same applies to the `commands` of a Conda, Pixi, or CRAN package build. With
 Missing user access token - custom package commands require an authenticated user
 ```
 
+In Nextflow, the run stops with an error such as:
+
+```text
+Wave invalid response: POST https://wave.seqera.io/v1alpha2/container [400] {"message":"Missing user access token - a custom container file requires an authenticated user"}
+```
+
+The `errorStrategy` directive doesn't apply to this error. To fix it, set `tower.accessToken`. See [Nextflow](../nextflow/index.md).
+
 Anonymous requests can still build from packages without `commands`. A self-hosted Wave operator can allow anonymous container file builds with `wave.capabilities.anonymous-container-file`. See [Capabilities](../install/reference.md#capabilities).
 
 #### Container file restrictions
