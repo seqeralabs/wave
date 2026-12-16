@@ -1018,6 +1018,10 @@ class ContainerAugmenterTest extends Specification {
             body() >> INDEX
             headers() >> HttpHeaders.of(['content-type': List.of('application/vnd.oci.image.index.v1+json')], (a, b)->true)
         }
+        def index = Mock(DigestStore) {
+            getBytes() >> INDEX.bytes
+            getMediaType() >> 'application/vnd.oci.image.index.v1+json'
+        }
         def manifestResp = Mock(HttpResponse) {
             statusCode() >> 200
             body() >> MANIFEST
@@ -1033,7 +1037,7 @@ class ContainerAugmenterTest extends Specification {
         1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
         1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.empty()
         1 * client.getString('/v2/repo/image/manifests/sha256:index', _) >> indexResp
-        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', INDEX, 'application/vnd.oci.image.index.v1+json', 'sha256:index')
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', INDEX, 'application/vnd.oci.image.index.v1+json', 'sha256:index') >> index
         and: 'the manifest of the matching platform is fetched and stored by digest'
         1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64') >> Optional.empty()
         1 * client.getString('/v2/repo/image/manifests/sha256:amd64', _) >> manifestResp

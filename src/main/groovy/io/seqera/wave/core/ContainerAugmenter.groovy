@@ -41,6 +41,7 @@ import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.service.soci.SociIndexService
+import io.seqera.wave.service.soci.SociPlatforms
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.util.JacksonHelper
 import io.seqera.wave.service.builder.MultiPlatformBuildService
@@ -231,8 +232,8 @@ class ContainerAugmenter {
             if( log.isTraceEnabled() )
                 log.trace "Resolve (3): container config provided for image=$imageName:$tag"
             final target = "$client.registry.name/v2/$imageName/manifests/$digest"
-            storage.saveManifest(target, manifestsList, type, digest)
-            cachePlatformManifests(imageName, manifestsList, type, headers)
+            final entry = storage.saveManifest(target, manifestsList, type, digest)
+            cachePlatformManifests(imageName, entry, headers)
             return new ContainerDigestPair(digest,digest)
         }
 
@@ -281,24 +282,22 @@ class ContainerAugmenter {
         throw new IllegalArgumentException("Unexpected media type for request '$imageName:$tag' - offending value: $media")
     }
 
+    // the media types of a single image manifest: it lists no platform, so it is never an index
+    static final private Set<String> IMAGE_MANIFEST_TYPES = Set.of(DOCKER_MANIFEST_V2_TYPE, OCI_IMAGE_MANIFEST_V1, DOCKER_MANIFEST_V1_TYPE, DOCKER_MANIFEST_V1_JWS_TYPE)
+
     /**
      * Store the manifests of the platforms matching this request listed in an image index: the client fetches them
      * by digest right after the index, and that request is otherwise served by the registry on every pull.
      *
      * Best effort - when it fails the manifest is served by the registry as before.
      */
-    protected void cachePlatformManifests(String imageName, String manifest, String type, Map<String,List<String>> headers) {
+    protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers) {
+        // checked before the body is inflated and parsed: most manifests reaching this point are not an index
+        if( !index || (index.mediaType && index.mediaType in IMAGE_MANIFEST_TYPES) )
+            return
         try {
-            final json = new JsonSlurper().parseText(manifest) as Map
-            final media = (json.mediaType ?: type) as String
-            if( media != DOCKER_IMAGE_INDEX_V2 && media != OCI_IMAGE_INDEX_V1 )
-                return
-            final oci = media == OCI_IMAGE_INDEX_V1
-            final entries = (json.manifests ?: List.of()) as List<Map>
-            for( Map item : entries ) {
-                final record = item as Map<String,String>
-                if( !(oci ? matchesOciManifest(record) : matchesDockerManifest(record)) )
-                    continue
+            final json = new JsonSlurper().parseText(new String(index.bytes)) as Map
+            for( Map item : SociPlatforms.targetEntries(json, platform) ) {
                 final target = "$client.registry.name/v2/$imageName/manifests/${item.digest}"
                 final stored = storage.getManifest(target)
                 if( stored.present ) {
@@ -309,21 +308,10 @@ class ContainerAugmenter {
                 final resp = client.getString("/v2/$imageName/manifests/${item.digest}", headers)
                 checkResponseCode(resp, client.route, false)
                 storage.saveManifest(target, resp.body(), item.mediaType as String, item.digest as String)
-                log.trace "Cached platform manifest ==> $target"
             }
         }
         catch (Exception e) {
             log.warn "Unable to cache the platform manifests of image '$imageName' - cause: ${e.message}"
-        }
-    }
-
-    /** Same, for an index already in the storage. */
-    protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers) {
-        try {
-            cachePlatformManifests(imageName, new String(index.bytes), index.mediaType, headers)
-        }
-        catch (Exception e) {
-            log.warn "Unable to read the index of image '$imageName' from the storage - cause: ${e.message}"
         }
     }
 
