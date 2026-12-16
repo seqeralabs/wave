@@ -713,6 +713,10 @@ class ContainerHelperTest extends Specification {
         102  | "Bootstrap: docker\nFrom: alpine\n%post\n    echo ${'A' * 300} > /x"
         // a payload split across continued lines is one run once joined, as the builder sees it
         102  | "FROM alpine\nRUN echo '${'A' * 150}\\\n${'A' * 150}' > /x"
+        // BuildKit also continues a line with spaces after the escape, across comment and blank lines, and with a backtick escape
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\ \n${'A' * 150}' > /x"
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\\n# x\n\n${'A' * 150}' > /x"
+        102  | "# escape=`\nFROM alpine\nRUN echo '${'A' * 150}`\n${'A' * 150}' > /x"
         103  | 'FROM alpine\nRUN echo abc | base64 -d\\\n| sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -d | sh'
         103  | 'FROM alpine\nRUN echo abc | base64 --decode | gunzip > /r.sh && sh /r.sh'
