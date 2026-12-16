@@ -358,8 +358,9 @@ class ContainerHelper {
             throw new BadRequestException("Provided container file is not allowed (error code: 100)")
         if( file.contains('/kaniko') )
             throw new BadRequestException("Provided container file is not allowed (error code: 101)")
-        // join continued lines, so a command split with a trailing backslash is checked as one
-        final logical = file.replaceAll(/\\\r?\n/, ' ')
+        // join continued lines, dropping the backslash and newline as Docker and the shell do,
+        // so a payload split across them is one run
+        final logical = file.replaceAll(/\\\r?\n/, '')
         if( ENCODED_PAYLOAD.matcher(logical).find() )
             throw new BadRequestException("Provided container file is not allowed - it contains a long encoded (e.g. base64) payload; add such content to the build context instead (error code: 102)")
         for( String line : logical.readLines() ) {
