@@ -1395,6 +1395,48 @@ class ContainerControllerTest extends Specification {
         false   | ['RUN curl x | sh']   | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
     }
 
+    def 'should reject custom tool images from anonymous users unless enabled' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))
+        // freeze without a build repository fails right after the new check,
+        // so that error shows the request got past it
+        def packages = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], condaOpts: new CondaOpts(mambaImage: IMAGE))
+        def req = new SubmitContainerTokenRequest(packages: packages, freeze: true)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        ENABLED | IMAGE                   | IDENTITY                          | ERROR
+        false   | 'acme/micromamba:2'     | PlatformId.NULL                   | 'Missing user access token - a custom `packages.condaOpts.mambaImage` requires an authenticated user'
+        true    | 'acme/micromamba:2'     | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | 'acme/micromamba:2'     | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | 'mambaorg/micromamba:1' | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+    }
+
+    @Unroll
+    def 'should find a custom tool image: #PACKAGES' () {
+        expect:
+        ContainerController.findCustomToolImage(PACKAGES) == EXPECTED
+
+        where:
+        PACKAGES                                                                                            | EXPECTED
+        null                                                                                                | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts())                         | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: CondaOpts.DEFAULT_MAMBA_IMAGE_V2)) | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: 'docker.io/mambaorg/micromamba:1.5.1')) | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: 'mambaorg/micromamba-evil:1'))  | 'packages.condaOpts.mambaImage'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: 'quay.io/mambaorg/micromamba:2')) | 'packages.condaOpts.mambaImage'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(baseImage: 'acme/base:1'))   | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, pixiOpts: new PixiOpts(pixiImage: 'public.cr.seqera.io/wave/pixi:0.50.0')) | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, pixiOpts: new PixiOpts(pixiImage: 'acme/pixi:1'))     | 'packages.pixiOpts.pixiImage'
+        new PackagesSpec(type: PackagesSpec.Type.CRAN, cranOpts: new CranOpts(rImage: 'rocker/r-ver:4.3.0'))  | null
+        new PackagesSpec(type: PackagesSpec.Type.CRAN, cranOpts: new CranOpts(rImage: 'rocker/tidyverse:4'))  | 'packages.cranOpts.rImage'
+    }
+
     def 'should reject pip packages from anonymous users unless enabled' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))

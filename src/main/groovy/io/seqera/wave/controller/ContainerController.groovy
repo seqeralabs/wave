@@ -51,6 +51,9 @@ import io.seqera.wave.api.ScanMode
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
 import io.seqera.wave.api.Visibility
+import io.seqera.wave.config.CondaOpts
+import io.seqera.wave.config.CranOpts
+import io.seqera.wave.config.PixiOpts
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.core.ContainerPlatform
@@ -293,6 +296,43 @@ class ContainerController {
     }
 
     /**
+     * Find a tool image of a packages build, the image the packages are installed in, that is not in the
+     * repository of Wave's default for it. Any tag of the default repository is accepted: clients send the default
+     * of their own version, and only its publisher can push to that repository. The base image is not a tool
+     * image: the build only copies the installed packages into it.
+     *
+     * @param packages The packages of the request
+     * @return The name of the first attribute with a custom tool image, or {@code null} when there is none
+     */
+    static protected String findCustomToolImage(PackagesSpec packages) {
+        final checks = [
+                ['packages.condaOpts.mambaImage', packages?.condaOpts?.mambaImage, [CondaOpts.DEFAULT_MAMBA_IMAGE, CondaOpts.DEFAULT_MAMBA_IMAGE_V2]],
+                ['packages.pixiOpts.pixiImage', packages?.pixiOpts?.pixiImage, [PixiOpts.DEFAULT_PIXI_IMAGE, PixiOpts.DEFAULT_PIXI_LOCK_IMAGE]],
+                ['packages.cranOpts.rImage', packages?.cranOpts?.rImage, [CranOpts.DEFAULT_R_IMAGE]] ]
+        for( List it : checks ) {
+            final image = it[1] as String
+            final repo = repositoryOf(image)
+            if( image && (repo==null || !(it[2] as List<String>).any(d -> repositoryOf(d)==repo)) )
+                return it[0] as String
+        }
+        return null
+    }
+
+    /**
+     * @return The repository of an image, with the registry host in its canonical form e.g.
+     *      {@code docker.io/mambaorg/micromamba}, or {@code null} when it's empty or cannot be parsed
+     */
+    static private String repositoryOf(String image) {
+        try {
+            final coords = image ? ContainerCoordinates.parse(image) : null
+            return coords ? ContainerCoordinates.normalizeHost(coords.registry) + '/' + coords.image : null
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
+    }
+
+    /**
      * Whether a request installs pip or PyPI packages, which can run code at install: a pip section in the conda
      * file, or PyPI entries in a pixi lock file. A lock file given by URL can't be read, and the build uses it in
      * place of any inline file, nor can a file that doesn't parse, so they count as having them.
@@ -472,6 +512,10 @@ class ContainerController {
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
+        // the package install runs inside the tool image, so a custom one is code chosen by the caller
+        final toolImage = findCustomToolImage(req.packages)
+        if( !identity && toolImage && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - a custom `$toolImage` requires an authenticated user")
         // in freeze mode the container config is written into the container file: a line break would add an instruction
         if( req.freeze && hasLineBreak(req.containerConfig) )
             throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
