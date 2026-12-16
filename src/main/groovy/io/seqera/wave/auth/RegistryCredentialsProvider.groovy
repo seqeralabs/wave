@@ -67,7 +67,8 @@ interface RegistryCredentialsProvider {
 
     /**
      * Provides the credentials for the specified container. When the platform identity is provider
-     * this is equivalent to #getUserCredentials.
+     * this is equivalent to #getUserCredentials. Without it, only the default credentials of Wave's own
+     * registries are returned, see {@link RegistryCredentialsProviderImpl#getCredentials}.
      *
      * @param container
      *      A container name e.g. docker.io/library/ubuntu.
