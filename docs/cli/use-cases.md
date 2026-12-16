@@ -67,7 +67,7 @@ Conda builds support the following arguments:
 - `--conda-channels`: A comma-separated list of Conda channels (default: `conda-forge,bioconda`).
 - `--conda-file`: A path or URL to a [Conda lock file][conda-lock]. With the `conda/pixi:v1-lock` build template, the path of a `pixi.lock` file.
 - `--conda-package`: A Conda package to install. Supports expressions such as `bioconda::samtools=1.17` or `samtools>=1.0,<1.17`. Accepts a comma-separated list or can be specified multiple times.
-- `--conda-run-command`: A Docker `RUN` command to execute during the build. Can be specified multiple times.
+- `--conda-run-command`: A Docker `RUN` command to execute during the build. Can be specified multiple times. Requires a Seqera access token.
 - `--build-template`: A build template for the container build. See [Build a container with a build template](#build-a-container-with-a-build-template) for more details.
 
 **Example usage**
@@ -107,7 +107,7 @@ Build template selection supports the following arguments:
 - `--pixi-image`: The Pixi builder image (default: `public.cr.seqera.io/wave/pixi:0.61.0-noble`).
 - `--pixi-base-image`: The base image of the final stage (default: `ubuntu:24.04`). The image must provide `/bin/bash`.
 - `--pixi-base-packages`: Space-separated Conda packages added to every Pixi build (default: `conda-forge::procps-ng`). Replaces the default list.
-- `--pixi-run-command`: A line appended to the build file, for example `RUN mkdir -p /data`. Can be specified multiple times.
+- `--pixi-run-command`: A line appended to the build file, for example `RUN mkdir -p /data`. Can be specified multiple times. Requires a Seqera access token.
 
 Wave CLI 1.8.1 added the `--pixi-*` arguments.
 
@@ -203,6 +203,8 @@ wave \
 
 The Wave CLI supports building a container from a `Dockerfile`. Specifying an optional build context allows the use of `ADD` and `COPY` commands in a Dockerfile.
 
+Dockerfile builds require a Seqera access token. Set it with the `TOWER_ACCESS_TOKEN` environment variable or the `--tower-token` option. Without a token, Wave rejects the build. See [Builds that need an access token](../features/container-builds.mdx#builds-that-need-an-access-token).
+
 :::note
 Dockerfile builds that require `--build-arg` for build time variables aren't currently supported.
 :::
@@ -216,6 +218,7 @@ Container builds support the following arguments:
 
 - `--containerfile`, `-f`: A Dockerfile to build. Build arguments aren't currently supported.
 - `--context`: A directory that contains the context for the build.
+- `--tower-token`: A Seqera access token (env: `TOWER_ACCESS_TOKEN`). Required for Dockerfile builds.
 
 **Example usage**
 
@@ -299,7 +302,7 @@ wave -i alpine \
   --build-repo docker.io/user/repo
 ```
 
-Build a Singularity container from a SingularityCE definition (`.def`) file:
+Build a Singularity container from a SingularityCE definition (`.def`) file. This build requires a Seqera access token:
 
 ```bash
 wave -f hello-world.def \

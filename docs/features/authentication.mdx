@@ -64,8 +64,13 @@ sequenceDiagram
 Wave resolves registry credentials based on whether the request is authenticated:
 
 - **Authenticated requests** use credentials stored in your Seqera Platform workspace. Wave queries the Platform credentials service with your access token, matches credentials by registry hostname, and uses the first matching entry.
-- **Anonymous requests** and requests targeting Wave's own build, cache, or public repositories use credentials configured by the Wave operator.
+- **Anonymous container requests** and requests targeting Wave's own build, cache, or public repositories use credentials configured by the Wave operator. An anonymous container request has no Seqera Platform access token but still gets a Wave image name, such as `wave.seqera.io/wt/<wave-container-token>/library/alpine:latest`.
+- **Pulls without a Wave container token** use no credentials. These pull an image through Wave without a container request, for example `wave.seqera.io/docker.io/library/alpine:latest`. Wave doesn't serve them from its cache. You can pull only public images this way. Wave refuses such pulls from its own build and cache registries, and from registries in `wave.proxy.deny-registries`. See [Container registry](../install/reference.md#container-registry).
 
 For AWS ECR, Wave can additionally authenticate using its own cloud identity, removing the need to store ECR credentials in your workspace.
 
 The workspace used for credential lookup depends on the request context. If `tower.workspaceId` is set in the Nextflow configuration, Wave uses that workspace. Otherwise, Seqera Platform defaults to your personal workspace.
+
+### Wave's own registries
+
+Wave stores the images it builds, and their build cache, on its own build, cache, and public registries. Wave reads these registries with its own credentials, whoever the caller is. No request can build on an image from these registries, other than an image of Wave's public repository. This rule covers base images, included images, `docker://` layers, mirror sources, frozen images, and the images a container file reads. The same rule applies to registries in `wave.proxy.deny-registries`. Wave rejects such a request with a `400` error. Use an image from another registry instead. On `wave.seqera.io`, Seqera Containers images from `community.wave.seqera.io` remain usable as base images. For the operator side, see [Use dedicated build registries](../install/configure-wave.md#use-dedicated-build-registries).
