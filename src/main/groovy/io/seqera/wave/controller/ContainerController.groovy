@@ -97,6 +97,7 @@ import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.auth.JwtAuthStore
 import io.seqera.wave.util.DataTimeUtils
 import jakarta.inject.Inject
+import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import static io.micronaut.http.HttpHeaders.WWW_AUTHENTICATE
 import static io.seqera.wave.service.builder.BuildFormat.DOCKER
@@ -301,10 +302,53 @@ class ContainerController {
     static protected boolean hasPipPackages(SubmitContainerTokenRequest req) {
         if( req.packages?.type == PackagesSpec.Type.CONDA && req.buildTemplate == BuildTemplate.CONDA_PIXI_V1_LOCK ) {
             final lock = condaFileFromRequest(req)
-            return lock==null || lock.contains('pypi')
+            return lock==null || hasPypiEntry(lock)
         }
         final conda = condaFileFromRequest(req)
         return conda ? hasPipSection(conda) : false
+    }
+
+    /**
+     * @param lockFile A pixi lock file
+     * @return Whether it has a PyPI package: a {@code pypi} key, or a {@code pypi} value e.g. {@code kind: pypi} of
+     *      older formats, anywhere in the file once parsed, so that a quoted or escaped key is read as pixi reads it.
+     *      A file that doesn't parse counts as having one
+     */
+    static protected boolean hasPypiEntry(String lockFile) {
+        try {
+            return hasPypi0(loadYaml(lockFile))
+        }
+        catch (Exception e) {
+            return true
+        }
+    }
+
+    static private boolean hasPypi0(Object value) {
+        if( value instanceof Map ) {
+            for( Map.Entry entry : (value as Map).entrySet() ) {
+                if( String.valueOf(entry.key).toLowerCase()=='pypi' || hasPypi0(entry.value) )
+                    return true
+            }
+            return false
+        }
+        if( value instanceof Collection ) {
+            for( Object it : (value as Collection) ) {
+                if( hasPypi0(it) )
+                    return true
+            }
+            return false
+        }
+        return value instanceof CharSequence && value.toString().toLowerCase()=='pypi'
+    }
+
+    /**
+     * Parse a YAML file refusing duplicate keys: parsers differ on which one they keep, so the file could be read
+     * differently by the build
+     */
+    static private Object loadYaml(String content) {
+        final opts = new LoaderOptions()
+        opts.setAllowDuplicateKeys(false)
+        return new Yaml(opts).load(content)
     }
 
     /**
@@ -315,7 +359,7 @@ class ContainerController {
     static protected boolean hasPipSection(String condaFile) {
         final Object yaml
         try {
-            yaml = new Yaml().load(condaFile)
+            yaml = loadYaml(condaFile)
         }
         catch (Exception e) {
             return true

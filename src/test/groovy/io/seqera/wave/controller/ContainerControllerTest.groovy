@@ -1427,6 +1427,9 @@ class ContainerControllerTest extends Specification {
         'pixi lock file'        | null                              | 'version: 6\npackages:\n- conda: https://x/a.conda\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | false
         'pixi lock with pypi'   | null                              | 'version: 6\npackages:\n- pypi: https://x/a.tar.gz\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
         'pixi lock url'         | ['https://foo.com/pixi.lock']     | null                                                      | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock escaped key' | null                              | 'version: 6\npackages:\n- "p\\x79pi": https://x/a.tar.gz\n' | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock pypi kind'   | null                              | 'version: 4\npackages:\n- kind: pypi\n  url: https://x\n' | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock unreadable'  | null                              | 'packages: [\n'                                           | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
     }
 
     def 'should find a pip section in a conda file' () {
@@ -1438,6 +1441,8 @@ class ContainerControllerTest extends Specification {
         ContainerController.hasPipSection('dependencies: {pip: [numpy]}\n')
         ContainerController.hasPipSection('- a\n- b\n')
         ContainerController.hasPipSection('dependencies: [\n')
+        and: 'duplicate keys, which parsers resolve differently'
+        ContainerController.hasPipSection('dependencies:\n  - pip:\n    - numpy\ndependencies:\n  - samtools\n')
     }
 
     def 'should reject container config with line breaks' () {
