@@ -283,6 +283,13 @@ jobs:
         run: |
           set -e
           set -x
+
+          # Release notes are the VERSION entry of changelog.txt, checked before anything is published.
+          # Not --generate-notes: the tag is on the release-* branch commit, outside master's history,
+          # so GitHub would diff against an old release.
+          awk -v v="$(cat VERSION)" '$1==v && $2=="-"{f=1;next} f&&/^[0-9]+\.[0-9]+\.[0-9]+/{exit} f&&NF' changelog.txt > release-notes.md
+          [ -s release-notes.md ] || { echo "::error::No changelog.txt entry for $(cat VERSION)"; exit 1; }
+
           bash publish.sh wave-api
           bash publish.sh wave-utils
 
@@ -299,7 +306,7 @@ jobs:
 
           # Create GitHub release (draft for alpha/beta/RC tags)
           grep -Ei '.*-(A[0-9]+|B[0-9]+|RC[0-9]+)$' VERSION &>/dev/null && DRAFT='--draft' || DRAFT=''
-          gh release create $TAG --generate-notes $DRAFT
+          gh release create $TAG --notes-file release-notes.md $DRAFT
 
           echo "version=$TAG" >> $GITHUB_OUTPUT
         env:
