@@ -328,6 +328,19 @@ class ContainerControllerTest extends Specification {
         0 * inspect.containerSpec('acme/base', 'linux/amd64', _)
         thrown(BadRequestException)
 
+        when: 'a --platform flag set from the target platform, in a multi-platform build'
+        controller.checkBaseImageTriggers(build('FROM --platform=$TARGETPLATFORM acme/base\n', 'linux/amd64,linux/arm64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> spec([])
+        1 * inspect.containerSpec('acme/base', 'linux/arm64', identity) >> spec(['RUN ls'])
+        thrown(BadRequestException)
+
+        when: 'a fixed --platform flag is checked once in a multi-platform build'
+        controller.checkBaseImageTriggers(build('FROM --platform=linux/amd64 acme/base\n', 'linux/amd64,linux/arm64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> spec([])
+        noExceptionThrown()
+
         when: 'a --platform flag that cannot be read'
         controller.checkBaseImageTriggers(build('FROM --platform=${FOO%x} acme/base\n', 'linux/amd64'))
         then:

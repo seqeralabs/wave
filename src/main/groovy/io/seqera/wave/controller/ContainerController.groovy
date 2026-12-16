@@ -674,15 +674,18 @@ class ContainerController {
         // Singularity doesn't run ONBUILD triggers
         if( build.format == SINGULARITY )
             return
-        final targets = build.platform.platforms.collect(it -> it.toString())
-        for( List<String> base : containerFileBaseImages(build.containerFile, build.platform.toString()) ) {
-            final image = base[0]
-            final flag = base[1]
-            // a --platform flag that couldn't be read is rejected: the image would be checked for the wrong platform
-            if( flag!=null && UNREAD_IMAGE.matcher(flag).find() )
-                throw new BadRequestException("Container file not allowed - the platform of image '$image' cannot be read - offending value: '$flag'")
-            for( String platform : (flag!=null ? [flag] : targets) ) {
-                if( baseImageTriggers(image, platform, build.identity) )
+        final checked = new HashSet<List<String>>()
+        // the file is read once per target platform: the platform arguments, e.g. in '--platform=$TARGETPLATFORM'
+        // or in the image name, take the value of each platform, as in the build of that platform
+        for( ContainerPlatform.Platform target : build.platform.platforms ) {
+            for( List<String> base : containerFileBaseImages(build.containerFile, target.toString()) ) {
+                final image = base[0]
+                final flag = base[1]
+                // a --platform flag that couldn't be read is rejected: the image would be checked for the wrong platform
+                if( flag!=null && UNREAD_IMAGE.matcher(flag).find() )
+                    throw new BadRequestException("Container file not allowed - the platform of image '$image' cannot be read - offending value: '$flag'")
+                final platform = flag ?: target.toString()
+                if( checked.add([image, platform]) && baseImageTriggers(image, platform, build.identity) )
                     throw new BadRequestException("Container image '$image' not allowed - an image with ONBUILD instructions cannot be used as a base image")
             }
         }
