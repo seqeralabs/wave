@@ -20,6 +20,8 @@ If you don't provide a Seqera Platform access token, the following rate limits a
 
 When a request exceeds a build or pull rate limit, Wave returns HTTP `429 Too Many Requests`. The response includes a `Retry-After` header. Its value is the number of seconds until the current rate limit window ends. The value is always 1 or more. Wave sends this header on API responses and on registry responses to container pulls.
 
+Nextflow 26.04.3 and later wait for the `Retry-After` period before retrying a container request, up to [`wave.retryPolicy.maxDelay`](./nextflow/configuration.mdx#retry-policy). Container runtimes such as Docker and Singularity don't use the header when they pull images.
+
 ### How Wave pull rate limits work
 
 When you pull a container image:
