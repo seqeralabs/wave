@@ -55,7 +55,7 @@ class BuildConfigTest extends Specification {
         when:
         def config = ctx.getBean(BuildConfig)
         then:
-        config.defaultTimeout == Duration.ofSeconds(900)
+        config.trustedTimeout == Duration.ofSeconds(900)
         config.trustedTimeout >= config.defaultTimeout
 
         cleanup:
