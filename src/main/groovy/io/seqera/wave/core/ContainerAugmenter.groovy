@@ -37,6 +37,7 @@ import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.model.ContainerOrIndexSpec
 import io.seqera.wave.proxy.ProxyClient
+import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.service.soci.SociIndexService
@@ -209,7 +210,9 @@ class ContainerAugmenter {
                 log.trace "Resolve (1): image $imageName:$tag => digest=$digest; manifest found in the storage"
                 // store it again to renew its expiration: reading does not, and the registry proxy reads it
                 // back to serve this request
-                storage.saveManifest(target, stored.get())
+                final entry = stored.get()
+                storage.saveManifest(target, entry)
+                cachePlatformManifests(imageName, entry, headers)
                 return new ContainerDigestPair(digest,digest)
             }
         }
@@ -229,6 +232,7 @@ class ContainerAugmenter {
                 log.trace "Resolve (3): container config provided for image=$imageName:$tag"
             final target = "$client.registry.name/v2/$imageName/manifests/$digest"
             storage.saveManifest(target, manifestsList, type, digest)
+            cachePlatformManifests(imageName, manifestsList, type, headers)
             return new ContainerDigestPair(digest,digest)
         }
 
@@ -275,6 +279,52 @@ class ContainerAugmenter {
         }
 
         throw new IllegalArgumentException("Unexpected media type for request '$imageName:$tag' - offending value: $media")
+    }
+
+    /**
+     * Store the manifests of the platforms matching this request listed in an image index: the client fetches them
+     * by digest right after the index, and that request is otherwise served by the registry on every pull.
+     *
+     * Best effort - when it fails the manifest is served by the registry as before.
+     */
+    protected void cachePlatformManifests(String imageName, String manifest, String type, Map<String,List<String>> headers) {
+        try {
+            final json = new JsonSlurper().parseText(manifest) as Map
+            final media = (json.mediaType ?: type) as String
+            if( media != DOCKER_IMAGE_INDEX_V2 && media != OCI_IMAGE_INDEX_V1 )
+                return
+            final oci = media == OCI_IMAGE_INDEX_V1
+            final entries = (json.manifests ?: List.of()) as List<Map>
+            for( Map item : entries ) {
+                final record = item as Map<String,String>
+                if( !(oci ? matchesOciManifest(record) : matchesDockerManifest(record)) )
+                    continue
+                final target = "$client.registry.name/v2/$imageName/manifests/${item.digest}"
+                final stored = storage.getManifest(target)
+                if( stored.present ) {
+                    // renew its expiration along with the index it is listed in
+                    storage.saveManifest(target, stored.get())
+                    continue
+                }
+                final resp = client.getString("/v2/$imageName/manifests/${item.digest}", headers)
+                checkResponseCode(resp, client.route, false)
+                storage.saveManifest(target, resp.body(), item.mediaType as String, item.digest as String)
+                log.trace "Cached platform manifest ==> $target"
+            }
+        }
+        catch (Exception e) {
+            log.warn "Unable to cache the platform manifests of image '$imageName' - cause: ${e.message}"
+        }
+    }
+
+    /** Same, for an index already in the storage. */
+    protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers) {
+        try {
+            cachePlatformManifests(imageName, new String(index.bytes), index.mediaType, headers)
+        }
+        catch (Exception e) {
+            log.warn "Unable to read the index of image '$imageName' from the storage - cause: ${e.message}"
+        }
     }
 
     /**
