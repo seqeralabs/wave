@@ -8,15 +8,17 @@ This page summarizes the API provided by the Wave container service.
 
 The Wave service implements API rate limits for API calls. Authenticated users have higher rate limits than anonymous users.
 
-If an access token is provided, the following rate limits apply:
+If you provide a Seqera Platform access token, the following rate limits apply:
 
 - 250 container builds per hour
 - 2,000 container pulls per minute
 
-If an access token isn't provided, the following rate limits apply:
+If you don't provide a Seqera Platform access token, the following rate limits apply:
 
 - 25 container builds per day
 - 100 container pulls per hour
+
+When a request exceeds a build or pull rate limit, Wave returns HTTP `429 Too Many Requests`. The response includes a `Retry-After` header. Its value is the number of seconds until the current rate limit window ends. The value is always 1 or more. Wave sends this header on API responses and on registry responses to container pulls.
 
 ### How Wave pull rate limits work
 
@@ -31,15 +33,32 @@ Wave defines a pull as downloading both the container manifest and all layers. T
 - Layer and blob requests don't count against rate limits
 - A container image with 100 layers counts as 1 pull
 
-Rate limits affect pipelines with high concurrency. The following example demonstrates this issue:
+A container request to Wave also counts as one pull. Without freeze, each request returns a container image name with a new Wave token, such as `wave.seqera.io/wt/<token>/library/ubuntu:latest`.
 
-- 50 concurrent pipeline runs
-- Each run spawns 10,000 tasks
-- Each task runs on it's own VM
-- Each task pulls a container image
-- 500,000 manifest requests are made
+If you use a Seqera Platform access token, repeat pulls of the same container through the same Wave token count only once per minute. Wave counts the first pull of a container through a token. Further pulls of that container through that token don't count for one minute after the counted pull. After that minute, the next pull counts again. A different container, or the same container through a different Wave token, counts separately.
 
-This volume exceeds the 2,000 container pulls per minute limit and causes failed tasks and pipeline errors.
+The following pulls count every time:
+
+- Pulls through a Wave token requested without a Seqera Platform access token
+- Pulls that don't go through a Wave token
+
+If many tasks start at the same moment, pulls that reach Wave before it records the first pull also count.
+
+For example, a pipeline run with 10,000 tasks that all use one container through one Wave token costs:
+
+- 1 pull for the container request
+- 1 pull for the first manifest request
+- 1 pull for each further minute in which tasks pull the container
+
+Pulls still accumulate in the following cases:
+
+- A pipeline uses many different containers
+- Many pipeline runs request the same container, and each run gets its own Wave token
+- Clients use Wave without a Seqera Platform access token
+
+For example, one user launches 50 concurrent pipeline runs that each request 50 containers. The runs make 2,500 container requests and 2,500 first pulls. These 5,000 pulls exceed the 2,000 container pulls per minute limit if they arrive within the same minute. To avoid this, use [Wave freeze](./guides/reduce-api-calls.md).
+
+On self-hosted Wave, the period in which repeat pulls don't count is the time window of the `rate-limit.pull.authenticated` setting, such as `1m` in `100/1m`. See [Rate limits](./install/reference.md#rate-limits) for more information.
 
 ## General API
 

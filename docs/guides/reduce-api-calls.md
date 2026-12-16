@@ -2,11 +2,11 @@
 title: Reducing Wave API calls
 description: Learn how to configure Nextflow to freeze containers and reduce API calls
 date created: 2025-09-30
-date edited: 2025-10-31
+date edited: 2026-12-16
 tags: [nextflow, wave, rate limits, guides]
 ---
 
-Large-scale pipelines that pull container images across thousands of concurrent tasks can encounter Wave rate limits. Wave freeze solves this by building your container once and storing it in your registry, so your head job communicates with Wave only once per container. Without freeze, all tasks communicate with Wave for every container used within your pipeline. Depending on your specific pipeline configuration, this may result in a large volume of concurrent requests that trigger rate limits.
+Large-scale pipelines that pull container images across thousands of concurrent tasks can encounter Wave rate limits. Wave freeze solves this by building your container once and storing it in your registry, so your head job communicates with Wave only once per container. Without freeze, all tasks communicate with Wave for every container used within your pipeline. Many containers or many concurrent runs can make enough requests to trigger rate limits.
 
 :::note
 Wave applies rate limits to container builds and pulls (manifest requests). Authenticated users have higher rate limits than anonymous users. See [API limits](../api.md#api-limits) for more information.
@@ -36,7 +36,7 @@ When you run your pipeline without Wave freeze:
 1. Wave stores the final manifest on Seqera infrastructure
 1. Wave returns the modified manifest
 
-This approach exceeds rate limits with thousands of concurrent tasks.
+With a Seqera Platform access token, repeat pulls of one container through one Wave token count only once per minute. Requests can still exceed rate limits when many runs request many containers at the same time. Without an access token, every pull counts. See [How Wave pull rate limits work](../api.md#how-wave-pull-rate-limits-work) for more information.
 
 ### Building with Wave freeze
 
