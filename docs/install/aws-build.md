@@ -292,6 +292,29 @@ Configuration notes:
 - Keep `storageClassName: ""` on both volumes and both claims. Each volume is bound to its claim by hand, so no storage class is needed, and a claim that omits the field is given the cluster's default class and then never binds to its volume.
 - The EFS security group must allow inbound and outbound NFS traffic (port `2049`) from the EKS worker nodes.
 
+### File system permissions
+
+A new EFS file system's root directory is owned by `root` with mode `755`. A pod that runs as a non-root user, for example with `runAsUser` in its `securityContext`, can't write to it, and builds fail with `Permission denied` on the workspace. The pods that use the workspace can also run as different users: the Wave pod writes the build context, scan pods write their reports and the Trivy cache, and build and mirror pods read it. The wave helm chart runs wave server pods with a non-root user by default and needs a EFS file system configured for it or an EFS access point defined.
+
+Create an [EFS access point](https://docs.aws.amazon.com/efs/latest/ug/efs-access-points.html) for the workspace. The access point sets the POSIX user for every client of the volume, build pods included, and creates its root directory owned by that user. Create it with the Wave pod's user, and mount it instead of the file system root:
+
+```bash
+aws --region "$AWS_REGION" efs create-access-point \
+  --file-system-id "<efs-id>" \
+  --posix-user Uid=<wave-uid>,Gid=<wave-gid> \
+  --root-directory "Path=/wave,CreationInfo={OwnerUid=<wave-uid>,OwnerGid=<wave-gid>,Permissions=755}"
+```
+
+Replace `<wave-uid>` and `<wave-gid>` with the Wave pod's user and group. Then set the `volumeHandle` of both volumes to the access point, using the EFS CSI driver's `<efs-id>::<access-point-id>` format:
+
+```yaml
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: "<efs-id>::<access-point-id>"
+```
+
+Without an access point, mount the file system once from an instance in the VPC. Then change the owner or permissions of its root directory so that the Wave pod's user and the build pods' users can write to it.
+
 ## Create the build RBAC
 
 The Wave build service creates and manages build pods. The following manifest creates two resources:
