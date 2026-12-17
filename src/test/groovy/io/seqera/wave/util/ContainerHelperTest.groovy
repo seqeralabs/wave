@@ -711,6 +711,13 @@ class ContainerHelperTest extends Specification {
         // the payload used on 2026-12-13, base64 shortened
         102  | "FROM alpine:latest\nRUN apk add --no-cache curl >/dev/null 2>&1 || true; echo '${'H4sIAGq+HmsC/71ZbXObSBL+7l/Rh9nIdhVCUhJfYp9yRSQSU1YkHSA7uSSrwjCyOCHgGCTHG/m/X88MSIAk23u1u+UPhp7unp5+fQYd/k298UOVTg/ID+LCOzWdx2q0SOvpjxRa7140D4g7jUBqt6Gr2Tq029I5eE5KQFlsloyuWPC9De1iYNl97VMmMo1oGjpzslkfbRYXbAUUZ7OomZ2L0tp8szY0uk1w517gh0TwpAnUvjVqwP7'}' | base64 -d | gunzip > /r.sh && sh /r.sh"
         102  | "Bootstrap: docker\nFrom: alpine\n%post\n    echo ${'A' * 300} > /x"
+        // a payload split across continued lines is one run once joined, as the builder sees it
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\\n${'A' * 150}' > /x"
+        // BuildKit also continues a line with spaces after the escape, across comment and blank lines, and with a backtick escape
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\ \n${'A' * 150}' > /x"
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\\n# x\n\n${'A' * 150}' > /x"
+        102  | "# escape=`\nFROM alpine\nRUN echo '${'A' * 150}`\n${'A' * 150}' > /x"
+        103  | 'FROM alpine\nRUN echo abc | base64 -d\\\n| sh'
         103  | 'FROM alpine\nRUN echo "$X" | base64 -d | sh'
         103  | 'FROM alpine\nRUN echo abc | base64 --decode | gunzip > /r.sh && sh /r.sh'
         103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh \\\n  && bash /r.sh'

@@ -358,11 +358,11 @@ class ContainerHelper {
             throw new BadRequestException("Provided container file is not allowed (error code: 100)")
         if( file.contains('/kaniko') )
             throw new BadRequestException("Provided container file is not allowed (error code: 101)")
-        // join continued lines, so a command split with a trailing backslash is checked as one
-        final logical = file.replaceAll(/\\\r?\n/, ' ')
-        if( ENCODED_PAYLOAD.matcher(logical).find() )
+        // the raw file as well: logicalLines drops the comment lines a heredoc body can hold
+        final lines = logicalLines(file, containerFileDirectives(file).get('escape') == '`' ? '`' : '\\')
+        if( ENCODED_PAYLOAD.matcher(file).find() || ENCODED_PAYLOAD.matcher(lines.join('\n')).find() )
             throw new BadRequestException("Provided container file is not allowed - it contains a long encoded (e.g. base64) payload; add such content to the build context instead (error code: 102)")
-        for( String line : logical.readLines() ) {
+        for( String line : lines ) {
             if( DECODER.matcher(line).find() && EXECUTE.matcher(line).find() )
                 throw new BadRequestException("Provided container file is not allowed - it decodes encoded content and runs it in the same command (error code: 103)")
         }
