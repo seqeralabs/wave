@@ -1049,7 +1049,7 @@ class ContainerAugmenterTest extends Specification {
         result.target == 'sha256:index'
     }
 
-    def 'should renew the cached platform manifest when the index is already stored' () {
+    def 'should skip a platform manifest already in the storage' () {
         given:
         def INDEX = '''
             {
@@ -1091,16 +1091,15 @@ class ContainerAugmenterTest extends Specification {
         1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
         1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.of(index)
         1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', index)
-        and: 'the platform manifest expiration is renewed as well'
+        and: 'the platform manifest is in the storage, it is neither fetched nor stored again'
         1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64') >> Optional.of(manifest)
-        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', manifest)
-        and: 'nothing is fetched from the registry'
+        0 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', _)
         0 * client.getString(*_)
         and:
         result.target == 'sha256:index'
     }
 
-    def 'should not fetch a missing platform manifest when the index is served from the storage' () {
+    def 'should fetch a missing platform manifest when the index is served from the storage' () {
         given:
         def INDEX = '''
             {
@@ -1130,6 +1129,10 @@ class ContainerAugmenterTest extends Specification {
             statusCode() >> 200
             headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:index')], (a, b)->true)
         }
+        def manifestResp = Mock(HttpResponse) {
+            statusCode() >> 200
+            body() >> '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}'
+        }
         def scanner = new ContainerAugmenter()
                 .withClient(client)
                 .withStorage(store)
@@ -1141,10 +1144,10 @@ class ContainerAugmenterTest extends Specification {
         1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
         1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.of(index)
         1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', index)
-        and: 'the platform manifest is not in the storage, and this request does not reach the registry for it'
+        and: 'the platform manifest is missing, so it is fetched even though the index was served from the storage'
         1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64') >> Optional.empty()
-        0 * client.getString(*_)
-        0 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', _, _, _)
+        1 * client.getString('/v2/repo/image/manifests/sha256:amd64', _) >> manifestResp
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}', 'application/vnd.oci.image.manifest.v1+json', 'sha256:amd64')
         and:
         result.target == 'sha256:index'
     }

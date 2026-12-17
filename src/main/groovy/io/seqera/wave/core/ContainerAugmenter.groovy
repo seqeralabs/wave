@@ -215,7 +215,7 @@ class ContainerAugmenter {
                 // back to serve this request
                 final entry = stored.get()
                 storage.saveManifest(target, entry)
-                cachePlatformManifests(imageName, entry, headers, false)
+                cachePlatformManifests(imageName, entry, headers)
                 return new ContainerDigestPair(digest,digest)
             }
         }
@@ -235,7 +235,7 @@ class ContainerAugmenter {
                 log.trace "Resolve (3): container config provided for image=$imageName:$tag"
             final target = "$client.registry.name/v2/$imageName/manifests/$digest"
             final entry = storage.saveManifest(target, manifestsList, type, digest)
-            cachePlatformManifests(imageName, entry, headers, true)
+            cachePlatformManifests(imageName, entry, headers)
             return new ContainerDigestPair(digest,digest)
         }
 
@@ -285,36 +285,22 @@ class ContainerAugmenter {
     }
 
     // the media types of a single image manifest: it lists no platform, so it is never an index
-    static final private Set<String> IMAGE_MANIFEST_TYPES = Set.of(DOCKER_MANIFEST_V2_TYPE, OCI_IMAGE_MANIFEST_V1, DOCKER_MANIFEST_V1_TYPE, DOCKER_MANIFEST_V1_JWS_TYPE)
-
     /**
      * Store the manifests of the platforms matching this request listed in an image index: the client fetches them
      * by digest right after the index, and that request is otherwise served by the registry on every pull.
      *
-     * A manifest missing from the storage is only fetched when {@code fetchMissing} is set, so that a request
-     * answered from the storage does not reach the registry.
-     *
      * Best effort - when it fails the manifest is served by the registry as before.
      */
-    protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers, boolean fetchMissing) {
+    protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers) {
         // a tokenless pull resolves its own by-digest request through resolve0, which stores it, and the
         // platform of this request is the default one, not the one it pulls
-        if( tokenless )
-            return
-        // checked before the body is inflated and parsed: most manifests reaching this point are not an index
-        if( !index || (index.mediaType && index.mediaType in IMAGE_MANIFEST_TYPES) )
+        if( tokenless || !(index?.mediaType in [DOCKER_IMAGE_INDEX_V2, OCI_IMAGE_INDEX_V1]) )
             return
         try {
-            final json = new JsonSlurper().parseText(new String(index.bytes)) as Map
+            final json = new JsonSlurper().parse(index.bytes) as Map
             for( Map item : SociPlatforms.targetEntries(json, platform) ) {
                 final target = "$client.registry.name/v2/$imageName/manifests/${item.digest}"
-                final stored = storage.getManifest(target)
-                if( stored.present ) {
-                    // renew its expiration along with the index it is listed in
-                    storage.saveManifest(target, stored.get())
-                    continue
-                }
-                if( !fetchMissing )
+                if( storage.getManifest(target).present )
                     continue
                 final resp = client.getString("/v2/$imageName/manifests/${item.digest}", headers)
                 checkResponseCode(resp, client.route, false)
