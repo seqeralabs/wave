@@ -36,7 +36,7 @@ When you run your pipeline without Wave freeze:
 1. Wave stores the final manifest on Seqera infrastructure
 1. Wave returns the modified manifest
 
-With a Seqera Platform access token, repeat pulls of one container through one Wave token count only once per minute. Requests can still exceed rate limits when many runs request many containers at the same time. Without an access token, every pull counts. See [How Wave pull rate limits work](../api.md#how-wave-pull-rate-limits-work) for more information.
+With a Seqera Platform access token, Wave counts each container once per minute for each Wave token, however many tasks pull it. You can still exceed rate limits when many runs use many containers at the same time, or when you run without an access token. See [How Wave pull rate limits work](../api.md#how-wave-pull-rate-limits-work) for more information.
 
 ### Building with Wave freeze
 

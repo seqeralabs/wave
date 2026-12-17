@@ -98,7 +98,7 @@ Without a token, requests fall back to the anonymous limits:
 These limits apply to the hosted `https://wave.seqera.io` service. Self-hosted Wave deployments configure their own limits and can disable anonymous access entirely.
 
 :::note
-Container requests and manifest requests count as pulls. Layer and blob fetches do not count. For example, a 100-layer image costs one pull.
+Requests to Wave for a container and image manifest requests count as pulls. Layer and blob fetches do not count, so a 100-layer image costs one pull. With an access token, repeat pulls of the same container count at most once per minute. See [How Wave pull rate limits work](./api.md#how-wave-pull-rate-limits-work) for more information.
 :::
 
 To authenticate, generate an access token in Seqera Platform and supply it to your Wave client. See [API limits](./api.md#api-limits) for more information.
