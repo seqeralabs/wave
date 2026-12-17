@@ -155,4 +155,52 @@ class RouteHandlerTest extends Specification {
         '/v2/wt/b2/library/ubuntu/blobs/latest'       | 'b2'  | 'quay.io/org/ubuntu:1.0'    | ContainerRequest.of(containerImage: 'quay.io/org/ubuntu:1.0', type: ContainerRequest.Type.Mirror)
     }
 
+    static final String HEX = 'a' * 64
+
+    @Unroll
+    def 'should accept token manifest/blob request #REQ_PATH' () {
+        given:
+        def tokenService = Mock(ContainerRequestService)
+
+        when:
+        def route = new RouteHandler(tokenService).parse(REQ_PATH)
+        then:
+        1 * tokenService.getRequest('t1') >> ContainerRequest.of(containerImage: REQ_IMAGE)
+        and:
+        route.reference == REQ_PATH.tokenize('/').last()
+
+        where:
+        REQ_IMAGE                  | REQ_PATH
+        'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/ubuntu/manifests/1.0'
+        'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/manifests/sha256:${HEX}"
+        'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/blobs/sha256:${HEX}"
+        'quay.io/org/ubuntu'       | '/v2/wt/t1/org/ubuntu/manifests/latest'
+        "quay.io/org/ubuntu@sha256:${HEX}" | "/v2/wt/t1/org/ubuntu/manifests/sha256:${HEX}"
+    }
+
+    @Unroll
+    def 'should reject token manifest request #REQ_PATH' () {
+        given:
+        def tokenService = Mock(ContainerRequestService)
+
+        when:
+        new RouteHandler(tokenService).parse(REQ_PATH)
+        then:
+        1 * tokenService.getRequest('t1') >> ContainerRequest.of(containerImage: REQ_IMAGE)
+        and:
+        thrown(NotFoundException)
+
+        where:
+        REQ_IMAGE                  | REQ_PATH
+        'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/ubuntu/manifests/2.0'
+        'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/ubuntu/manifests/sha256:abc/../x'
+        'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/ubuntu/manifests/sha256:short'
+        'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/manifests/sha256:${HEX}/extra"
+        'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/ubuntu/manifests/1.0/extra'
+        'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/manifests/SHA256:${HEX}"
+        'quay.io/org/ubuntu'       | '/v2/wt/t1/org/ubuntu/manifests/22.04'
+        "quay.io/org/ubuntu@sha256:${HEX}" | '/v2/wt/t1/org/ubuntu/manifests/latest'
+        'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/other/manifests/1.0'
+    }
+
 }

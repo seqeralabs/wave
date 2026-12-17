@@ -38,6 +38,8 @@ class RouteHandler {
 
     final public static Pattern ROUTE_PATHS = ~'/v2(?:/wt)?/([a-z0-9][a-z0-9_.-]+(?:/[a-z0-9][a-z0-9_.-]+)?(?:/[a-zA-Z0-9][a-zA-Z0-9_.-]+)*)/(manifests|blobs|tags)/(.+)'
 
+    private static final Pattern DIGEST = ~'^sha256:[0-9a-f]{64}$'
+
     private ContainerRequestService tokenService
 
     RouteHandler(ContainerRequestService tokenService) {
@@ -71,7 +73,11 @@ class RouteHandler {
             // the image name (without tag) must match
             final coords = request.coordinates()
             if( image != coords.image )
-                throw new IllegalArgumentException("Unexpected container image request '$image' does not match '${coords.image}' for token: $token")
+                throw new NotFoundException("Unexpected container image request '$image' for token: $token")
+            // a manifest requested by tag must use the reference of the request bound to the token;
+            // a digest is followed as is, since clients resolve the platform manifest and the config by digest
+            if( type=='manifests' && !DIGEST.matcher(reference).matches() && reference != coords.reference )
+                throw new NotFoundException("Unknown manifest reference '$reference' for container token '$token'")
             // compose the target request path in such a way that
             // - the 'registry' name is taken from the request associated to the token
             // - the 'reference' from the current request
