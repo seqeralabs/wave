@@ -1118,7 +1118,7 @@ class ContainerAugmenterTest extends Specification {
         and:
         def index = Mock(DigestStore) {
             getBytes() >> INDEX.bytes
-            getMediaType() >> 'application/vnd.oci.image.index.v1+json'
+            getMediaType() >> 'application/vnd.oci.image.index.v1+json; charset=utf-8'
         }
         def client = Mock(ProxyClient) {
             getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))

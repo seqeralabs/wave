@@ -294,7 +294,11 @@ class ContainerAugmenter {
     protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers) {
         // a tokenless pull resolves its own by-digest request through resolve0, which stores it, and the
         // platform of this request is the default one, not the one it pulls
-        if( tokenless || !(index?.mediaType in [DOCKER_IMAGE_INDEX_V2, OCI_IMAGE_INDEX_V1]) )
+        if( tokenless )
+            return
+        // the media type is the content-type sent by the registry, which may carry parameters e.g. charset
+        final media = index?.mediaType?.split(';')?.first()?.trim()
+        if( media != DOCKER_IMAGE_INDEX_V2 && media != OCI_IMAGE_INDEX_V1 )
             return
         try {
             final json = new JsonSlurper().parse(index.bytes) as Map
