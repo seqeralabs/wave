@@ -698,6 +698,78 @@ class ContainerHelperTest extends Specification {
 
     }
 
+    def 'should reject container file with encoded payload' () {
+        when:
+        ContainerHelper.checkContainerSpec(FILE)
+        then:
+        def e = thrown(BadRequestException)
+        e.message.startsWith("Provided container file is not allowed - ")
+        e.message.endsWith("(error code: $CODE)")
+
+        where:
+        CODE | FILE
+        // the payload used on 2026-12-13, base64 shortened
+        102  | "FROM alpine:latest\nRUN apk add --no-cache curl >/dev/null 2>&1 || true; echo '${'H4sIAGq+HmsC/71ZbXObSBL+7l/Rh9nIdhVCUhJfYp9yRSQSU1YkHSA7uSSrwjCyOCHgGCTHG/m/X88MSIAk23u1u+UPhp7unp5+fQYd/k298UOVTg/ID+LCOzWdx2q0SOvpjxRa7140D4g7jUBqt6Gr2Tq029I5eE5KQFlsloyuWPC9De1iYNl97VMmMo1oGjpzslkfbRYXbAUUZ7OomZ2L0tp8szY0uk1w517gh0TwpAnUvjVqwP7'}' | base64 -d | gunzip > /r.sh && sh /r.sh"
+        102  | "Bootstrap: docker\nFrom: alpine\n%post\n    echo ${'A' * 300} > /x"
+        // a payload split across continued lines is one run once joined, as the builder sees it
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\\n${'A' * 150}' > /x"
+        // BuildKit also continues a line with spaces after the escape, across comment and blank lines, and with a backtick escape
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\ \n${'A' * 150}' > /x"
+        102  | "FROM alpine\nRUN echo '${'A' * 150}\\\n# x\n\n${'A' * 150}' > /x"
+        102  | "# escape=`\nFROM alpine\nRUN echo '${'A' * 150}`\n${'A' * 150}' > /x"
+        103  | 'FROM alpine\nRUN echo abc | base64 -d\\\n| sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 --decode | gunzip > /r.sh && sh /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh \\\n  && bash /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/sh /r.sh'
+        103  | 'FROM alpine\nRUN echo abc | base64 -d > /r.sh && /bin/bash /r.sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /usr/bin/bash -s'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -d | /bin/sh -s'
+        103  | 'FROM alpine\nRUN xxd -r -p /x.hex | bash'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -w0 -d | sh'
+        103  | 'FROM alpine\nRUN echo "$X" | base64 -i --decode | sh'
+        103  | 'FROM alpine\nRUN xxd -p -r /x.hex | bash'
+        103  | 'FROM alpine\nRUN eval "$(echo abc | base64 -d)"'
+        103  | 'FROM alpine\nRUN openssl enc -base64 -d -in /x | python3'
+        103  | 'Bootstrap: docker\nFrom: alpine\n%post\n    echo abc | base64 -d | sh'
+    }
+
+    def 'should check a long line in linear time' () {
+        given:
+        def line = 'FROM alpine\nRUN ' + (WORD * 50_000)
+
+        when:
+        def start = System.currentTimeMillis()
+        ContainerHelper.checkContainerSpec(line)
+        then:
+        noExceptionThrown()
+        System.currentTimeMillis() - start < 2_000
+
+        where:
+        // the last one is a run of base64 chars just under the 200 threshold: the encoded
+        // payload pattern must not restart the scan inside it
+        WORD << ['xxd ', 'base64 ', 'openssl enc ', '|', 'A' * 199 + ' ']
+    }
+
+    def 'should accept container file without encoded payload' () {
+        when:
+        ContainerHelper.checkContainerSpec(FILE)
+        then:
+        noExceptionThrown()
+
+        where:
+        FILE << [
+                'FROM alpine\nRUN echo "$KEY" | base64 -d > /etc/key.pem',
+                'FROM alpine\nRUN base64 -d /x.b64 > /opt/setup.sh && chmod +x /opt/setup.sh',
+                'FROM alpine\nRUN openssl base64 -in a -out b && rm -d /tmp/x && sh /x.sh',
+                'FROM ubuntu\nRUN curl -fsSL https://example.com/install.sh | bash',
+                'FROM ubuntu\nRUN echo "3f2a0d0c1e9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c  f.tgz" | sha256sum -c',
+                'FROM mambaorg/micromamba:1.5.10-noble\nCOPY --chown=$MAMBA_USER:$MAMBA_USER conda.yml /tmp/conda.yml\nRUN micromamba install -y -n base -f /tmp/conda.yml \\\n    && micromamba clean -a -y',
+                'Bootstrap: docker\nFrom: ubuntu\n%post\n    apt-get update && apt-get install -y bash\n    bash -c "echo done"',
+        ]
+    }
+
     // === build with pixi tests
 
     def 'should create conda docker file with packages and pixi'() {
@@ -1305,4 +1377,107 @@ class ContainerHelperTest extends Specification {
         ContainerHelper.makeMultiPlatformContainerId(containerFile, null, repo, null, null) == '19bc00e2e889a343'
     }
 
+    @Unroll
+    def 'should find the images a container file reads: #DESC' () {
+        expect:
+        ContainerHelper.containerFileImages(FILE, SING, 'linux/amd64') == EXPECTED
+
+        where:
+        DESC                    | SING  | FILE                                                                                      | EXPECTED
+        'none'                  | false | null                                                                                      | []
+        'from'                  | false | 'FROM ubuntu:24.04\nRUN echo hi\n'                                                        | ['ubuntu:24.04']
+        'platform and stage'    | false | 'FROM --platform=$BUILDPLATFORM golang:1.22 AS build\nFROM alpine\nCOPY --from=build /x /x\n' | ['golang:1.22', 'alpine', 'build']
+        'lower case'            | false | 'from quay.io/foo/bar:1\n'                                                                | ['quay.io/foo/bar:1']
+        'copy from image'       | false | 'FROM alpine\nCOPY --from=private.cr.io/wave/build:abc /a /a\n'                          | ['alpine', 'private.cr.io/wave/build:abc']
+        'add from image'        | false | 'FROM alpine\nADD --chown=1 --from="private.cr.io/x:1" /a /a\n'                          | ['alpine', 'private.cr.io/x:1']
+        'run mount'             | false | 'FROM alpine\nRUN --mount=type=bind,from=private.cr.io/x:1,target=/m cat /m/f\n'         | ['alpine', 'private.cr.io/x:1']
+        'run mount upper key'   | false | 'FROM alpine\nRUN --mount=type=bind,FROM=private.cr.io/x:1,target=/m cat /m/f\n'         | ['alpine', 'private.cr.io/x:1']
+        'onbuild'               | false | 'FROM alpine\nONBUILD COPY --from=private.cr.io/x:1 /a /a\n'                              | ['alpine', 'private.cr.io/x:1']
+        'arg default'           | false | 'ARG BASE=private.cr.io/wave/build:abc\nFROM $BASE\n'                                     | ['private.cr.io/wave/build:abc']
+        'arg braces quoted'     | false | 'ARG REG="private.cr.io"\nARG TAG=abc\nFROM ${REG}/wave/build:${TAG}\n'                   | ['private.cr.io/wave/build:abc']
+        'arg split'             | false | 'ARG A=private.cr\nARG B=.io\nFROM ${A}${B}/wave/build:x\n'                                | ['private.cr.io/wave/build:x']
+        'arg fallback'          | false | 'FROM ${BASE:-private.cr.io/wave/build:x}\n'                                              | ['private.cr.io/wave/build:x']
+        'arg nested'            | false | 'ARG R=private.cr.io\nARG BASE=$R/wave/build:x\nFROM $BASE\n'                             | ['private.cr.io/wave/build:x']
+        'arg stage scope'       | false | 'ARG BASE=private.cr.io/wave/build:x\nFROM alpine\nARG BASE=ubuntu:24.04\nFROM $BASE\n'    | ['alpine', 'private.cr.io/wave/build:x']
+        'arg declared'          | false | 'ARG A=private.cr.io/wave/build:x\nARG B=$A\nARG A=alpine\nFROM $B\n'                  | ['private.cr.io/wave/build:x']
+        'arg in stage option'   | false | 'FROM alpine\nARG SRC=private.cr.io/x:1\nCOPY --from=$SRC /a /a\n'                       | ['alpine', 'private.cr.io/x:1']
+        'automatic arg'         | false | 'FROM ${TARGETOS:+private.cr.io/wave/build:x}\n'                                          | ['private.cr.io/wave/build:x']
+        'unsupported expansion' | false | 'ARG B=private.cr.io/wave/build:x\nFROM ${B%:x}:x\n'                                       | ['${B%:x}:x']
+        'joined with nothing'   | false | 'FROM priv\\\nate.cr.io/wave/build:x\n'                                               | ['private.cr.io/wave/build:x']
+        'joined flag'           | false | 'FROM alpine\nCOPY --from=priv\\\nate.cr.io/wave/build:x /a /b\n'                    | ['alpine', 'private.cr.io/wave/build:x']
+        'doubled escape'        | false | 'FROM alpine\nRUN echo a\\\\\nFROM private.cr.io/wave/build:x\n'                     | ['alpine', 'private.cr.io/wave/build:x']
+        'tripled escape'        | false | 'FROM alpine\nRUN echo a\\\\\\\nFROM private.cr.io/wave/build:x\n'                 | ['alpine', 'private.cr.io/wave/build:x']
+        'lone escape line'      | false | 'FROM \\\n\\\n  private.cr.io/wave/build:x\n'                                          | ['private.cr.io/wave/build:x']
+        'continued line'        | false | 'FROM \\\n  private.cr.io/wave/build:x\n'                                                  | ['private.cr.io/wave/build:x']
+        'comment in continued'  | false | 'FROM \\\n# a comment\n  private.cr.io/wave/build:x\n'                                     | ['private.cr.io/wave/build:x']
+        'blank in continued'    | false | 'FROM \\\n\n  private.cr.io/wave/build:x\n'                                                | ['private.cr.io/wave/build:x']
+        'comment ending escape' | false | 'FROM alpine\n# note \\\nFROM private.cr.io/wave/build:x\n'                               | ['alpine', 'private.cr.io/wave/build:x']
+        'escape directive'      | false | '# escape=`\nFROM `\n  private.cr.io/wave/build:x\n'                                      | ['private.cr.io/wave/build:x']
+        'late escape comment'   | false | 'FROM alpine\n# escape=`\nFROM \\\n  private.cr.io/wave/build:x\n'                        | ['alpine', 'private.cr.io/wave/build:x']
+        'byte order mark'       | false | '﻿FROM private.cr.io/wave/build:x\n'                                                 | ['private.cr.io/wave/build:x']
+        'comment'               | false | '# FROM private.cr.io/wave/build:x\nFROM alpine\n'                                        | ['alpine']
+        // deliberate: a FROM line in a heredoc is read as an instruction, it can only reject a valid file
+        'heredoc'               | false | 'FROM alpine\nRUN <<EOF\nFROM ubuntu:24.04\nEOF\n'                                         | ['alpine', 'ubuntu:24.04']
+        'singularity'           | true  | 'Bootstrap: docker\nFrom: private.cr.io/wave/build:x\n%post\n  echo hi\n'                 | ['private.cr.io/wave/build:x']
+        'singularity scheme'    | true  | 'Bootstrap: docker\nFrom: docker://private.cr.io/wave/build:x\n'                          | ['private.cr.io/wave/build:x']
+        'singularity key space' | true  | 'Bootstrap: docker\nFrom : private.cr.io/wave/build:x\n'                                | ['private.cr.io/wave/build:x']
+        'singularity registry'  | true  | 'Bootstrap: docker\nRegistry: private.cr.io\nNamespace: wave\nFrom: build:x\n'             | ['private.cr.io/wave/build:x']
+        'singularity stages'    | true  | 'Bootstrap: docker\nFrom: alpine\nStage: one\n%post\n  echo hi\nBootstrap: docker\nFrom: private.cr.io/wave/build:x\nStage: two\n%files from one\n  /a /a\n' | ['alpine', 'private.cr.io/wave/build:x']
+        'singularity post text' | true  | 'Bootstrap: docker\nFrom: alpine\n%post\n  echo From: private.cr.io/x:1\n'                | ['alpine']
+        'from in run command'   | false | 'FROM alpine\nRUN ./migrate --from="$OLD" --mount=x\n'                                    | ['alpine']
+        'onbuild flag'          | false | 'FROM alpine\nONBUILD RUN --mount=type=bind,from=private.cr.io/x:1 ls\n'                  | ['alpine', 'private.cr.io/x:1']
+        'singularity template'  | true  | 'Bootstrap: docker\nFrom: {{ BASE }}\n%arguments\n  BASE=private.cr.io/wave/build:x\n'    | ['{{']
+    }
+
+    def 'should reject build arguments that expand past any image name' () {
+        when:
+        ContainerHelper.containerFileImages('ARG A=xxxxxxxxxx\nARG B=$A$A$A$A$A$A$A$A$A$A\nARG C=$B$B$B$B$B$B$B$B$B$B\nARG D=$C$C$C$C$C$C$C$C$C$C\nFROM $D\n', false)
+        then:
+        thrown(BadRequestException)
+
+        when: 'a long literal value'
+        def images = ContainerHelper.containerFileImages("ARG PKGS=${'x' * 2000}\nFROM alpine\n", false)
+        then:
+        images == ['alpine']
+    }
+
+    @Unroll
+    def 'should find the base images of a container file: #DESC' () {
+        expect:
+        ContainerHelper.containerFileBaseImages(FILE, 'linux/arm64') == EXPECTED
+
+        where:
+        DESC                    | FILE                                                                              | EXPECTED
+        'none'                  | null                                                                              | []
+        'one image'             | 'FROM alpine:3\nRUN ls\n'                                                          | [['alpine:3', null]]
+        'scratch'               | 'FROM scratch\nCOPY a /a\n'                                                        | []
+        'stages'                | 'FROM ubuntu AS Build\nRUN make\nFROM build AS test\nFROM alpine\nCOPY --from=x / /\n' | [['ubuntu', null], ['alpine', null]]
+        'platform flag'         | 'FROM --platform=linux/amd64 alpine\n'                                              | [['alpine', 'linux/amd64']]
+        'platform argument'     | 'FROM --platform=$BUILDPLATFORM alpine\n'                                           | [['alpine', 'linux/arm64']]
+        'global argument'       | 'ARG BASE=quay.io/acme/base:1\nFROM $BASE\nARG BASE=other\nFROM ${BASE}\n'          | [['quay.io/acme/base:1', null], ['quay.io/acme/base:1', null]]
+        'line continuation'     | 'FROM \\\n  alpine \\\n  AS base\nFROM base\n'                                     | [['alpine', null]]
+        'lower case'            | 'from alpine as base\nfrom BASE\n'                                                 | [['alpine', null]]
+    }
+
+    @Unroll
+    def 'should read the parser directives: #DESC' () {
+        expect:
+        ContainerHelper.containerFileDirectives(FILE) == EXPECTED
+
+        where:
+        DESC                | FILE                                              | EXPECTED
+        'none'              | 'FROM alpine\n'                                   | [:]
+        'syntax'            | '# syntax=docker/dockerfile:1\nFROM alpine\n'     | [syntax: 'docker/dockerfile:1']
+        'slash syntax'      | '// syntax=foo/frontend:1\nFROM alpine\n'         | [syntax: 'foo/frontend:1']
+        'escape and syntax' | '# escape=`\n# syntax=foo:1\nFROM alpine\n'       | [escape: '`', syntax: 'foo:1']
+        'after a comment'   | '# hello\n# syntax=foo:1\nFROM alpine\n'          | [:]
+        'after a blank'     | '\n# syntax=foo:1\nFROM alpine\n'                 | [:]
+        'json'              | '{"syntax": "foo:1"}'                             | [syntax: '{']
+        'syntax with args'  | '# syntax=foo/frontend:1 --opt x\nFROM alpine\n' | [syntax: 'foo/frontend:1']
+        'trailing spaces'   | '# escape=`   \nFROM alpine\n'                   | [escape: '`']
+        'digit in key'      | '# k8s=x\n# syntax=foo:1\nFROM alpine\n'         | [:]
+        'unknown key'       | '# foo=bar\n# escape=`\nFROM alpine\n'           | [:]
+        'check key'         | '# check=skip=all\n# syntax=foo:1\nFROM alpine\n' | [check: 'skip=all', syntax: 'foo:1']
+        'after a shebang'   | '#!/usr/bin/env x\n# syntax=foo:1\n# escape=`\nFROM alpine\n' | [syntax: 'foo:1']
+    }
 }

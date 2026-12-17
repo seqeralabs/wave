@@ -84,7 +84,7 @@ class RouteHandler {
         registry = parts[0].contains('.') ? parts.pop() : null
         image = parts.join('/')
 
-        return RoutePath.v2path(type, registry, image, reference)
+        return RoutePath.v2tokenlessPath(type, registry, image, reference)
     }
 
 }

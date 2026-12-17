@@ -45,6 +45,7 @@ public class ConfigSpec {
         public String workingDir;
         public List<String> entrypoint;
         public Map<String, String> labels;
+        public List<String> onBuild;
 
         Config() {
             this(Map.of());
@@ -64,6 +65,7 @@ public class ConfigSpec {
             this.workingDir = (String) opts.get("WorkingDir");
             this.entrypoint = opts.containsKey("Entrypoint") ? (List<String>) opts.get("Entrypoint") : List.<String>of();
             this.labels = opts.containsKey("Labels") ? (Map<String, String>) opts.get("Labels") : Map.of();
+            this.onBuild = opts.get("OnBuild") != null ? (List<String>) opts.get("OnBuild") : List.<String>of();
         }
 
         @Override
@@ -95,6 +97,7 @@ public class ConfigSpec {
                     ", workingDir='" + workingDir + '\'' +
                     ", entrypoint=" + entrypoint +
                     ", labels=" + labels +
+                    ", onBuild=" + onBuild +
                     '}';
         }
     }

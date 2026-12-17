@@ -39,14 +39,17 @@ import io.micronaut.http.server.util.HttpClientAddressResolver
 import io.micronaut.scheduling.TaskExecutors
 import io.micronaut.scheduling.annotation.ExecuteOn
 import io.seqera.wave.ErrorHandler
+import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RouteHandler
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.exchange.RegistryErrorResponse
+import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.proxy.DelegateResponse
 import io.seqera.wave.ratelimit.AcquireRequest
+import io.seqera.wave.ratelimit.PullChargeStore
 import io.seqera.wave.ratelimit.RateLimiterService
 import io.seqera.wave.service.blob.BlobCacheService
 import io.seqera.wave.service.builder.ContainerBuildService
@@ -90,6 +93,10 @@ class RegistryProxyController {
     private RateLimiterService rateLimiterService
 
     @Inject
+    @Nullable
+    private PullChargeStore pullChargeStore
+
+    @Inject
     private ErrorHandler errorHandler
 
     @Inject
@@ -98,6 +105,20 @@ class RegistryProxyController {
     @Inject
     @Nullable
     private BlobCacheService blobCacheService
+
+    @Inject
+    @Nullable
+    private BuildConfig buildConfig
+
+    /**
+     * Registries that cannot be pulled through the proxy without a Wave container token, i.e.
+     * with a {@code /v2/<registry>/...} path instead of {@code /v2/wt/<token>/...}. The registries
+     * of Wave's own build and cache repositories are always denied on top of these, see
+     * {@link #checkTokenlessRoute(RoutePath)}
+     */
+    @Nullable
+    @Value('${wave.proxy.deny-registries}')
+    private List<String> denyRegistries
 
     @Value('${wave.cache.digest-store.max-weight-mb:350}')
     private int cacheMaxWeightMb
@@ -116,15 +137,34 @@ class RegistryProxyController {
         )
     }
 
+    /**
+     * Charge a manifest pull to the caller's pull rate limit. Only the first pull of a digest through
+     * a Wave token in each rate limit window is charged, the token request was charged already,
+     * see {@link PullChargeStore}
+     *
+     * @param route The requested manifest
+     * @param httpRequest The HTTP request
+     * @throws io.seqera.wave.exception.SlowDownException when the caller exceeded the pull rate limit
+     */
+    protected void chargePull(RoutePath route, HttpRequest httpRequest) {
+        if( !rateLimiterService )
+            return
+        if( pullChargeStore && !pullChargeStore.mustCharge(route) )
+            return
+        final ip = addressResolver.resolve(httpRequest)
+        rateLimiterService.acquirePull( new AcquireRequest(route.identity.userEmail, ip) )
+        pullChargeStore?.charged(route)
+    }
+
     @Get(uri="/{url:(.+)}", produces = "*/*")
     CompletableFuture<MutableHttpResponse<?>> handleGet(String url, HttpRequest httpRequest) {
         log.info "> Request [$httpRequest.method] $httpRequest.path"
         final route = routeHelper.parse("/v2/" + url)
+        checkTokenlessRoute(route)
+        checkTagList(route)
 
-        if( route.manifest && route.digest ){
-            String ip = addressResolver.resolve(httpRequest)
-            rateLimiterService?.acquirePull( new AcquireRequest(route.identity.userEmail, ip) )
-        }
+        if( route.manifest && route.digest )
+            chargePull(route, httpRequest)
 
         // check if it's a container under build
         final future = handleFutureBuild0(route, httpRequest)
@@ -155,7 +195,7 @@ class RegistryProxyController {
         }
 
         if( route.manifest ) {
-            final entry = route.digest
+            final entry = route.digest && !route.tokenless
                     ? storage.getManifest(route.targetPath).orElse(null) ?: rebuildAugmentedManifest(route, httpRequest)
                     : manifestForPath(route, httpRequest)
             if( entry ) {
@@ -163,13 +203,13 @@ class RegistryProxyController {
             }
         }
 
-        if( route.blob ) {
+        // an anonymous blob is never served from the cache, see manifestForPath
+        if( route.blob && !route.tokenless ) {
             final entry = storage.getBlob(route.getTargetPath()).orElse(null)
             String location
             if( location=dockerRedirection(entry) ) {
                 log.debug "Blob found in the cache [docker]: ${route.path} ==> mapping to: ${location}"
-                final target = RoutePath.parse(location, route.identity)
-                return handleDelegate0(target, httpRequest)
+                return handleDelegate0(RoutePath.parse(location, route.identity), httpRequest)
             }
             else if ( location=httpRedirect(entry) ) {
                 log.debug "Blob found in the cache [http]: ${route.path} ==> mapping to: ${location}"
@@ -224,6 +264,10 @@ class RegistryProxyController {
     }
 
     protected DigestStore manifestForPath(RoutePath route, HttpRequest httpRequest) {
+        // an anonymous request (i.e. without a wave token) is resolved with the registry, which checks the image
+        // can be read without credentials: an entry in Wave's caches may come from a request made with credentials
+        if( route.tokenless )
+            return proxyService.handleManifest(route, httpRequest.headers.asMap() as Map<String, List<String>>)
         // when the request contains a wave token and the manifest is specified
         // using a container 'tag' instead of a 'digest' the request path is used as storage key
         // because the target container path could be not unique (multiple wave containers request
@@ -283,6 +327,39 @@ class RegistryProxyController {
         return storage.getManifest(route.targetPath).orElse(null)
     }
 
+    /**
+     * A request without a Wave container token has no identity. Wave pulls it without credentials
+     * (see RegistryProxyService#getCredentials), and denies it outright for its own registries
+     * and the configured ones, so nobody can read them through Wave.
+     */
+    protected void checkTokenlessRoute(RoutePath route) {
+        if( route.tokenless && isTokenlessDenied(route) ) {
+            log.warn "Denied request without Wave token for registry '${route.registry}' - path: ${route.path}"
+            throw new DockerRegistryException("Access to registry '${route.registry}' requires a Wave container token", 403, 'DENIED')
+        }
+    }
+
+    protected boolean isTokenlessDenied(RoutePath route) {
+        if( ContainerCoordinates.isDeniedHost(route.registry, denyRegistries) )
+            return true
+        return isOwnRegistry(route)
+    }
+
+    /**
+     * Listing the tags of a repository on Wave's own registries would enumerate every image
+     * Wave built, so it is denied whatever the route
+     */
+    protected void checkTagList(RoutePath route) {
+        if( route.tagList && isOwnRegistry(route) ) {
+            log.warn "Denied tag list for registry '${route.registry}' - path: ${route.path}"
+            throw new DockerRegistryException("Listing tags of registry '${route.registry}' is not allowed", 403, 'DENIED')
+        }
+    }
+
+    protected boolean isOwnRegistry(RoutePath route) {
+        return route.sameRegistry(buildConfig?.defaultBuildRepository) || route.sameRegistry(buildConfig?.defaultCacheRepository)
+    }
+
     static protected MutableHttpResponse<?> badRequest(String message) {
         return HttpResponse.badRequest(new RegistryErrorResponse('UNKNOWN', message))
     }
@@ -298,7 +375,7 @@ class RegistryProxyController {
 
         final entry = manifestForPath(route, httpRequest)
         if( !entry ) {
-            throw new DockerRegistryException("Unable to find cache manifest for '$httpRequest.path'", 400, 'UNKNOWN')
+            throw new DockerRegistryException("Unable to find manifest for '$httpRequest.path'", 400, 'UNKNOWN')
         }
 
         return fromCacheDigest(entry)
@@ -309,6 +386,9 @@ class RegistryProxyController {
      * to find out the layer size before fetching it lazily
      */
     protected MutableHttpResponse<?> handleHeadBlob(RoutePath route, HttpRequest httpRequest) {
+        // an anonymous blob is never served from the cache, see manifestForPath
+        if( route.tokenless )
+            return handleHeadDelegate0(route, httpRequest)
         final entry = storage.getBlob(route.getTargetPath()).orElse(null)
         String location
         if( location=dockerRedirection(entry) ) {

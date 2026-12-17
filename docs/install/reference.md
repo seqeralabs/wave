@@ -89,12 +89,16 @@ Each toggle controls which requests Wave accepts. Wave Lite runs with all of the
 
 ## Capabilities
 
-The `wave.capabilities.*` flags are installation-level toggles for optional Wave capabilities. All default to `true` (permissive). Set a flag to `false` to lock down that capability, or enable the `strict` environment (`MICRONAUT_ENVIRONMENTS=strict`) to disable all of them at once — intended for regulated deployments where Wave must not serve images directly, broker credentials, expose its HTML pages, or accept anonymous requests.
+The `wave.capabilities.*` flags are installation-level toggles for optional Wave capabilities. All default to `true` (permissive), except `anonymous-container-file`. Set a flag to `false` to lock down that capability, or enable the `strict` environment (`MICRONAUT_ENVIRONMENTS=strict`) to disable all of them at once — intended for regulated deployments where Wave must not serve images directly, broker credentials, expose its HTML pages, or accept anonymous requests.
 
 `wave.capabilities.anonymous-access` *(optional)*
 : When `true`, anonymous (unauthenticated) users can access the Wave server (default: `true`).
   Set to `false` to require authenticated access, so that every request must carry a Platform-issued token.
   Legacy alias: `wave.allowAnonymous`. Wave still honors the alias, but prefer the canonical key.
+
+`wave.capabilities.anonymous-container-file` *(optional)*
+: When `true`, anonymous users can submit a custom container file, a Dockerfile or Singularity file, to be built (default: `false`).
+  A container file runs arbitrary code during the build, so by default only authenticated users can submit one. The same applies to the `commands` of a packages build, which are added to the generated container file as they are, and to pip packages, which can run code when they are installed: a `pip:` section in a conda environment or `pip:` entries, a pixi lock file with PyPI packages, and a conda or pixi lock file given by URL, which can't be read before the build. Anonymous users also can't choose the images the packages are installed in: `condaOpts.mambaImage`, `pixiOpts.pixiImage` and `cranOpts.rImage` may only name an image of the same repository as their default, at any tag. Anonymous users can still request existing images and builds from conda and CRAN packages without `commands`.
 
 `wave.capabilities.ephemeral-token` *(optional)*
 : When `true`, Wave can provision a container by pulling an existing image directly, applying any container configuration on the fly (the augmentation path) (default: `true`).
@@ -148,6 +152,12 @@ Configure container registry authentication with the following options.
 : Quay.io username for authentication.
   Can be set using the `${QUAY_USER}` environment variable.
 
+`wave.proxy.deny-registries` *(optional)*
+: Registries that cannot be pulled through the Wave proxy without a Wave container token, i.e. with a `/v2/<registry>/...` path instead of `/v2/wt/<token>/...` (default: cloud metadata and Kubernetes internal endpoints).
+  The registries of `wave.build.repo` and `wave.build.cache` are always denied as well. Requests without a token to any other registry are anonymous: they are made without Wave's registry credentials, and Wave serves them a cached copy only after the registry has answered them, so only public images can be pulled that way.
+  Container, mirror and inspect requests can't name an image on a registry in this list either: they fail with a `400` error. The inspect page shows an error instead of the image.
+  Setting this list replaces the defaults: include them again if needed.
+
 ## Registry pre-creation
 
 Wave pushes with BuildKit for builds and Skopeo for mirrors. The registry, not Wave, determines whether a target repository must exist before the first push. If the registry requires pre-creation and the path is missing, the push fails partway through the layer upload. See [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) to diagnose one.
@@ -160,7 +170,7 @@ Wave pushes with BuildKit for builds and Skopeo for mirrors. The registry, not W
 | Google Artifact Registry | Partial | Create the repository with `gcloud artifacts repositories create`; image paths inside it auto-create. |
 | Google Container Registry | Not required | Auto-creates on push. Being phased out. Target Artifact Registry for new deployments. |
 | Azure Container Registry | Partial | The ACR instance must exist; image paths inside it auto-create. Wave needs the `AcrPush` role. |
-| Harbor | Partial | Create the project through the UI or API; images inside it auto-create if project policy permits. |
+| Harbor | Partial | Create the project through the UI or API; images inside it auto-create if project policy permits. A push to a project that doesn't exist fails with `authentication required`. |
 
 ## AWS cross-account role chaining
 
@@ -329,7 +339,7 @@ Configure how Wave builds container images and manages build logs.
 : Public repository for container images built by Wave. Wave uses this repository as the build target when a freeze mode build is requested with Conda or pip packages via the v2 API and no `buildRepository` is provided. Images stored here default to the `imageSuffix` naming strategy. The registry hostname must be unique so that Wave can resolve default credentials correctly (it cannot be shared with `wave.build.repo` or `wave.build.cache`). If not set, you must specify a `buildRepository` in each freeze mode operation with packages.
 
 `wave.build.repo` *(required when builds are enabled)*
-: Docker container repository for container images built by Wave.
+: Docker container repository for container images built by Wave. Its registry host must hold only images Wave builds, see [Use dedicated build registries](configure-wave.md#use-dedicated-build-registries).
 
 `wave.build.singularity-image` *(optional)*
 : [Singularity](https://quay.io/repository/singularity/singularity?tab=tags) image used in the build process (default: `public.cr.seqera.io/wave/singularity:v4.2.1-r4`).
@@ -345,8 +355,8 @@ Configure how Wave builds container images and manages build logs.
   Keep `micronaut.server.idle-timeout` (default: `910s`) equal to or longer than this value.
 
 `wave.build.trusted-timeout` *(optional)*
-: Maximum duration for the build process when you are authenticated and freeze mode is enabled (default: `10m`).
-  If set to less than `wave.build.timeout`, the longer `wave.build.timeout` value is used.
+: Maximum duration for the build process when you are authenticated and freeze mode is enabled (default: `900s`).
+  If set to less than `wave.build.timeout`, Wave uses `wave.build.timeout` instead and logs a warning at startup.
 
 `wave.build.workspace` *(required when builds are enabled)*
 : Path to the directory used by Wave to store artifacts such as Containerfiles, Trivy cache for scan, Buildkit context, and authentication configuration files.
@@ -687,6 +697,8 @@ Configure PostgreSQL with the following options.
 
 Configure how Wave caches container blobs to improve client performance. Wave can also delegate transfer tasks to Kubernetes pods for scalability.
 
+Wave caches blobs only from registries that serve them directly, and only blobs larger than `wave.httpclient.stream-threshold` (default 64 KiB). Docker Hub, Quay.io, and Amazon ECR answer blob downloads with a redirect to a CDN or object storage. Wave passes these redirects to the client and doesn't cache the blobs.
+
 `wave.blob-cache.base-url` *(optional)*
 : URL that overrides the base URL (the part before the blob path) of blobs sent to the client.
 
@@ -718,9 +730,8 @@ Configure how Wave caches container blobs to improve client performance. Wave ca
 : Container image that supplies the [s5cmd tool](https://github.com/peak/s5cmd) for uploading blob binaries to the S3 bucket (default: `public.cr.seqera.io/wave/s5cmd:v2.3.0`).
 
 `wave.blob-cache.signing-strategy` *(optional)*
-: URL signing strategy for different services.
-  Currently supports AWS S3 and Cloudflare service.
-  Options include: `aws-presigned-url` and `cloudflare-waf-token`.
+: URL signing strategy for cached blobs. Options: `aws-presigned-url` (AWS S3) or `cloudflare-waf-token` (Cloudflare).
+  Without a strategy and without `wave.blob-cache.base-url`, Wave redirects clients to the cached blob's `s3://` URI, which clients can't download. For a private S3 bucket, use `aws-presigned-url`.
 
 `wave.blob-cache.status.delay` *(optional)*
 : Delay between status checks for blob binary transfers from the repository to the cache (default: `2s`).

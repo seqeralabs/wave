@@ -37,8 +37,8 @@ import groovy.util.logging.Slf4j
 import io.micronaut.scheduling.TaskExecutors
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.exception.RegistryForwardException
+import io.seqera.wave.http.HttpRedirects
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.util.RegHelper
 import io.seqera.util.retry.Retryable
 import io.seqera.wave.util.StringUtils
@@ -125,6 +125,9 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
     @Inject
     private RegistryCredentialsFactory credentialsFactory
 
+    @Inject
+    private RegistryHostGuard hostGuard
+
     @PostConstruct
     private void init() {
         cacheTokens = Caffeine
@@ -151,7 +154,6 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
      * @return {@code true} if the login was successful or {@code false} otherwise
      */
     boolean login(String registryName, String username, String password) {
-        final httpClient = HttpClientFactory.followRedirectsHttpClient()
         // 0. default to 'docker.io' when the registry name is empty
         if( !registryName )
             registryName = DOCKER_IO
@@ -182,7 +184,7 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
                 .retryIf((response) -> isServerError(response))
                 .onRetry((event) -> log.warn("Unable to connect '$endpoint' - attempt: ${event.attempt} status: ${event.result?.statusCode()}; body: ${event.result?.body()}"))
         // make the request
-        final response = retryable.apply(()-> httpClient.send(request, HttpResponse.BodyHandlers.ofString()))
+        final response = retryable.apply(()-> HttpRedirects.send(request, HttpResponse.BodyHandlers.ofString(), hostGuard.uriCheck()))
         final body = response.body()
         // check the response
         if( response.statusCode() == 200 ) {
@@ -246,7 +248,6 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
     }
 
     private String fetchToken(String login, RegistryCredentials creds) {
-        final httpClient = HttpClientFactory.followRedirectsHttpClient()
         final req = makeRequest(login, creds)
         log.trace "Token request=$req"
 
@@ -259,7 +260,8 @@ class RegistryAuthServiceImpl implements RegistryAuthService {
                 .retryIf((response) -> isServerError(response))
                 .onRetry((event) -> log.warn("Unable to connect '$login' - attempt: ${event.attempt} status: ${event.result?.statusCode()}; body: ${event.result?.body()}"))
         // submit http request
-        final response = retryable.apply(()-> httpClient.send(req, HttpResponse.BodyHandlers.ofString()))
+        // the realm comes from the registry response, so it can point anywhere
+        final response = retryable.apply(()-> HttpRedirects.send(req, HttpResponse.BodyHandlers.ofString(), hostGuard.uriCheck()))
         // check the response
         final body = response.body()
         if( response.statusCode()==200 ) {

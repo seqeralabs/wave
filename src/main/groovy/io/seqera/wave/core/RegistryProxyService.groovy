@@ -44,6 +44,7 @@ import io.seqera.wave.WaveDefault
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.configuration.SociConfig
@@ -51,7 +52,6 @@ import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.exception.HttpResponseException
 import io.seqera.wave.exception.RegistryForwardException
 import io.seqera.wave.service.soci.SociIndexService
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.proxy.DelegateResponse
 import io.seqera.wave.proxy.ProxyCache
@@ -113,6 +113,9 @@ class RegistryProxyService {
     private RegistryAuthService loginService
 
     @Inject
+    private RegistryHostGuard hostGuard
+
+    @Inject
     private PersistenceService persistenceService
 
     @Inject
@@ -154,10 +157,9 @@ class RegistryProxyService {
     }
 
     protected ProxyClient client(RoutePath route) {
-        final httpClient = HttpClientFactory.neverRedirectsHttpClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = getCredentials(route)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)
@@ -168,6 +170,11 @@ class RegistryProxyService {
     protected RegistryCredentials getCredentials(RoutePath route) {
         if( !credentialsFederation ) {
             log.debug "Credentials federation disabled - skipping credentials for route path=${route.targetContainer}"
+            return null
+        }
+        if( route.tokenless ) {
+            // the request has no wave token, hence no identity: never pull it with Wave's own credentials
+            log.debug "Request without Wave token - skipping credentials for route path=${route.targetContainer}"
             return null
         }
         final result = credentialsProvider.getCredentials(route, route.identity)
@@ -269,7 +276,9 @@ class RegistryProxyService {
     }
 
     DelegateResponse handleRequest(RoutePath route, Map<String,List<String>> headers) {
-        if( !cache.enabled || !route.isBlob() ) {
+        // an anonymous request is not served from the cache: an entry there may come from a request made
+        // with credentials, while the registry itself checks that the blob can be read without them
+        if( !cache.enabled || !route.isBlob() || route.tokenless ) {
             return handleRequest0(route, headers)
         }
         final key = route.getTargetPath()

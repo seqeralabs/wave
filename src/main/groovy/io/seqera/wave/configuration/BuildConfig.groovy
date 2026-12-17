@@ -104,7 +104,7 @@ class BuildConfig {
     @Value('${wave.build.timeout:5m}')
     Duration defaultTimeout
 
-    @Value('${wave.build.trusted-timeout:10m}')
+    @Value('${wave.build.trusted-timeout:900s}')
     Duration trustedTimeout
 
     @Value('${wave.build.status.duration}')

@@ -24,13 +24,13 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.util.RegHelper
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.proxy.ProxyClient
 import io.seqera.wave.tower.PlatformId
@@ -59,6 +59,9 @@ class ManifestAssembler {
 
     @Inject
     private RegistryAuthService loginService
+
+    @Inject
+    private RegistryHostGuard hostGuard
 
     @Inject
     private HttpClientConfig httpConfig
@@ -206,10 +209,9 @@ class ManifestAssembler {
     }
 
     private ProxyClient createClient(RoutePath route, PlatformId identity, boolean pushMode) {
-        final httpClient = HttpClientFactory.neverRedirectsHttpClient()
         final registry = registryLookup.lookup(route.registry)
         final creds = credentialsProvider.getCredentials(route, identity)
-        new ProxyClient(httpClient, httpConfig)
+        new ProxyClient(httpConfig, hostGuard)
                 .withRoute(route)
                 .withImage(route.image)
                 .withRegistry(registry)

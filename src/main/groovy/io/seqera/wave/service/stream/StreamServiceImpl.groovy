@@ -18,19 +18,20 @@
 
 package io.seqera.wave.service.stream
 
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.Charset
+import java.util.function.Consumer
 
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.core.io.buffer.ByteBuffer
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.core.RoutePath
 import io.seqera.wave.exception.HttpServerRetryableErrorException
-import io.seqera.wave.http.HttpClientFactory
+import io.seqera.wave.http.HttpRedirects
 import io.seqera.wave.service.blob.BlobCacheService
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.util.StringUtils
@@ -57,6 +58,9 @@ class StreamServiceImpl implements StreamService {
     @Nullable
     private BlobCacheService blobCacheService
 
+    @Inject
+    private RegistryHostGuard hostGuard
+
     @Override
     InputStream stream(String location, PlatformId identity) {
         assert location, "Missing 'location' attribute"
@@ -64,7 +68,7 @@ class StreamServiceImpl implements StreamService {
             return dockerStream0(RoutePath.parse(location,identity))
         }
         if( location.startsWith("http://") || location.startsWith("https://") ) {
-            return httpStream0(location)
+            return httpStream0(location, hostGuard.uriCheck())
         }
         if( location.startsWith('data:')) {
             final byte[] decoded = Base64.getDecoder().decode(location.substring(5))
@@ -77,10 +81,16 @@ class StreamServiceImpl implements StreamService {
         throw new IllegalArgumentException("Unsupported location protocol: ${StringUtils.trunc(location)}")
     }
 
-    protected InputStream httpStream0(String url) throws IOException, InterruptedException {
-        final HttpClient client = HttpClientFactory.newHttpClient();
-        HttpRequest request = HttpRequest.newBuilder().GET().uri(URI.create(url)).build();
-        HttpResponse<InputStream> resp = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+    /**
+     * Open a stream from an http(s) location
+     *
+     * @param url The location to open
+     * @param check The check of the hosts to connect to, redirects included: {@code null} for the locations of Wave's
+     *      own blob cache, which can be on an internal host
+     */
+    protected InputStream httpStream0(String url, @Nullable Consumer<URI> check) throws IOException, InterruptedException {
+        final request = HttpRequest.newBuilder().GET().uri(URI.create(url)).build()
+        final resp = HttpRedirects.send(request, HttpResponse.BodyHandlers.ofInputStream(), check)
         if( HTTP_RETRYABLE_ERRORS.contains(resp.statusCode()) ) {
             final String err = IOUtils.toString(resp.body(), Charset.defaultCharset());
             final String msg = String.format("Unexpected server response code %d for request 'GET %s' - message: %s", resp.statusCode(), url, err);
@@ -95,7 +105,7 @@ class StreamServiceImpl implements StreamService {
         // when it's a redirect response, just open a stream from that uri
         if( resp.isRedirect() ) {
             log.debug "Streaming docker redirect: '${resp.location}' for route: $route"
-            return httpStream0(resp.location)
+            return httpStream0(resp.location, hostGuard.uriCheck())
         }
         // when it's a response with a binary body, just return it
         if( resp.body!=null ) {
@@ -107,7 +117,7 @@ class StreamServiceImpl implements StreamService {
             log.debug "Streaming blob cache for route: $route"
             final blobCache = blobCacheService .retrieveBlobCache(route, empty, resp.headers)
             if( blobCache.succeeded() ) {
-                return httpStream0(blobCache.locationUri)
+                return httpStream0(blobCache.locationUri, null)
             }
             final String msg = blobCache.logs ?: "Unable to cache blob ${blobCache.locationUri}"
             throw new IllegalStateException(msg)

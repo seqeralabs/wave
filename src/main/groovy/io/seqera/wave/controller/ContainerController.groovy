@@ -20,6 +20,7 @@ package io.seqera.wave.controller
 
 import java.nio.file.Path
 import java.time.Instant
+import java.util.regex.Pattern
 import javax.annotation.PostConstruct
 
 import groovy.transform.CompileStatic
@@ -42,12 +43,17 @@ import io.micronaut.security.authentication.AuthorizationException
 import io.micronaut.security.rules.SecurityRule
 import io.seqera.wave.api.BuildTemplate
 import io.seqera.wave.api.ContainerConfig
+import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.api.ContainerStatusResponse
 import io.seqera.wave.api.ImageNameStrategy
+import io.seqera.wave.api.PackagesSpec
 import io.seqera.wave.api.ScanMode
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
 import io.seqera.wave.api.Visibility
+import io.seqera.wave.config.CondaOpts
+import io.seqera.wave.config.CranOpts
+import io.seqera.wave.config.PixiOpts
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.core.ContainerPlatform
@@ -93,13 +99,19 @@ import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.auth.JwtAuthStore
+import io.seqera.wave.util.CondaHelper
 import io.seqera.wave.util.DataTimeUtils
 import jakarta.inject.Inject
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
 import static io.micronaut.http.HttpHeaders.WWW_AUTHENTICATE
 import static io.seqera.wave.service.builder.BuildFormat.DOCKER
 import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
 import static io.seqera.service.pairing.PairingService.TOWER_SERVICE
 import static io.seqera.wave.util.ContainerHelper.checkContainerSpec
+import static io.seqera.wave.util.ContainerHelper.containerFileDirectives
+import static io.seqera.wave.util.ContainerHelper.containerFileBaseImages
+import static io.seqera.wave.util.ContainerHelper.containerFileImages
 import static io.seqera.wave.util.ContainerHelper.condaFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.containerFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.decodeBase64OrFail
@@ -135,6 +147,15 @@ class ContainerController {
     @Inject
     @Value('${wave.capabilities.anonymous-access}')
     private Boolean allowAnonymous
+
+    /**
+     * When {@code false} (default) anonymous users cannot submit a custom container file
+     * (Dockerfile or Singularity file), because it runs arbitrary code in the build.
+     * They can still request existing images and builds from packages.
+     */
+    @Inject
+    @Value('${wave.capabilities.anonymous-container-file:false}')
+    private Boolean anonymousContainerFile
 
     /**
      * When {@code false} the ephemeral-token capability is disabled, i.e. the container pull path
@@ -276,9 +297,241 @@ class ContainerController {
         return handleRequest(httpRequest, req, PlatformId.of(user,req), v2)
     }
 
+    static protected boolean hasPackageCommands(PackagesSpec packages) {
+        return packages?.condaOpts?.commands || packages?.pixiOpts?.commands || packages?.cranOpts?.commands
+    }
+
+    /**
+     * Find a tool image of a packages build, the image the packages are installed in, that is not in the
+     * repository of Wave's default for it. Any tag of the default repository is accepted: clients send the default
+     * of their own version, and only its publisher can push to that repository. The base image is not a tool
+     * image: the build only copies the installed packages into it.
+     *
+     * @param packages The packages of the request
+     * @return The name of the first attribute with a custom tool image, or {@code null} when there is none
+     */
+    static protected String findCustomToolImage(PackagesSpec packages) {
+        final checks = [
+                ['packages.condaOpts.mambaImage', packages?.condaOpts?.mambaImage, [CondaOpts.DEFAULT_MAMBA_IMAGE, CondaOpts.DEFAULT_MAMBA_IMAGE_V2]],
+                ['packages.pixiOpts.pixiImage', packages?.pixiOpts?.pixiImage, [PixiOpts.DEFAULT_PIXI_IMAGE, PixiOpts.DEFAULT_PIXI_LOCK_IMAGE]],
+                ['packages.cranOpts.rImage', packages?.cranOpts?.rImage, [CranOpts.DEFAULT_R_IMAGE]] ]
+        for( List it : checks ) {
+            final image = it[1] as String
+            final repo = repositoryOf(image)
+            if( image && (repo==null || !(it[2] as List<String>).any(d -> repositoryOf(d)==repo)) )
+                return it[0] as String
+        }
+        return null
+    }
+
+    /**
+     * @return The repository of an image, with the registry host in its canonical form e.g.
+     *      {@code docker.io/mambaorg/micromamba}, or {@code null} when it's empty or cannot be parsed
+     */
+    static private String repositoryOf(String image) {
+        try {
+            final coords = image ? ContainerCoordinates.parse(image) : null
+            return coords ? ContainerCoordinates.normalizeHost(coords.registry) + '/' + coords.image : null
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
+    }
+
+    /**
+     * Whether a request installs pip or PyPI packages, which can run code at install: a pip section in the conda
+     * file, or PyPI entries in a pixi lock file. A lock file given by URL can't be read, and the build uses it in
+     * place of any inline file, nor can a file that doesn't parse, so they count as having them.
+     *
+     * @param req The container request
+     * @return {@code true} when the request may install pip or PyPI packages
+     */
+    static protected boolean hasPipPackages(SubmitContainerTokenRequest req) {
+        // micromamba installs the pip section of an environment file given by URL too
+        if( req.packages?.type == PackagesSpec.Type.CONDA && CondaHelper.tryGetLockFile(req.packages.entries) )
+            return true
+        if( req.packages?.type == PackagesSpec.Type.CONDA && req.buildTemplate == BuildTemplate.CONDA_PIXI_V1_LOCK ) {
+            // without a lock file the build fails with its own error
+            final lock = condaFileFromRequest(req)
+            return lock!=null && hasPypiEntry(lock)
+        }
+        final conda = condaFileFromRequest(req)
+        return conda ? hasPipSection(conda) : false
+    }
+
+    /**
+     * @param lockFile A pixi lock file
+     * @return Whether it has a PyPI package: a {@code pypi} key, or a {@code pypi} value e.g. {@code kind: pypi} of
+     *      older formats, anywhere in the file once parsed, so that a quoted or escaped key is read as pixi reads it.
+     *      A file that doesn't parse counts as having one
+     */
+    static protected boolean hasPypiEntry(String lockFile) {
+        try {
+            return hasPypi0(loadYaml(lockFile))
+        }
+        catch (Exception e) {
+            return true
+        }
+    }
+
+    static private boolean hasPypi0(Object value) {
+        if( value instanceof Map ) {
+            for( Map.Entry entry : (value as Map).entrySet() ) {
+                if( String.valueOf(entry.key).toLowerCase()=='pypi' || hasPypi0(entry.value) )
+                    return true
+            }
+            return false
+        }
+        if( value instanceof Collection ) {
+            for( Object it : (value as Collection) ) {
+                if( hasPypi0(it) )
+                    return true
+            }
+            return false
+        }
+        return value instanceof CharSequence && value.toString().toLowerCase()=='pypi'
+    }
+
+    /**
+     * Parse a YAML file refusing duplicate keys: parsers differ on which one they keep, so a file the build uses
+     * verbatim, i.e. an inline pixi lock file or the legacy {@code condaFile}, could be read differently by the build
+     */
+    static private Object loadYaml(String content) {
+        final opts = new LoaderOptions()
+        opts.setAllowDuplicateKeys(false)
+        return new Yaml(opts).load(content)
+    }
+
+    /**
+     * @param condaFile A conda environment file
+     * @return Whether its dependencies hold a map, i.e. a {@code pip:} section, the only map conda accepts there.
+     *      A file that can't be read as a conda environment counts as having one: only a file used verbatim gets
+     *      here unparsed, since {@code packages.environment} is parsed when it's turned into the conda file
+     */
+    static protected boolean hasPipSection(String condaFile) {
+        final Object yaml
+        try {
+            yaml = loadYaml(condaFile)
+        }
+        catch (Exception e) {
+            return true
+        }
+        if( yaml == null )
+            return false
+        if( !(yaml instanceof Map) )
+            return true
+        final deps = (yaml as Map).get('dependencies')
+        if( deps == null )
+            return false
+        return !(deps instanceof List) || (deps as List).any(it -> !(it instanceof CharSequence))
+    }
+
+    /*
+     * The package values that reach the generated container file are checked against an allowlist for
+     * the place they are written to, so they cannot add a shell command, a tool option or an instruction
+     */
+
+    // a word written unquoted into a shell command e.g. base packages, conda channels, a lock file URL:
+    // no shell syntax, and no leading '-' that the tool would take as an option
+    static final private Pattern SHELL_WORD = Pattern.compile('^[A-Za-z0-9._:/=@+*!,~%?\\[\\]][A-Za-z0-9._:/=@+*!,~%?\\[\\]-]*$')
+
+    // a CRAN package written in single quotes: no quote, backslash or leading '-'
+    static final private Pattern CRAN_PACKAGE = Pattern.compile('^[^\\s\'\\\\-][^\\s\'\\\\]*$')
+
+    // a CRAN repository written in an R string inside a double-quoted shell argument
+    static final private Pattern CRAN_REPOSITORY = Pattern.compile('^[A-Za-z0-9._:/=@+~%?&,-]+$')
+
+    // an image written in a FROM line
+    static final private Pattern IMAGE_NAME = Pattern.compile('^[A-Za-z0-9._:/@-]+$')
+
+    static final private Pattern LAYER_DIGEST = Pattern.compile('^sha256:[0-9a-f]{64}$')
+
+    /*
+     * The base64 size of the largest YAML file the parser reads, 3 MiB: a larger `packages.environment`
+     * can't be checked for pip packages, nor turned into a conda file
+     */
+    static final private int MAX_ENVIRONMENT_SIZE = 4 * 1024 * 1024
+
+    /**
+     * @return The name of the first package attribute with a value not allowed, or {@code null} when there is none
+     */
+    static protected String findInvalidPackageValue(PackagesSpec packages) {
+        if( !packages )
+            return null
+        final cran = packages.type == PackagesSpec.Type.CRAN
+        // conda and pixi entries go into a conda file, except a lock file URL
+        final entries = cran
+                ? words(packages.entries)
+                : packages.entries?.findAll(it -> it?.startsWith('http://') || it?.startsWith('https://'))
+        // CRAN entries starting with a URL are written unquoted in the install command
+        final joined = packages.entries?.join(' ')
+        final cranUrl = cran && joined && (joined.startsWith('http://') || joined.startsWith('https://'))
+        final checks = [
+                ['packages.entries', entries, cran && !cranUrl ? CRAN_PACKAGE : SHELL_WORD],
+                ['packages.channels', packages.channels, cran ? CRAN_REPOSITORY : SHELL_WORD],
+                ['packages.condaOpts.basePackages', words([packages.condaOpts?.basePackages]), SHELL_WORD],
+                ['packages.pixiOpts.basePackages', words([packages.pixiOpts?.basePackages]), SHELL_WORD],
+                ['packages.cranOpts.basePackages', words([packages.cranOpts?.basePackages]), SHELL_WORD],
+                ['packages.condaOpts.mambaImage', [packages.condaOpts?.mambaImage], IMAGE_NAME],
+                ['packages.condaOpts.baseImage', [packages.condaOpts?.baseImage], IMAGE_NAME],
+                ['packages.pixiOpts.pixiImage', [packages.pixiOpts?.pixiImage], IMAGE_NAME],
+                ['packages.pixiOpts.baseImage', [packages.pixiOpts?.baseImage], IMAGE_NAME],
+                ['packages.cranOpts.rImage', [packages.cranOpts?.rImage], IMAGE_NAME] ]
+        for( List it : checks ) {
+            final values = it[1] as List<String>
+            final pattern = it[2] as Pattern
+            if( values?.any(v -> v!=null && !pattern.matcher(v).matches()) )
+                return it[0] as String
+        }
+        return null
+    }
+
+    static private List<String> words(List<String> values) {
+        final result = new ArrayList<String>()
+        for( String it : values ) {
+            // split on spaces only: a word holding a line break is rejected by every pattern
+            if( it!=null )
+                result.addAll(it.split(/[ \t]+/).findAll(w -> w))
+        }
+        return result
+    }
+
+    static protected boolean hasLineBreak(ContainerConfig config) {
+        if( !config )
+            return false
+        final values = [config.workingDir] + (config.env ?: []) + (config.entrypoint ?: []) + (config.cmd ?: [])
+        return values.any(it -> it && (it.contains('\n') || it.contains('\r')))
+    }
+
+    static protected boolean hasInvalidLayerDigest(ContainerConfig config) {
+        return config?.layers?.any(it -> (it.gzipDigest!=null && !LAYER_DIGEST.matcher(it.gzipDigest).matches())
+                || (it.tarDigest!=null && !LAYER_DIGEST.matcher(it.tarDigest).matches()))
+    }
+
     protected HttpResponse<SubmitContainerTokenResponse> handleRequest(HttpRequest httpRequest, SubmitContainerTokenRequest req, PlatformId identity, boolean v2) {
         if( !identity && !allowAnonymous )
             throw new BadRequestException("Missing user access token")
+        // checked before packages are turned into a container file below,
+        // so only a container file sent by the caller is rejected
+        if( !identity && req.containerFile && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
+        // package commands are added verbatim to the generated container file, i.e. like a custom one
+        if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
+        // in freeze mode the container config is written into the container file: a line break would add an instruction
+        if( req.freeze && hasLineBreak(req.containerConfig) )
+            throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
+        // in freeze mode the layer digest is written into an ADD instruction and used as a build context path
+        if( req.freeze && hasInvalidLayerDigest(req.containerConfig) )
+            throw new BadRequestException("Attribute `containerConfig.layers` must have digests in the form 'sha256:<64 hex characters>'")
+        // package values are written into the generated container file: only package names, versions, channels, URLs and images are allowed
+        final invalidField = findInvalidPackageValue(req.packages)
+        if( invalidField )
+            throw new BadRequestException("Attribute `$invalidField` has a value that is not allowed - use only package names, versions, channels, URLs or image names, not shell syntax or options")
+        // the package install runs inside the tool image, so a custom one is code chosen by the caller
+        final toolImage = !identity && !anonymousContainerFile ? findCustomToolImage(req.packages) : null
+        if( toolImage )
+            throw new BadRequestException("Missing user access token - a custom `$toolImage` requires an authenticated user")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )
@@ -287,6 +540,9 @@ class ContainerController {
             throw new BadRequestException("Attribute `packages` is not allowed")
         if( !v2 && req.nameStrategy )
             throw new BadRequestException("Attribute `nameStrategy` is not allowed by legacy container endpoint")
+        // pip and PyPI packages can run code at install, i.e. like a custom container file
+        if( !identity && hasPipPackages(req) && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - pip packages require an authenticated user")
 
         // prevent the use of container file and freeze without a custom build repository
         if( req.containerFile && req.freeze && !validationService.isCustomRepo(req.buildRepository) && (!v2 || (v2 && !req.packages)))
@@ -444,6 +700,8 @@ class ContainerController {
         final condaContent = condaFileFromRequest(req)
         final format = req.formatSingularity() ? SINGULARITY : DOCKER
         final platform = ContainerPlatform.parseOrDefault(req.containerPlatform)
+        // before the credentials lookup below, which reads the registry of each image in the file
+        checkContainerFileImages(containerSpec, format==SINGULARITY, platform.toString())
         final buildRepository = targetRepo( req.buildRepository ?: (req.freeze && buildConfig.defaultPublicRepository
                 ? buildConfig.defaultPublicRepository
                 : buildConfig.defaultBuildRepository), req.nameStrategy)
@@ -534,6 +792,7 @@ class ContainerController {
             return new BuildTrack(cache?.buildId, build.targetImage, true, true)
         }
         else {
+            checkBaseImageTriggers(build)
             return buildService.buildImage(build)
         }
     }
@@ -568,7 +827,55 @@ class ContainerController {
         }
 
         // delegate to multi-platform build service
+        checkBaseImageTriggers(templateBuild)
         return multiPlatformBuildService.buildMultiPlatformImage(templateBuild, containerId, targetImage, identity)
+    }
+
+    /**
+     * BuildKit runs the ONBUILD triggers of a base image, and a trigger can read any image with the build
+     * credentials without the container file naming it, see {@link #checkContainerFileImages}. So a build may not
+     * start from an image that has any. Checked only before a build is launched, so a cached build costs no
+     * registry request.
+     *
+     * @param build The build request
+     * @throws BadRequestException When a base image has ONBUILD triggers, or its config cannot be read
+     */
+    protected void checkBaseImageTriggers(BuildRequest build) {
+        // Singularity doesn't run ONBUILD triggers
+        if( build.format == SINGULARITY )
+            return
+        final checked = new HashSet<List<String>>()
+        // the file is read once per target platform: the platform arguments, e.g. in '--platform=$TARGETPLATFORM'
+        // or in the image name, take the value of each platform, as in the build of that platform
+        for( ContainerPlatform.Platform target : build.platform.platforms ) {
+            for( List<String> base : containerFileBaseImages(build.containerFile, target.toString()) ) {
+                final image = base[0]
+                final flag = base[1]
+                // a --platform flag that couldn't be read is rejected: the image would be checked for the wrong platform
+                if( flag!=null && UNREAD_IMAGE.matcher(flag).find() )
+                    throw new BadRequestException("Container file not allowed - the platform of image '$image' cannot be read - offending value: '$flag'")
+                final platform = flag ?: target.toString()
+                if( checked.add([image, platform]) && baseImageTriggers(image, platform, build.identity) )
+                    throw new BadRequestException("Container image '$image' not allowed - an image with ONBUILD instructions cannot be used as a base image")
+            }
+        }
+    }
+
+    /**
+     * @return The ONBUILD triggers of the image config for the given platform
+     * @throws BadRequestException When the config cannot be read: fail closed, the build would read it
+     */
+    protected List<String> baseImageTriggers(String image, String platform, PlatformId identity) {
+        try {
+            return inspectService.containerSpec(image, platform, identity)?.config?.config?.onBuild ?: List.<String>of()
+        }
+        catch (BadRequestException e) {
+            throw e
+        }
+        catch (Exception e) {
+            log.debug "Unable to read the config of base image '$image' for platform '$platform' - cause: ${e.message}"
+            throw new BadRequestException("Unable to read the config of container image '$image' for platform '$platform'")
+        }
     }
 
     protected String getContainerDigest(String containerImage, PlatformId identity) {
@@ -812,6 +1119,8 @@ class ContainerController {
         //check conda file size
         if( req.condaFile && buildConfig && req.condaFile.length() > buildConfig.maxCondaFileSize )
             throw new BadRequestException("Conda file size exceeds the maximum allowed size of ${buildConfig.maxCondaFileSize} bytes")
+        if( req.packages?.environment && req.packages.environment.length() > MAX_ENVIRONMENT_SIZE )
+            throw new BadRequestException("Attribute `packages.environment` size exceeds the maximum allowed size of ${MAX_ENVIRONMENT_SIZE} bytes")
         // check container file size
         if( req.containerFile && buildConfig && req.containerFile.length() > buildConfig.maxContainerFileSize )
             throw new BadRequestException("Container file size exceeds the maximum allowed size of ${buildConfig.maxContainerFileSize} bytes")
@@ -819,6 +1128,12 @@ class ContainerController {
         validateLayersSize(req.containerConfig)
         // check valid image name
         msg = validationService.checkContainerName(req.containerImage)
+        if( msg ) throw new BadRequestException(msg)
+        // check the image is not on Wave's own registries, other than in the public repository
+        msg = validationService.checkOwnRegistryImage(req.containerImage)
+        if( msg ) throw new BadRequestException(msg)
+        // check the images the request builds on are not Wave's own builds, nor on a denied registry
+        msg = findInvalidSourceImage(req)
         if( msg ) throw new BadRequestException(msg)
         // stop here for mirror request
         if( req.mirror )
@@ -830,6 +1145,81 @@ class ContainerController {
         // check cache repository
         msg = validationService.checkBuildRepository(req.cacheRepository, ValidationServiceImpl.RepoType.Cache)
         if( msg ) throw new BadRequestException(msg)
+    }
+
+    /**
+     * Wave reads the images a request builds on with its own credentials when they are on its own registries.
+     * So no request may build on them: the base image of a package build, an included image, a {@code docker://}
+     * layer or build context, the source of a mirror, or the container image when it's frozen.
+     * Naming an image of the public repository is still allowed, see {@link ValidationService#checkOwnRegistryImage(java.lang.String)},
+     * and so is extending it with a container config without freeze (e.g. the Fusion layer): the augmented image
+     * serves the same base layers as a plain pull.
+     *
+     * @return An error message for the first image not allowed, or {@code null} when there is none
+     */
+    protected String findInvalidSourceImage(SubmitContainerTokenRequest req) {
+        final packages = req.packages
+        final List<String> images = [req.mirror || req.freeze ? req.containerImage : null]
+        images.addAll(req.containerIncludes ?: List.<String>of())
+        images.addAll([
+                packages?.condaOpts?.mambaImage,
+                packages?.condaOpts?.baseImage,
+                packages?.pixiOpts?.pixiImage,
+                packages?.pixiOpts?.baseImage,
+                packages?.cranOpts?.rImage ])
+        final List<String> locations = (req.containerConfig?.layers ?: List.<ContainerLayer>of()).collect(it -> it.location)
+        locations.add(req.buildContext?.location)
+        return images.findResult(it -> validationService.checkSourceImage(it))
+                ?: locations.findResult(it -> validationService.checkLayerLocation(it))
+    }
+
+    // a character left in an image name the scan could not fully read: a variable, a quote, an escape character
+    // (a backslash, or a backtick set by the 'escape' directive) or a template
+    static final private Pattern UNREAD_IMAGE = Pattern.compile('[$"\'\\\\`{}]')
+
+    // a character BuildKit reads as white space and the scan doesn't: a control character other than tab and line
+    // feed, a carriage return not before a line feed, or a non-ASCII space
+    static final private Pattern UNREAD_SPACE = ~/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u0085]|\r(?!\n)|[\p{Z}&&[^ ]]/
+
+    // the default BuildKit Dockerfile frontend, with any tag or digest
+    static final private Pattern DOCKERFILE_FRONTEND = ~/^(docker\.io\/)?docker\/dockerfile([:@][A-Za-z0-9._:-]+)?$/
+
+    /**
+     * A build reads the images of its container file with Wave's credentials when they are on Wave's own registries,
+     * so they follow the same rule as the images a request builds on. A custom frontend ({@code # syntax}) is code
+     * that can read any image with the build credentials, so only the BuildKit Dockerfile frontend and the
+     * condasplit image of Wave's own templates are allowed. A name the scan can't fully read is rejected, and so is
+     * a file holding white space the scan doesn't read as BuildKit does.
+     *
+     * @param containerFile The container file content
+     * @param singularity Whether it is a Singularity definition file, which has no frontend
+     * @param platform The target platform, setting the automatic platform arguments of the file
+     * @throws BadRequestException When the frontend or an image of the file is not allowed
+     */
+    protected void checkContainerFileImages(String containerFile, boolean singularity, String platform) {
+        if( containerFile && UNREAD_SPACE.matcher(containerFile).find() )
+            throw new BadRequestException("Container file not allowed - it contains a control character or a non-ASCII space")
+        final condasplit = buildConfig?.condasplitImage
+        final frontend = singularity ? null : containerFileDirectives(containerFile).get('syntax')
+        if( frontend!=null && frontend!=condasplit && !DOCKERFILE_FRONTEND.matcher(frontend).matches() )
+            throw new BadRequestException("Container file frontend not allowed - offending value: '$frontend' - use 'docker/dockerfile' or remove the syntax directive")
+        // Wave's own tooling image is exempt, e.g. the -fast templates mount it
+        final msg = containerFileImages(containerFile, singularity, platform)
+                .findAll(it -> it != condasplit)
+                .findResult(it -> checkContainerFileImage(it))
+        if( msg )
+            throw new BadRequestException(msg as String)
+    }
+
+    /**
+     * @param image An image found in the container file
+     * @return An error message when the scan could not fully read the name, or the image is not allowed by
+     *      {@link ValidationService#checkSourceImage(java.lang.String)}, otherwise {@code null}
+     */
+    protected String checkContainerFileImage(String image) {
+        return !image || UNREAD_IMAGE.matcher(image).find()
+                ? "Invalid container image name in container file - offending value: '$image'"
+                : validationService.checkSourceImage(image)
     }
 
     protected void validateLayersSize(ContainerConfig config) throws BadRequestException {

@@ -19,6 +19,7 @@
 package io.seqera.wave.auth
 
 import spock.lang.Specification
+import spock.lang.Unroll
 /**
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
@@ -36,6 +37,34 @@ class RegistryInfoTest extends Specification {
         reg1.auth.service == 'foo'
         reg1.auth.type == RegistryAuth.Type.Basic
         reg1.auth.endpoint == new URI('http://my.docker.io/v2?service=foo')
+    }
+
+    @Unroll
+    def 'should connect to the host of the endpoint #endpoint' () {
+        when:
+        def uri = new URI(endpoint)
+        def info = new RegistryInfo('registry.example', uri, new RegistryAuth(uri))
+
+        then:
+        info.host == new URI(host)
+
+        where:
+        endpoint                                                                    | host
+        'https://quay.io/v2/'                                                       | 'https://quay.io'
+        'https://quay.io:5000/v2/'                                                  | 'https://quay.io:5000'
+        'https://[::1]:5000/v2/'                                                    | 'https://[::1]:5000'
+        // the decoded authority would be '10.0.0.1:8080/@registry.example' and '169.254.169.254/latest/meta-data/?@registry.example'
+        'https://10.0.0.1%3A8080%2F@registry.example/v2/'                           | 'https://registry.example'
+        'https://169.254.169.254%2Flatest%2Fmeta-data%2F%3F@registry.example/v2/'   | 'https://registry.example'
+    }
+
+    def 'should reject an endpoint without a valid host name' () {
+        when:
+        def uri = new URI('https://my_registry:5000/v2/')
+        new RegistryInfo('my_registry:5000', uri, new RegistryAuth(uri))
+
+        then:
+        thrown(IllegalArgumentException)
     }
 
     def 'should implement equals and hashcode' () {

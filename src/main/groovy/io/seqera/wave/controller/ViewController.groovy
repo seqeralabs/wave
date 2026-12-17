@@ -75,6 +75,7 @@ import io.seqera.wave.service.scan.ScanEntry
 import io.seqera.wave.core.ChildRefs
 import io.seqera.wave.service.scan.ScanType
 import io.seqera.wave.service.scan.ScanVulnerability
+import io.seqera.wave.service.validation.ValidationService
 import io.seqera.wave.util.JacksonHelper
 import jakarta.inject.Inject
 import org.reactivestreams.Publisher
@@ -112,6 +113,9 @@ class ViewController {
 
     @Inject
     private ContainerInspectService inspectService
+
+    @Inject
+    private ValidationService validationService
 
     @Inject
     @Nullable
@@ -381,8 +385,10 @@ class ViewController {
         binding.put('server_url', serverUrl)
         ChildRefs.populateScanBinding(binding, result.scanId, result.scanChildIds, result.succeeded(), serverUrl)
         ChildRefs.populateBuildBinding(binding, result.buildChildIds, serverUrl)
-        // inspect uri
-        binding.inspect_url = result.succeeded() ? "$serverUrl/view/inspect?image=${result.targetImage}&platform=${result.platform}" : null
+        // inspect uri, not for an image the inspect page refuses e.g. one of the build repository
+        binding.inspect_url = result.succeeded() && !validationService.checkOwnRegistryImage(result.targetImage)
+                ? "$serverUrl/view/inspect?image=${result.targetImage}&platform=${result.platform}"
+                : null
         // configure build logs when available
         if( buildLogService ) {
             final buildLog = buildLogService.fetchLogString(result.buildId)
@@ -678,6 +684,10 @@ class ViewController {
     HttpResponse<Map<String,Object>> viewInspect(@QueryValue String image, @Nullable @QueryValue String platform) {
         final binding = new HashMap(10)
         try {
+            // the same rule as the inspect API: Wave would read the image with its own credentials
+            final msg = validationService.checkOwnRegistryImage(image)
+            if( msg )
+                throw new BadRequestException(msg)
             final spec = inspectService.containerOrIndexSpec(image, platform, null)
             if ( spec.container ){
                 binding.imageName = spec.container.imageName

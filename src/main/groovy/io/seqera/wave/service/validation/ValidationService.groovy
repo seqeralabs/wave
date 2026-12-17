@@ -33,4 +33,25 @@ interface ValidationService {
 
     boolean isCustomRepo(String repo)
 
+    String checkOwnRegistryImage(String image)
+
+    /**
+     * Check an image a request builds on, e.g. the base image of a package build, an included image or the
+     * source of a mirror: it may not be on a denied registry, nor on Wave's own registries other than in the
+     * public repository
+     *
+     * @param image The container image name, {@code null} or empty when the request has none
+     * @return An error message when the image is not allowed, or {@code null} otherwise
+     */
+    String checkSourceImage(String image)
+
+    /**
+     * Check the location of a container layer or build context: a {@code docker://} location follows the same
+     * rule as {@link #checkSourceImage(java.lang.String)}, any other location is not checked here
+     *
+     * @param location The layer location e.g. {@code docker://quay.io/user/image/blobs/sha256:...}
+     * @return An error message when the location is not allowed, or {@code null} otherwise
+     */
+    String checkLayerLocation(String location)
+
 }

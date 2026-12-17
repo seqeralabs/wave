@@ -18,6 +18,9 @@
 
 package io.seqera.wave.ratelimit.impl
 
+import java.time.Duration
+import java.time.Instant
+
 import com.coveo.spillway.Spillway
 import com.coveo.spillway.SpillwayFactory
 import com.coveo.spillway.limit.Limit
@@ -55,7 +58,10 @@ class SpillwayRateLimiter implements RateLimiterService {
 
     Spillway<String> timeoutErrors
 
+    private RateLimiterConfig config
+
     SpillwayRateLimiter(@NotNull LimitUsageStorage storage, @NotNull RateLimiterConfig config) {
+        this.config = config
         init(storage, config)
     }
 
@@ -72,7 +78,8 @@ class SpillwayRateLimiter implements RateLimiterService {
         String key = request.user ?: request.ip
         if (!resource.tryCall(key)) {
             final prefix = request.user ? 'user' : 'IP'
-            throw new SlowDownException("Request exceeded build rate limit for $prefix $key")
+            final limit = request.user ? config.build.authenticated : config.build.anonymous
+            throw new SlowDownException("Request exceeded build rate limit for $prefix $key", retryAfter(limit.duration, Instant.now()))
         }
     }
 
@@ -82,8 +89,23 @@ class SpillwayRateLimiter implements RateLimiterService {
         String key = request.user ?: request.ip
         if (!resource.tryCall(key)) {
             final prefix = request.user ? 'user' : 'IP'
-            throw new SlowDownException("Request exceeded pull rate limit for $prefix $key")
+            final limit = request.user ? config.pull.authenticated : config.pull.anonymous
+            throw new SlowDownException("Request exceeded pull rate limit for $prefix $key", retryAfter(limit.duration, Instant.now()))
         }
+    }
+
+    /**
+     * Time left until the current rate limit window ends, when the caller's quota is reset.
+     * Spillway counts calls in fixed windows aligned to the epoch, see {@code LimitUtils.calculateBucket}
+     *
+     * @param window The limit's window duration
+     * @param now The current time
+     * @return The time until the next window starts, rounded up to the second and at least one second
+     */
+    static Duration retryAfter(Duration window, Instant now) {
+        final millis = window.toMillis()
+        final left = millis - Math.floorMod(now.toEpochMilli(), millis)
+        return Duration.ofSeconds(Math.max(1L, Math.ceilDiv(left, 1000L)))
     }
 
     @Override

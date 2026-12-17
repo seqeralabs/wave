@@ -23,12 +23,14 @@ import java.util.regex.Pattern
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Value
+import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpResponse
 import io.micronaut.http.HttpResponseFactory
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.exceptions.HttpStatusException
 import io.micronaut.security.authentication.AuthorizationException
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.exception.BuildTimeoutException
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.exception.ForbiddenException
@@ -66,7 +68,8 @@ class ErrorHandler {
     private Boolean debug
 
     <T> HttpResponse<T> handle(HttpRequest request, Throwable t, Mapper<T> responseFactory) {
-        final knownException = (t instanceof WaveException || t instanceof HttpStatusException)
+        // a SecurityException is a registry host rejected by RegistryHostGuard
+        final knownException = (t instanceof WaveException || t instanceof HttpStatusException || t instanceof SecurityException)
         String msg = t.getMessage()
         if( knownException && msg ) {
             // the the error cause
@@ -134,7 +137,11 @@ class ErrorHandler {
 
         if( t instanceof SlowDownException ) {
             final resp = responseFactory.apply(msg, 'TOOMANYREQUESTS')
-            return HttpResponseFactory.INSTANCE.status(HttpStatus.TOO_MANY_REQUESTS).body(resp)
+            final result = HttpResponseFactory.INSTANCE.status(HttpStatus.TOO_MANY_REQUESTS).body(resp)
+            // tell the client when its quota resets, so it can back off instead of guessing
+            if( t.retryAfter )
+                result.header(HttpHeaders.RETRY_AFTER, String.valueOf(t.retryAfter.toSeconds()))
+            return result
         }
 
         if( t instanceof BuildTimeoutException ) {
@@ -145,6 +152,11 @@ class ErrorHandler {
         if( t instanceof HttpResponseException ) {
             final resp = responseFactory.apply(t.message, t.statusCode().name())
             return HttpResponseFactory.INSTANCE.status(t.statusCode()).body(resp)
+        }
+
+        if( t instanceof SecurityException ) {
+            final resp = responseFactory.apply(RegistryHostGuard.INVALID_HOST_MESSAGE, 'BAD_REQUEST')
+            return HttpResponse.badRequest(resp)
         }
 
         if( t instanceof WaveException ) {

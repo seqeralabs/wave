@@ -72,18 +72,20 @@ class RouteHandlerTest extends Specification {
         def route = new RouteHandler(tokenService).parse(PATH)
         then:
         route == ROUTE
+        route.tokenless
+        route.path == ROUTE.path
         and:
         0 * tokenService.getRequest(_) >> null
         
         where:
         PATH                                        | ROUTE
-        '/v2/hello-world/manifests/latest'          | new RoutePath('manifests', 'docker.io', 'hello-world', 'latest', '/v2/hello-world/manifests/latest')
-        '/v2/library/hello-world/manifests/latest'  | new RoutePath('manifests', 'docker.io', 'library/hello-world', 'latest', '/v2/library/hello-world/manifests/latest')
+        '/v2/hello-world/manifests/latest'          | RoutePath.v2tokenlessPath('manifests', 'docker.io', 'hello-world', 'latest')
+        '/v2/library/hello-world/manifests/latest'  | RoutePath.v2tokenlessPath('manifests', 'docker.io', 'library/hello-world', 'latest')
         and:
-        '/v2/hello-world/blobs/latest'              | new RoutePath('blobs', 'docker.io','hello-world', 'latest', '/v2/hello-world/blobs/latest')
-        '/v2/library/hello-world/blobs/latest'      | new RoutePath('blobs', 'docker.io','library/hello-world', 'latest', '/v2/library/hello-world/blobs/latest')
+        '/v2/hello-world/blobs/latest'              | RoutePath.v2tokenlessPath('blobs', 'docker.io', 'hello-world', 'latest')
+        '/v2/library/hello-world/blobs/latest'      | RoutePath.v2tokenlessPath('blobs', 'docker.io', 'library/hello-world', 'latest')
         and:
-        '/v2/github.io/biocontainers/biocontainers/manifests/v1.1'          | new RoutePath('manifests', 'github.io', 'biocontainers/biocontainers', 'v1.1', '/v2/biocontainers/biocontainers/manifests/v1.1')
+        '/v2/github.io/biocontainers/biocontainers/manifests/v1.1'          | RoutePath.v2tokenlessPath('manifests', 'github.io', 'biocontainers/biocontainers', 'v1.1')
     }
 
     def 'should throw bad not found exception' () {

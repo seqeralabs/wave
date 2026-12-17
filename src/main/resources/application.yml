@@ -59,6 +59,9 @@ micronaut:
       stream-client:
         read-timeout: '30s'
         read-idle-timeout: '120s'
+        # the blob is streamed only after the registry answered the same request without a redirect,
+        # so a redirect here is unexpected and could point Wave to an internal host
+        follow-redirects: false
   security:
     enabled: true
     intercept-url-map:
@@ -67,12 +70,17 @@ micronaut:
           - isAnonymous()
 ---
 wave:
-  # installation-level capability toggles; all default to `true` (permissive).
+  # installation-level capability toggles; all default to `true` (permissive),
+  # except `anonymous-container-file`.
   # See the `strict` environment (application-strict.yml) to lock them all down.
   capabilities:
     # when false, anonymous (unauthenticated) users cannot access the Wave server
     # (legacy alias: wave.allowAnonymous)
     anonymous-access: ${wave.allowAnonymous:true}
+    # when false, anonymous users cannot submit a custom container file (Dockerfile or
+    # Singularity file) nor package `commands`; they can still request existing images and
+    # builds from packages
+    anonymous-container-file: false
     # when false, disable the ephemeral container pull/augmentation path; requests must use "freeze" mode
     ephemeral-token: true
     # when false, Wave does not broker registry credentials on the proxy pull path;
@@ -80,6 +88,22 @@ wave:
     credentials-federation: true
     # when false, the HTML view pages under /view/** are disabled globally (return 404)
     web-views: true
+  proxy:
+    # registries that cannot be pulled through the proxy without a Wave container token,
+    # i.e. `/v2/<registry>/...` instead of `/v2/wt/<token>/...`. The registries of `wave.build.repo`
+    # and `wave.build.cache` are always denied; requests to any other registry are served
+    # without Wave's credentials. Setting this list replaces the defaults below
+    deny-registries:
+      # cloud and Kubernetes internal endpoints
+      - "169.254.169.254"
+      - "169.254.170.2"
+      - "169.254.170.23"
+      - "100.100.100.200"
+      - "metadata.google.internal"
+      - "kubernetes.default.svc"
+      - "kubernetes.default.svc.cluster.local"
+      - "127.0.0.1"
+      - "0.0.0.0"
   server:
       url: "${WAVE_SERVER_URL:`http://localhost:9090`}"
   security:
@@ -101,6 +125,8 @@ wave:
     condasplit-image: "public.cr.seqera.io/wave/condasplit:v5"
     # note changing this should be matching the micronaut.server.idle-timeout (see above)
     timeout: 900s
+    # used for authenticated freeze builds, and only when longer than `timeout`
+    trusted-timeout: 900s
     status:
       delay: 5s
       duration: 90m

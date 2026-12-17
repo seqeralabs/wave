@@ -1,4 +1,41 @@
 # Wave changelog
+1.48.1 - 16 Dec 2026
+- Keep the registry credentials out of the mirror request string (#1392) [ff146fe82]
+- Refuse images of Wave's registries and denied registries as containerImage (#1393) [4a601ad61]
+
+1.48.0 - 15 Dec 2026
+- Send Retry-After on rate limit 429 responses (#1357) [ea44a94ee]
+- Charge only the first manifest pull per token and digest (#1358) [1024f62f6]
+- Never serve anonymous proxy requests from Wave's caches (#1378) [091f03f2c]
+- Serve a manifest stored by digest without fetching it again (#1380) [fdfe5fa43]
+- Reject images on Wave's own registries other than the images it built (#1383) [f3338d498]
+- Never build on images of Wave's own registries (#1388) [1ab8ef490]
+- Reject container files that read images of Wave's own registries (#1389) [7d098b87e]
+- Scan container files for an encoded payload in linear time (#1381) [aa68ecf11]
+- Block streams and blob redirects to internal hosts (#1386) [248fee197]
+- Check registry hosts without wrapping the HTTP client (#1385) [c07629789]
+- With `wave.security.ssrf-protection.enabled`, also reject registries in 100.64.0.0/10 (carrier-grade NAT, used by EKS custom networking and Tailscale), 198.18.0.0/15, 240.0.0.0/4, the unspecified address `::` and IPv6 addresses that embed an internal IPv4 address (#1362) [10be503ff]
+
+1.47.0 - 14 Dec 2026
+- Never use Wave credentials for proxy requests without a token (#1376) [ab65fe111]
+- Allow custom container files only for authenticated users (#1375) [2ce773503]
+- Reject container files that embed encoded code (#1374) [bfb115ff1]
+- Block registry requests to internal hosts (#1360) [442f152c4]
+- Refresh stored Platform tokens directly instead of after a 401 (#1365) [de6f12cec]
+- Stop refreshing the Platform token of a completed workflow (#1364) [8054b40f7]
+- Skip image index entries without platform (#1338) [b48ae886d]
+- Keep the registry credentials of a scan out of the logs (#1352) [877d32549]
+- Warn when the blob cache redirects to an unsigned s3:// URI (#1363) [7652eb6b8]
+- Match the kebab-case spelling of the settings that enable beans (#1341) [86adf5612]
+- Publish a development image on every master push (#1342) [7fd9e9e9b]
+- Update module github.com/klauspost/compress to v1.20.2 [security] (#1368) [eaf0935d9]
+- Update nf-jdk corretto-25.0.5 docker digest to 16e6333 (#1369) [f81a7d6c7]
+- Update dependency @typespec/compiler to v1.18.1 (#1370) [6c38b6420]
+- Update dependency io.micronaut.platform:micronaut-platform to v5.2.9 (#1371) [1b936c269]
+- Update gradle minor and patch (#1372) [6fccac000]
+- Update github actions (#1353) [300488e44]
+- Update gradle minor and patch (#1354) [997af5f47]
+
 1.46.0 - 4 Dec 2026
 - Record the owner and visibility of Wave records, with tenant-scoped build and scan ids (#1280) [42863ed62]
 - Sign viewers in through the record's own Platform for private view pages (#1285) [6e2b48127]

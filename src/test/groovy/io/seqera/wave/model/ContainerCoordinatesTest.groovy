@@ -91,6 +91,12 @@ class ContainerCoordinatesTest extends Specification {
         'http://foo.com'        | false
         'http:foo.com'          | false
         'http:foo.com:80'       | false
+        and:
+        '10.0.0.1%3A8080%2F@registry.example'                       | false
+        '169.254.169.254%2Flatest%2Fmeta-data%2F%3F@registry.example' | false
+        'user@registry.example'                                     | false
+        'registry.example?x'                                        | false
+        'registry.example#x'                                        | false
 
     }
 
@@ -100,5 +106,39 @@ class ContainerCoordinatesTest extends Specification {
         then:
         def e = thrown(IllegalArgumentException)
         e.message == 'Container image name is not provided'
+    }
+
+    @Unroll
+    def 'should normalize registry host: #HOST' () {
+        expect:
+        ContainerCoordinates.normalizeHost(HOST) == EXPECTED
+
+        where:
+        HOST                        | EXPECTED
+        null                        | null
+        'quay.io'                   | 'quay.io'
+        'Quay.IO'                   | 'quay.io'
+        'quay.io.'                  | 'quay.io'
+        'quay.io:443'               | 'quay.io'
+        'quay.io.:443'              | 'quay.io'
+        'localhost:5000'            | 'localhost:5000'
+    }
+
+    @Unroll
+    def 'should check denied host: #HOST' () {
+        expect:
+        ContainerCoordinates.isDeniedHost(HOST, ['169.254.169.254', ' Private.CR.io ', '[fd00::1]']) == EXPECTED
+
+        where:
+        HOST                        | EXPECTED
+        null                        | false
+        'quay.io'                   | false
+        '169.254.169.254'           | true
+        '169.254.169.254:80'        | true
+        'private.cr.io.'            | true
+        'PRIVATE.cr.io:5000'        | true
+        'private.cr.io.evil.com'    | false
+        '[fd00::1]:5000'            | true
+        '[fd00::2]'                 | false
     }
 }

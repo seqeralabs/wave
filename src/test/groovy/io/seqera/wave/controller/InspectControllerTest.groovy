@@ -19,6 +19,7 @@
 package io.seqera.wave.controller
 
 import spock.lang.Specification
+import spock.lang.Unroll
 
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpStatus
@@ -97,5 +98,22 @@ class InspectControllerTest extends Specification {
         then:
         def e = thrown(HttpClientResponseException)
         e.message == 'Missing \'containerImage\' attribute'
+    }
+
+    @Unroll
+    def 'should reject an image on Wave own registries, other than in the public repository: #IMAGE' () {
+        when:
+        def inspect = new ContainerInspectRequest(containerImage: IMAGE)
+        def req = HttpRequest.POST("/v1alpha1/inspect", inspect)
+        client.toBlocking().exchange(req, ContainerInspectResponse)
+        then:
+        def e = thrown(HttpClientResponseException)
+        e.status.code == 400
+        e.message == "Container image not allowed - offending value: '$IMAGE'"
+
+        where:
+        IMAGE << [
+                '195996028523.dkr.ecr.eu-west-1.amazonaws.com/other/repo:latest',
+                '195996028523.dkr.ecr.eu-west-1.amazonaws.com/wave/build/dev:samtools-1.21--4d6d7b9d3a3c3b2b' ]
     }
 }

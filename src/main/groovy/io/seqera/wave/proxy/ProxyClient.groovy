@@ -33,9 +33,11 @@ import io.micronaut.reactor.http.client.ReactorStreamingHttpClient
 import io.seqera.wave.exception.RegistryForwardException
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentials
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.exception.RegistryUnauthorizedAccessException
 import io.seqera.wave.configuration.HttpClientConfig
+import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.core.ContainerPath
 import io.seqera.wave.util.RegHelper
 import io.seqera.util.retry.Retryable
@@ -62,12 +64,16 @@ class ProxyClient {
     private HttpClientConfig httpConfig
     private List<Integer> retryableHttpErrors = HTTP_RETRYABLE_ERRORS
     private boolean pushMode
+    private RegistryHostGuard hostGuard
 
-    ProxyClient(HttpClient httpClient, HttpClientConfig httpConfig) {
-        if( httpClient.followRedirects()!= HttpClient.Redirect.NEVER )
-            throw new IllegalStateException("HttpClient instance should not follow redirected because they are directly managed by the proxy")
-        this.httpClient = httpClient
+    /**
+     * @param hostGuard Checks the host of each request before it is sent, redirects included
+     */
+    ProxyClient(HttpClientConfig httpConfig, RegistryHostGuard hostGuard) {
+        // redirects are followed by this client, see get0, so that each location is checked
+        this.httpClient = HttpClientFactory.neverRedirectsHttpClient()
         this.httpConfig = httpConfig
+        this.hostGuard = Objects.requireNonNull(hostGuard, "Missing registry host guard")
     }
 
     ContainerPath getRoute() { route }
@@ -227,6 +233,7 @@ class ProxyClient {
 
     private <T> HttpResponse<T> get1(URI uri, Map<String,List<String>> headers, BodyHandler<T> handler, boolean authorize) {
         try{
+            hostGuard.checkUri(uri)
             final builder = HttpRequest.newBuilder(uri) .GET()
             copyHeaders(headers, builder)
             if( authorize ) {
@@ -246,7 +253,7 @@ class ProxyClient {
             // just re-throw it so that it's managed by the retry policy
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | SecurityException e) {
             // just re-throw it because it's a known error condition
             throw e
         }
@@ -281,6 +288,7 @@ class ProxyClient {
     }
 
     HttpResponse<Void> head1(URI uri, Map<String,List<String>> headers) {
+        hostGuard.checkUri(uri)
         // A HEAD request is a GET request without a message body
         // https://zetcode.com/java/httpclient/
         final builder = HttpRequest.newBuilder(uri)
@@ -328,6 +336,7 @@ class ProxyClient {
 
     private HttpResponse<String> put1(URI uri, byte[] body, String contentType, Map<String,List<String>> headers) {
         try {
+            hostGuard.checkUri(uri)
             final builder = HttpRequest.newBuilder(uri)
                     .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
             if( contentType )
@@ -344,7 +353,7 @@ class ProxyClient {
         catch (IOException e) {
             throw e
         }
-        catch (RegistryForwardException | RegistryUnauthorizedAccessException e) {
+        catch (RegistryForwardException | RegistryUnauthorizedAccessException | SecurityException e) {
             throw e
         }
         catch (Exception e) {

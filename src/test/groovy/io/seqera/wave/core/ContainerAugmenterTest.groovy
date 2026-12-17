@@ -34,13 +34,14 @@ import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.auth.RegistryAuth
 import io.seqera.wave.auth.RegistryAuthService
 import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryHostGuard
 import io.seqera.wave.auth.RegistryInfo
 import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.configuration.HttpClientConfig
 import io.seqera.wave.exception.BadRequestException
-import io.seqera.wave.http.HttpClientFactory
 import io.seqera.wave.model.ContentType
 import io.seqera.wave.proxy.ProxyClient
+import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.DockerDigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.test.ManifestConst
@@ -76,6 +77,7 @@ class ContainerAugmenterTest extends Specification {
     @Inject RegistryCredentialsProvider credentialsProvider
 
     @Inject HttpClientConfig httpConfig
+    @Inject RegistryHostGuard hostGuard
 
     def 'should set layer paths' () {
         given:
@@ -794,10 +796,9 @@ class ContainerAugmenterTest extends Specification {
         def TAG = 'latest'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -823,10 +824,9 @@ class ContainerAugmenterTest extends Specification {
         def REFERENCE = 'latest'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -853,10 +853,9 @@ class ContainerAugmenterTest extends Specification {
         def REFERENCE = 'sha256:a5d0ce49aa801d475da48f8cb163c354ab95cab073cd3c138bd458fc8257fbf1'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -884,10 +883,9 @@ class ContainerAugmenterTest extends Specification {
         def REFERENCE = 'sha256:79c9716db559ffde1170a4faf04910a08d930f511e6904c4899a1f7be2abfb34'
         def registry = lookupService.lookup(REGISTRY)
         def creds = credentialsProvider.getDefaultCredentials(REGISTRY)
-        def httpClient = HttpClientFactory.neverRedirectsHttpClient()
         and:
 
-        def client = new ProxyClient(httpClient, httpConfig)
+        def client = new ProxyClient(httpConfig, hostGuard)
                 .withRoute(Mock(RoutePath))
                 .withImage(IMAGE)
                 .withRegistry(registry)
@@ -922,6 +920,65 @@ class ContainerAugmenterTest extends Specification {
         spec.manifest.config.size == 372
     }
 
+
+    def 'should not fetch a manifest already stored by digest' () {
+        given:
+        def entry = Mock(DigestStore)
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> new RoutePath('docker', 'mockreg.io', 'repo/image')
+        }
+        def store = Mock(Storage)
+        def response = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:abc')], (a, b)->true)
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+                .withPlatform('amd64')
+
+        when:
+        def result = scanner.resolve0('repo/image', '1.0', [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> response
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:abc') >> Optional.of(entry)
+        and:
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:abc', entry)
+        0 * client.getString(*_)
+        and:
+        result.source == 'sha256:abc'
+        result.target == 'sha256:abc'
+    }
+
+    def 'should fetch a manifest already stored by digest when there is a container config' () {
+        given:
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> new RoutePath('docker', 'mockreg.io', 'repo/image')
+        }
+        def store = Mock(Storage)
+        def head = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:abc')], (a, b)->true)
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+                .withPlatform('amd64')
+                .withContainerConfig(new ContainerConfig(env: ['FOO=1']))
+
+        when:
+        scanner.resolve0('repo/image', '1.0', [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
+        0 * store.getManifest(_)
+        and: 'the manifest is fetched to be augmented'
+        1 * client.getString('/v2/repo/image/manifests/sha256:abc', _) >> { throw new IllegalStateException('manifest fetched') }
+        and:
+        def e = thrown(IllegalStateException)
+        e.message == 'manifest fetched'
+    }
 
     def 'should fetch container manifest for legacy image' () {
         given:
@@ -972,7 +1029,7 @@ class ContainerAugmenterTest extends Specification {
         client.head("/v2/$IMAGE/manifests/$TAG", _) >> response1
         client.getString(_, _ ) >> response2
         client.route >> new RoutePath('docker', REGISTRY, IMAGE)
-        client.getRegistry() >> new RegistryInfo(REGISTRY, new URI(REGISTRY), Mock(RegistryAuth))
+        client.getRegistry() >> new RegistryInfo(REGISTRY, new URI("https://$REGISTRY/v2/"), Mock(RegistryAuth))
         then:
         spec.registry == 'mockreg.io'
         spec.imageName == 'repo/image'

@@ -18,6 +18,8 @@
 
 package io.seqera.wave.core
 
+import io.seqera.wave.model.ContainerCoordinates
+
 /**
  * Define container name components
  *
@@ -64,7 +66,8 @@ interface ContainerPath {
     String getTargetContainer()
 
     /**
-     * Check is the container object and the specified repo have the same repository
+     * Check is the container object and the specified repo have the same registry, comparing the hosts
+     * in their canonical form, see {@link ContainerCoordinates#normalizeHost(java.lang.String)}
      * @param repository
      *      The repository name to check e.g. {@code docker.io/user/name}
      * @return
@@ -75,6 +78,6 @@ interface ContainerPath {
             return false
         final p = repository.indexOf('/')
         final reg = p!=-1 ? repository.substring(0,p) : repository
-        return getRegistry()==reg
+        return ContainerCoordinates.normalizeHost(getRegistry())==ContainerCoordinates.normalizeHost(reg)
     }
 }

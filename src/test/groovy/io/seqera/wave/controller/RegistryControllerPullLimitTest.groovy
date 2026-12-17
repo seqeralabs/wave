@@ -21,6 +21,8 @@ package io.seqera.wave.controller
 
 import spock.lang.Specification
 
+import java.time.Duration
+
 import io.micronaut.context.annotation.Requires
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpStatus
@@ -55,7 +57,7 @@ class RegistryControllerPullLimitTest extends Specification implements DockerReg
 
         @Override
         void acquirePull(AcquireRequest request) throws SlowDownException {
-            throw new SlowDownException("Request exceeded expected pull rate limit")
+            throw new SlowDownException("Request exceeded expected pull rate limit", Duration.ofSeconds(42))
         }
 
         @Override
@@ -88,6 +90,7 @@ class RegistryControllerPullLimitTest extends Specification implements DockerReg
         HttpClientResponseException e = thrown()
         e.status == HttpStatus.TOO_MANY_REQUESTS
         e.response.body() == '{"errors":[{"code":"TOOMANYREQUESTS","message":"Request exceeded expected pull rate limit"}]}'
+        e.response.header('Retry-After') == '42'
     }
 
 }
