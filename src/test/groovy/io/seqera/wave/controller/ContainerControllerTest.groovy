@@ -703,6 +703,17 @@ class ContainerControllerTest extends Specification {
         noExceptionThrown()
 
         when:
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, environment: 'a' * (4 * 1024 * 1024))))
+        then:
+        noExceptionThrown()
+
+        when:
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, environment: 'a' * (4 * 1024 * 1024 + 1))))
+        then:
+        err = thrown(BadRequestException)
+        err.message == 'Attribute `packages.environment` size exceeds the maximum allowed size of 4194304 bytes'
+
+        when:
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'foo:latest', towerAccessToken: '123'))
         then:
         noExceptionThrown()

@@ -400,6 +400,12 @@ class ContainerController {
 
     static final private Pattern LAYER_DIGEST = Pattern.compile('^sha256:[0-9a-f]{64}$')
 
+    /*
+     * The base64 size of the largest YAML file the parser reads, 3 MiB: a larger `packages.environment`
+     * can't be checked for pip packages, nor turned into a conda file
+     */
+    static final private int MAX_ENVIRONMENT_SIZE = 4 * 1024 * 1024
+
     /**
      * @return The name of the first package attribute with a value not allowed, or {@code null} when there is none
      */
@@ -993,6 +999,8 @@ class ContainerController {
         //check conda file size
         if( req.condaFile && buildConfig && req.condaFile.length() > buildConfig.maxCondaFileSize )
             throw new BadRequestException("Conda file size exceeds the maximum allowed size of ${buildConfig.maxCondaFileSize} bytes")
+        if( req.packages?.environment && req.packages.environment.length() > MAX_ENVIRONMENT_SIZE )
+            throw new BadRequestException("Attribute `packages.environment` size exceeds the maximum allowed size of ${MAX_ENVIRONMENT_SIZE} bytes")
         // check container file size
         if( req.containerFile && buildConfig && req.containerFile.length() > buildConfig.maxContainerFileSize )
             throw new BadRequestException("Container file size exceeds the maximum allowed size of ${buildConfig.maxContainerFileSize} bytes")
