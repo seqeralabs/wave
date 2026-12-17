@@ -33,6 +33,7 @@ import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
 import io.seqera.wave.core.RouteHandler
 import io.seqera.wave.exception.HttpResponseException
+import io.seqera.wave.exception.NotFoundException
 import io.seqera.wave.exchange.DescribeWaveContainerResponse
 import io.seqera.service.pairing.PairingRecord
 import io.seqera.service.pairing.PairingService
@@ -225,7 +226,7 @@ class ContainerControllerHttpTest extends Specification {
         when:
         routeHandler.parse("/v2/wt/${resp.body().containerToken}/library/hello/blobs/latest")
         then:
-        thrown(IllegalArgumentException)
+        thrown(NotFoundException)
     }
 
     def 'should create token request for anonymous user with include' () {
