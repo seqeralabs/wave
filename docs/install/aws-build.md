@@ -79,6 +79,10 @@ Wave writes build logs, build lock files, and scan reports to S3:
 aws --region "$AWS_REGION" s3 mb "s3://$WAVE_S3_BUCKET"
 ```
 
+Create the bucket in the same AWS region as the Wave pod. Wave reads and writes these objects with an S3 client bound to the region in the `AWS_REGION` environment variable (the `aws.region` setting), which defaults to `eu-west-1` when the variable isn't set. Requests to a bucket in another region fail. IRSA and EKS pod identity set `AWS_REGION` in the pod. EC2 instance profiles don't, so set `AWS_REGION` in the `env` of the Wave deployment.
+
+The blob cache bucket and the BuildKit cache bucket have their own region settings. Set them with [`wave.blob-cache.storage.region`](reference.md#blob-cache) and [`wave.build.cache-bucket-region`](reference.md#container-build-process).
+
 For naming rules and bucket options, see [Creating a bucket](https://docs.aws.amazon.com/AmazonS3/latest/userguide/create-bucket-overview.html).
 
 ## Grant Wave access to AWS APIs with IRSA
@@ -479,6 +483,10 @@ spec:
             - name: MICRONAUT_ENVIRONMENTS
               # lite is dropped from the Lite set; k8s enables the in-cluster build client.
               value: "postgres,redis,k8s,rate-limit"
+            # IRSA and EKS Pod Identity set AWS_REGION in the pod. With an EC2 instance
+            # profile, set it to the region of the S3 bucket, otherwise Wave uses eu-west-1.
+            # - name: AWS_REGION
+            #   value: "<aws-region>"
             # The image defaults to an 850 MB heap regardless of the container limit.
             # Setting this variable replaces the whole default option set, so keep the
             # flags below alongside your own.
