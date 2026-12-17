@@ -114,7 +114,7 @@ The endpoint returns the name of the container request made available by Wave.
 
 | Attribute                           | Description                                                                                                                                        |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `containerImage`                    | Name of the container to be served, e.g., `docker.io/library/ubuntu:latest` (optional). If omitted, the `containerFile` must be provided.          |
+| `containerImage`                    | Name of the container to be served, e.g., `docker.io/library/ubuntu:latest` (optional). If omitted, the `containerFile` must be provided. Images on Wave's own build, cache and public registries are refused with HTTP 400, other than images of the public repository, and so are images on a registry in `wave.proxy.deny-registries`. To get an image Wave built, send the request that builds it: Wave returns the existing image.          |
 | `containerConfig.entrypoint`        | The container entrypoint command, e.g., `['/bin/bash']`.                                                                                             |
 | `containerConfig.cmd`               | The launch command to be used by the Wave container, e.g., `['echo', 'Hello world']` (optional).                                                   |
 | `containerConfig.env`               | The environment variables to be defined in the Wave container, e.g., `['FOO=one','BAR=two']` (optional).                                             |
@@ -241,7 +241,7 @@ To check that an option is applied, send the request with `dryRun: true` and com
 
 | Attribute                           | Description                                                                                                                                        |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `containerImage`                    | Name of the container to be served, e.g., `docker.io/library/ubuntu:latest` (optional). If omitted, the `containerFile` must be provided. |
+| `containerImage`                    | Name of the container to be served, e.g., `docker.io/library/ubuntu:latest` (optional). If omitted, the `containerFile` must be provided. Images on Wave's own build, cache and public registries are refused with HTTP 400, other than images of the public repository, and so are images on a registry in `wave.proxy.deny-registries`. To get an image Wave built, send the request that builds it: Wave returns the existing image. |
 | `containerConfig.entrypoint`        | The container entrypoint command, e.g., `['/bin/bash']`.                                                                                             |
 | `containerConfig.cmd`               | The launch command to be used by the Wave container, e.g., `['echo', 'Hello world']` (optional).                                                   |
 | `containerConfig.env`               | The environment variables to be defined in the Wave container, e.g., `['FOO=one','BAR=two']` (optional).                                             |
@@ -906,7 +906,7 @@ Returns the metadata about provided container image
 
 | Attribute                           | Description                                                                                                                                                 |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `containerImage`                    | Name of the container to be inpected, e.g., `docker.io/library/ubuntu:latest`                                                                               |
+| `containerImage`                    | Name of the container to be inspected, e.g., `docker.io/library/ubuntu:latest`. Images on Wave's own build, cache and public registries are refused with HTTP 400, other than images of the public repository, and so are images on a registry in `wave.proxy.deny-registries`.                                                                               |
 | `towerEndpoint`                     | Seqera Platform service endpoint from where container registry credentials are retrieved (optional). Default `https://api.cloud.seqera.io`.             |
 | `towerAccessToken`                  | Access token of the user account granting the access to the Seqera Platform service specified via `towerEndpoint` (optional).                               |
 | `towerWorkspaceId`                  | ID of the Seqera Platform workspace from where the container registry credentials are retrieved (optional). When omitted the personal workspace is used.|

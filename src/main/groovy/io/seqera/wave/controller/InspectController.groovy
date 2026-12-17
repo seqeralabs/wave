@@ -78,7 +78,7 @@ class InspectController {
 
         if( !req.containerImage )
             throw new BadRequestException("Missing 'containerImage' attribute")
-        // the image must not be on Wave's own registries, other than an image Wave built
+        // the image must not be on Wave's own registries, other than in the public repository
         final msg = validationService.checkOwnRegistryImage(req.containerImage)
         if( msg )
             throw new BadRequestException(msg)
