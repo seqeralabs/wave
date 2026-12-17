@@ -98,7 +98,7 @@ The `wave.capabilities.*` flags are installation-level toggles for optional Wave
 
 `wave.capabilities.anonymous-container-file` *(optional)*
 : When `true`, anonymous users can submit a custom container file, a Dockerfile or Singularity file, to be built (default: `false`).
-  A container file runs arbitrary code during the build, so by default only authenticated users can submit one. The same applies to the `commands` of a packages build, which are added to the generated container file as they are. Anonymous users can still request existing images and builds from packages without `commands`.
+  A container file runs arbitrary code during the build, so by default only authenticated users can submit one. The same applies to the `commands` of a packages build, which are added to the generated container file as they are, and to pip packages, which can run code when they are installed: a `pip:` section in a conda environment or `pip:` entries, a pixi lock file with PyPI packages, and a conda or pixi lock file given by URL, which can't be read before the build. Anonymous users also can't choose the images the packages are installed in: `condaOpts.mambaImage`, `pixiOpts.pixiImage` and `cranOpts.rImage` may only name an image of the same repository as their default, at any tag. Anonymous users can still request existing images and builds from conda and CRAN packages without `commands`.
 
 `wave.capabilities.ephemeral-token` *(optional)*
 : When `true`, Wave can provision a container by pulling an existing image directly, applying any container configuration on the fly (the augmentation path) (default: `true`).

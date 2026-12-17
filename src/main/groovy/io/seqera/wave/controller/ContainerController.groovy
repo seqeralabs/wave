@@ -51,6 +51,9 @@ import io.seqera.wave.api.ScanMode
 import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
 import io.seqera.wave.api.Visibility
+import io.seqera.wave.config.CondaOpts
+import io.seqera.wave.config.CranOpts
+import io.seqera.wave.config.PixiOpts
 import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.core.ContainerPlatform
@@ -95,8 +98,11 @@ import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.auth.JwtAuthStore
+import io.seqera.wave.util.CondaHelper
 import io.seqera.wave.util.DataTimeUtils
 import jakarta.inject.Inject
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
 import static io.micronaut.http.HttpHeaders.WWW_AUTHENTICATE
 import static io.seqera.wave.service.builder.BuildFormat.DOCKER
 import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
@@ -290,6 +296,131 @@ class ContainerController {
         return packages?.condaOpts?.commands || packages?.pixiOpts?.commands || packages?.cranOpts?.commands
     }
 
+    /**
+     * Find a tool image of a packages build, the image the packages are installed in, that is not in the
+     * repository of Wave's default for it. Any tag of the default repository is accepted: clients send the default
+     * of their own version, and only its publisher can push to that repository. The base image is not a tool
+     * image: the build only copies the installed packages into it.
+     *
+     * @param packages The packages of the request
+     * @return The name of the first attribute with a custom tool image, or {@code null} when there is none
+     */
+    static protected String findCustomToolImage(PackagesSpec packages) {
+        final checks = [
+                ['packages.condaOpts.mambaImage', packages?.condaOpts?.mambaImage, [CondaOpts.DEFAULT_MAMBA_IMAGE, CondaOpts.DEFAULT_MAMBA_IMAGE_V2]],
+                ['packages.pixiOpts.pixiImage', packages?.pixiOpts?.pixiImage, [PixiOpts.DEFAULT_PIXI_IMAGE, PixiOpts.DEFAULT_PIXI_LOCK_IMAGE]],
+                ['packages.cranOpts.rImage', packages?.cranOpts?.rImage, [CranOpts.DEFAULT_R_IMAGE]] ]
+        for( List it : checks ) {
+            final image = it[1] as String
+            final repo = repositoryOf(image)
+            if( image && (repo==null || !(it[2] as List<String>).any(d -> repositoryOf(d)==repo)) )
+                return it[0] as String
+        }
+        return null
+    }
+
+    /**
+     * @return The repository of an image, with the registry host in its canonical form e.g.
+     *      {@code docker.io/mambaorg/micromamba}, or {@code null} when it's empty or cannot be parsed
+     */
+    static private String repositoryOf(String image) {
+        try {
+            final coords = image ? ContainerCoordinates.parse(image) : null
+            return coords ? ContainerCoordinates.normalizeHost(coords.registry) + '/' + coords.image : null
+        }
+        catch (IllegalArgumentException e) {
+            return null
+        }
+    }
+
+    /**
+     * Whether a request installs pip or PyPI packages, which can run code at install: a pip section in the conda
+     * file, or PyPI entries in a pixi lock file. A lock file given by URL can't be read, and the build uses it in
+     * place of any inline file, nor can a file that doesn't parse, so they count as having them.
+     *
+     * @param req The container request
+     * @return {@code true} when the request may install pip or PyPI packages
+     */
+    static protected boolean hasPipPackages(SubmitContainerTokenRequest req) {
+        // micromamba installs the pip section of an environment file given by URL too
+        if( req.packages?.type == PackagesSpec.Type.CONDA && CondaHelper.tryGetLockFile(req.packages.entries) )
+            return true
+        if( req.packages?.type == PackagesSpec.Type.CONDA && req.buildTemplate == BuildTemplate.CONDA_PIXI_V1_LOCK ) {
+            // without a lock file the build fails with its own error
+            final lock = condaFileFromRequest(req)
+            return lock!=null && hasPypiEntry(lock)
+        }
+        final conda = condaFileFromRequest(req)
+        return conda ? hasPipSection(conda) : false
+    }
+
+    /**
+     * @param lockFile A pixi lock file
+     * @return Whether it has a PyPI package: a {@code pypi} key, or a {@code pypi} value e.g. {@code kind: pypi} of
+     *      older formats, anywhere in the file once parsed, so that a quoted or escaped key is read as pixi reads it.
+     *      A file that doesn't parse counts as having one
+     */
+    static protected boolean hasPypiEntry(String lockFile) {
+        try {
+            return hasPypi0(loadYaml(lockFile))
+        }
+        catch (Exception e) {
+            return true
+        }
+    }
+
+    static private boolean hasPypi0(Object value) {
+        if( value instanceof Map ) {
+            for( Map.Entry entry : (value as Map).entrySet() ) {
+                if( String.valueOf(entry.key).toLowerCase()=='pypi' || hasPypi0(entry.value) )
+                    return true
+            }
+            return false
+        }
+        if( value instanceof Collection ) {
+            for( Object it : (value as Collection) ) {
+                if( hasPypi0(it) )
+                    return true
+            }
+            return false
+        }
+        return value instanceof CharSequence && value.toString().toLowerCase()=='pypi'
+    }
+
+    /**
+     * Parse a YAML file refusing duplicate keys: parsers differ on which one they keep, so a file the build uses
+     * verbatim, i.e. an inline pixi lock file or the legacy {@code condaFile}, could be read differently by the build
+     */
+    static private Object loadYaml(String content) {
+        final opts = new LoaderOptions()
+        opts.setAllowDuplicateKeys(false)
+        return new Yaml(opts).load(content)
+    }
+
+    /**
+     * @param condaFile A conda environment file
+     * @return Whether its dependencies hold a map, i.e. a {@code pip:} section, the only map conda accepts there.
+     *      A file that can't be read as a conda environment counts as having one: only a file used verbatim gets
+     *      here unparsed, since {@code packages.environment} is parsed when it's turned into the conda file
+     */
+    static protected boolean hasPipSection(String condaFile) {
+        final Object yaml
+        try {
+            yaml = loadYaml(condaFile)
+        }
+        catch (Exception e) {
+            return true
+        }
+        if( yaml == null )
+            return false
+        if( !(yaml instanceof Map) )
+            return true
+        final deps = (yaml as Map).get('dependencies')
+        if( deps == null )
+            return false
+        return !(deps instanceof List) || (deps as List).any(it -> !(it instanceof CharSequence))
+    }
+
     /*
      * The package values that reach the generated container file are checked against an allowlist for
      * the place they are written to, so they cannot add a shell command, a tool option or an instruction
@@ -309,6 +440,12 @@ class ContainerController {
     static final private Pattern IMAGE_NAME = Pattern.compile('^[A-Za-z0-9._:/@-]+$')
 
     static final private Pattern LAYER_DIGEST = Pattern.compile('^sha256:[0-9a-f]{64}$')
+
+    /*
+     * The base64 size of the largest YAML file the parser reads, 3 MiB: a larger `packages.environment`
+     * can't be checked for pip packages, nor turned into a conda file
+     */
+    static final private int MAX_ENVIRONMENT_SIZE = 4 * 1024 * 1024
 
     /**
      * @return The name of the first package attribute with a value not allowed, or {@code null} when there is none
@@ -386,6 +523,10 @@ class ContainerController {
         final invalidField = findInvalidPackageValue(req.packages)
         if( invalidField )
             throw new BadRequestException("Attribute `$invalidField` has a value that is not allowed - use only package names, versions, channels, URLs or image names, not shell syntax or options")
+        // the package install runs inside the tool image, so a custom one is code chosen by the caller
+        final toolImage = !identity && !anonymousContainerFile ? findCustomToolImage(req.packages) : null
+        if( toolImage )
+            throw new BadRequestException("Missing user access token - a custom `$toolImage` requires an authenticated user")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )
@@ -394,6 +535,9 @@ class ContainerController {
             throw new BadRequestException("Attribute `packages` is not allowed")
         if( !v2 && req.nameStrategy )
             throw new BadRequestException("Attribute `nameStrategy` is not allowed by legacy container endpoint")
+        // pip and PyPI packages can run code at install, i.e. like a custom container file
+        if( !identity && hasPipPackages(req) && !anonymousContainerFile )
+            throw new BadRequestException("Missing user access token - pip packages require an authenticated user")
 
         // prevent the use of container file and freeze without a custom build repository
         if( req.containerFile && req.freeze && !validationService.isCustomRepo(req.buildRepository) && (!v2 || (v2 && !req.packages)))
@@ -949,6 +1093,8 @@ class ContainerController {
         //check conda file size
         if( req.condaFile && buildConfig && req.condaFile.length() > buildConfig.maxCondaFileSize )
             throw new BadRequestException("Conda file size exceeds the maximum allowed size of ${buildConfig.maxCondaFileSize} bytes")
+        if( req.packages?.environment && req.packages.environment.length() > MAX_ENVIRONMENT_SIZE )
+            throw new BadRequestException("Attribute `packages.environment` size exceeds the maximum allowed size of ${MAX_ENVIRONMENT_SIZE} bytes")
         // check container file size
         if( req.containerFile && buildConfig && req.containerFile.length() > buildConfig.maxContainerFileSize )
             throw new BadRequestException("Container file size exceeds the maximum allowed size of ${buildConfig.maxContainerFileSize} bytes")

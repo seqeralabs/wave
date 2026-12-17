@@ -775,6 +775,17 @@ class ContainerControllerTest extends Specification {
         noExceptionThrown()
 
         when:
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, environment: 'a' * (4 * 1024 * 1024))))
+        then:
+        noExceptionThrown()
+
+        when:
+        controller.validateContainerRequest(new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, environment: 'a' * (4 * 1024 * 1024 + 1))))
+        then:
+        err = thrown(BadRequestException)
+        err.message == 'Attribute `packages.environment` size exceeds the maximum allowed size of 4194304 bytes'
+
+        when:
         controller.validateContainerRequest(new SubmitContainerTokenRequest(containerImage: 'foo:latest', towerAccessToken: '123'))
         then:
         noExceptionThrown()
@@ -1454,6 +1465,118 @@ class ContainerControllerTest extends Specification {
         true    | ['RUN curl x | sh']   | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
         false   | null                  | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
         false   | ['RUN curl x | sh']   | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+    }
+
+    @Unroll
+    def 'should reject custom tool images from anonymous users unless enabled' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))
+        // freeze without a build repository fails right after the new check,
+        // so that error shows the request got past it
+        def packages = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['samtools'], condaOpts: new CondaOpts(mambaImage: IMAGE))
+        def req = new SubmitContainerTokenRequest(packages: packages, freeze: true)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        ENABLED | IMAGE                   | IDENTITY                          | ERROR
+        false   | 'acme/micromamba:2'     | PlatformId.NULL                   | 'Missing user access token - a custom `packages.condaOpts.mambaImage` requires an authenticated user'
+        true    | 'acme/micromamba:2'     | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | 'acme/micromamba:2'     | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | 'mambaorg/micromamba:1' | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+    }
+
+    @Unroll
+    def 'should find a custom tool image: #PACKAGES' () {
+        expect:
+        ContainerController.findCustomToolImage(PACKAGES) == EXPECTED
+
+        where:
+        PACKAGES                                                                                            | EXPECTED
+        null                                                                                                | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts())                         | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: CondaOpts.DEFAULT_MAMBA_IMAGE_V2)) | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: 'docker.io/mambaorg/micromamba:1.5.1')) | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: 'mambaorg/micromamba-evil:1'))  | 'packages.condaOpts.mambaImage'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(mambaImage: 'quay.io/mambaorg/micromamba:2')) | 'packages.condaOpts.mambaImage'
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, condaOpts: new CondaOpts(baseImage: 'acme/base:1'))   | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, pixiOpts: new PixiOpts(pixiImage: 'public.cr.seqera.io/wave/pixi:0.50.0')) | null
+        new PackagesSpec(type: PackagesSpec.Type.CONDA, pixiOpts: new PixiOpts(pixiImage: 'acme/pixi:1'))     | 'packages.pixiOpts.pixiImage'
+        new PackagesSpec(type: PackagesSpec.Type.CRAN, cranOpts: new CranOpts(rImage: 'rocker/r-ver:4.3.0'))  | null
+        new PackagesSpec(type: PackagesSpec.Type.CRAN, cranOpts: new CranOpts(rImage: 'rocker/tidyverse:4'))  | 'packages.cranOpts.rImage'
+    }
+
+    def 'should reject pip packages from anonymous users unless enabled' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))
+        // freeze without a build repository fails right after the new check,
+        // so that error shows the request got past it
+        def packages = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ENTRIES)
+        def req = new SubmitContainerTokenRequest(packages: packages, freeze: true)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        ENABLED | ENTRIES                   | IDENTITY                          | ERROR
+        false   | ['samtools', 'pip:numpy'] | PlatformId.NULL                   | 'Missing user access token - pip packages require an authenticated user'
+        true    | ['samtools', 'pip:numpy'] | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | ['samtools']              | PlatformId.NULL                   | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+        false   | ['samtools', 'pip:numpy'] | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
+    }
+
+    @Unroll
+    def 'should find pip packages in a request: #DESC' () {
+        given:
+        def packages = new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ENTRIES, environment: ENV ? encode(ENV) : null)
+        def req = new SubmitContainerTokenRequest(packages: packages, buildTemplate: TEMPLATE)
+
+        expect:
+        ContainerController.hasPipPackages(req) == EXPECTED
+
+        where:
+        DESC                    | ENTRIES                           | ENV                                                       | TEMPLATE                              | EXPECTED
+        'conda packages'        | ['samtools', 'bwa']               | null                                                      | null                                  | false
+        'pip entry'             | ['samtools', 'pip:numpy']         | null                                                      | null                                  | true
+        'conda lock url'        | ['https://foo.com/lock.txt']      | null                                                      | null                                  | true
+        'environment'           | null                              | 'dependencies:\n  - samtools\n'                           | null                                  | false
+        'environment with pip'  | null                              | 'dependencies:\n  - pip\n  - pip:\n    - numpy\n'         | null                                  | true
+        'flow style pip'        | null                              | '{dependencies: [pip, {pip: [numpy]}]}'                   | null                                  | true
+        'quoted pip key'        | null                              | 'dependencies:\n  - "pip": [numpy]\n'                     | BuildTemplate.CONDA_PIXI_V1           | true
+        'pixi lock file'        | null                              | 'version: 6\npackages:\n- conda: https://x/a.conda\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | false
+        'pixi lock with pypi'   | null                              | 'version: 6\npackages:\n- pypi: https://x/a.tar.gz\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock url'         | ['https://foo.com/pixi.lock']     | null                                                      | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock escaped key' | null                              | 'version: 6\npackages:\n- "p\\x79pi": https://x/a.tar.gz\n' | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock pypi kind'   | null                              | 'version: 4\npackages:\n- kind: pypi\n  url: https://x\n' | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock unreadable'  | null                              | 'packages: [\n'                                           | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock url and env' | ['https://foo.com/pixi.lock']     | 'version: 6\npackages:\n- conda: https://x/a.conda\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi no lock file'     | null                              | null                                                      | BuildTemplate.CONDA_PIXI_V1_LOCK      | false
+    }
+
+    def 'should find pip packages in a legacy conda file' () {
+        expect:
+        ContainerController.hasPipPackages(new SubmitContainerTokenRequest(condaFile: encode('dependencies:\n  - pip:\n    - numpy\n')))
+        !ContainerController.hasPipPackages(new SubmitContainerTokenRequest(condaFile: encode('dependencies:\n  - samtools\n')))
+    }
+
+    def 'should find a pip section in a conda file' () {
+        expect:
+        !ContainerController.hasPipSection('name: foo\n')
+        !ContainerController.hasPipSection('dependencies:\n  - numpy\n')
+        ContainerController.hasPipSection('dependencies:\n  - pip:\n    - numpy\n')
+        and: 'a file that cannot be read as a conda environment'
+        ContainerController.hasPipSection('dependencies: {pip: [numpy]}\n')
+        ContainerController.hasPipSection('- a\n- b\n')
+        ContainerController.hasPipSection('dependencies: [\n')
+        and: 'duplicate keys, which parsers resolve differently'
+        ContainerController.hasPipSection('dependencies:\n  - pip:\n    - numpy\ndependencies:\n  - samtools\n')
     }
 
     def 'should reject container config with line breaks' () {
