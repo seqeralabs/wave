@@ -51,7 +51,19 @@
           ]
         },
         "install/post-install",
-        "install/aws-build",
+        {
+          "type": "category",
+          "label": "Wave build",
+          "link": {
+            "type": "doc",
+            "id": "install/aws-build"
+          },
+          "collapsed": true,
+          "items": [
+            "install/aws-build-manifests",
+            "install/aws-build-helm"
+          ]
+        },
         "install/configure-wave",
         "install/reference"
       ]
