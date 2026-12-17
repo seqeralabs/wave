@@ -206,6 +206,7 @@ class ContainerAugmenter {
         // with credentials, e.g. for a private image: it's safe because the HEAD above was made with this client's
         // own credentials, none for an anonymous request, so the registry has already checked this client can read
         // the image. Unlike a GET, the HEAD does not count against the Docker Hub pull rate limit
+        // a platform manifest missing from the storage is still fetched with a GET, see cachePlatformManifests
         if( !containerConfig && digest ) {
             final target = "$client.registry.name/v2/$imageName/manifests/$digest"
             final stored = storage.getManifest(target)
