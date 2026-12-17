@@ -1442,6 +1442,24 @@ class ContainerHelperTest extends Specification {
     }
 
     @Unroll
+    def 'should find the base images of a container file: #DESC' () {
+        expect:
+        ContainerHelper.containerFileBaseImages(FILE, 'linux/arm64') == EXPECTED
+
+        where:
+        DESC                    | FILE                                                                              | EXPECTED
+        'none'                  | null                                                                              | []
+        'one image'             | 'FROM alpine:3\nRUN ls\n'                                                          | [['alpine:3', null]]
+        'scratch'               | 'FROM scratch\nCOPY a /a\n'                                                        | []
+        'stages'                | 'FROM ubuntu AS Build\nRUN make\nFROM build AS test\nFROM alpine\nCOPY --from=x / /\n' | [['ubuntu', null], ['alpine', null]]
+        'platform flag'         | 'FROM --platform=linux/amd64 alpine\n'                                              | [['alpine', 'linux/amd64']]
+        'platform argument'     | 'FROM --platform=$BUILDPLATFORM alpine\n'                                           | [['alpine', 'linux/arm64']]
+        'global argument'       | 'ARG BASE=quay.io/acme/base:1\nFROM $BASE\nARG BASE=other\nFROM ${BASE}\n'          | [['quay.io/acme/base:1', null], ['quay.io/acme/base:1', null]]
+        'line continuation'     | 'FROM \\\n  alpine \\\n  AS base\nFROM base\n'                                     | [['alpine', null]]
+        'lower case'            | 'from alpine as base\nfrom BASE\n'                                                 | [['alpine', null]]
+    }
+
+    @Unroll
     def 'should read the parser directives: #DESC' () {
         expect:
         ContainerHelper.containerFileDirectives(FILE) == EXPECTED

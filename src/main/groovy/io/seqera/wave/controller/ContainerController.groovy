@@ -103,6 +103,7 @@ import static io.seqera.wave.service.builder.BuildFormat.SINGULARITY
 import static io.seqera.service.pairing.PairingService.TOWER_SERVICE
 import static io.seqera.wave.util.ContainerHelper.checkContainerSpec
 import static io.seqera.wave.util.ContainerHelper.containerFileDirectives
+import static io.seqera.wave.util.ContainerHelper.containerFileBaseImages
 import static io.seqera.wave.util.ContainerHelper.containerFileImages
 import static io.seqera.wave.util.ContainerHelper.condaFileFromRequest
 import static io.seqera.wave.util.ContainerHelper.containerFileFromRequest
@@ -621,6 +622,7 @@ class ContainerController {
             return new BuildTrack(cache?.buildId, build.targetImage, true, true)
         }
         else {
+            checkBaseImageTriggers(build)
             return buildService.buildImage(build)
         }
     }
@@ -655,7 +657,55 @@ class ContainerController {
         }
 
         // delegate to multi-platform build service
+        checkBaseImageTriggers(templateBuild)
         return multiPlatformBuildService.buildMultiPlatformImage(templateBuild, containerId, targetImage, identity)
+    }
+
+    /**
+     * BuildKit runs the ONBUILD triggers of a base image, and a trigger can read any image with the build
+     * credentials without the container file naming it, see {@link #checkContainerFileImages}. So a build may not
+     * start from an image that has any. Checked only before a build is launched, so a cached build costs no
+     * registry request.
+     *
+     * @param build The build request
+     * @throws BadRequestException When a base image has ONBUILD triggers, or its config cannot be read
+     */
+    protected void checkBaseImageTriggers(BuildRequest build) {
+        // Singularity doesn't run ONBUILD triggers
+        if( build.format == SINGULARITY )
+            return
+        final checked = new HashSet<List<String>>()
+        // the file is read once per target platform: the platform arguments, e.g. in '--platform=$TARGETPLATFORM'
+        // or in the image name, take the value of each platform, as in the build of that platform
+        for( ContainerPlatform.Platform target : build.platform.platforms ) {
+            for( List<String> base : containerFileBaseImages(build.containerFile, target.toString()) ) {
+                final image = base[0]
+                final flag = base[1]
+                // a --platform flag that couldn't be read is rejected: the image would be checked for the wrong platform
+                if( flag!=null && UNREAD_IMAGE.matcher(flag).find() )
+                    throw new BadRequestException("Container file not allowed - the platform of image '$image' cannot be read - offending value: '$flag'")
+                final platform = flag ?: target.toString()
+                if( checked.add([image, platform]) && baseImageTriggers(image, platform, build.identity) )
+                    throw new BadRequestException("Container image '$image' not allowed - an image with ONBUILD instructions cannot be used as a base image")
+            }
+        }
+    }
+
+    /**
+     * @return The ONBUILD triggers of the image config for the given platform
+     * @throws BadRequestException When the config cannot be read: fail closed, the build would read it
+     */
+    protected List<String> baseImageTriggers(String image, String platform, PlatformId identity) {
+        try {
+            return inspectService.containerSpec(image, platform, identity)?.config?.config?.onBuild ?: List.<String>of()
+        }
+        catch (BadRequestException e) {
+            throw e
+        }
+        catch (Exception e) {
+            log.debug "Unable to read the config of base image '$image' for platform '$platform' - cause: ${e.message}"
+            throw new BadRequestException("Unable to read the config of container image '$image' for platform '$platform'")
+        }
     }
 
     protected String getContainerDigest(String containerImage, PlatformId identity) {

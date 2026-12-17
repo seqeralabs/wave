@@ -477,6 +477,44 @@ class ContainerHelper {
     }
 
     /**
+     * Find the base images of a Dockerfile: the image of each FROM instruction that is not {@code scratch} nor the
+     * name of an earlier stage, with the platform BuildKit pulls it for. The file is read as in
+     * {@link #containerFileImages(java.lang.String, boolean, java.lang.String)}.
+     *
+     * @param file The Dockerfile content
+     * @param platform The target platform e.g. {@code linux/amd64}, setting the automatic platform arguments
+     * @return One {@code [image, platform]} pair per base image; the platform is the value of the {@code --platform}
+     *      flag, or {@code null} when the instruction has none and the image is pulled for the target platform
+     */
+    static List<List<String>> containerFileBaseImages(String file, String platform=null) {
+        if( !file )
+            return []
+        final escape = containerFileDirectives(file).get('escape') == '`' ? '`' : '\\'
+        final global = platformArgs(platform)
+        final stages = new HashSet<String>()
+        final result = new ArrayList<List<String>>()
+        boolean seenFrom = false
+        for( List<String> words : logicalLines(file, escape).collect(it -> it.trim().tokenize()) ) {
+            final instruction = words[0].toUpperCase()
+            // only the global arguments, declared before the first FROM, apply to a FROM instruction
+            if( instruction == 'ARG' && !seenFrom )
+                global.putAll(argValues(words, global, global))
+            if( instruction != 'FROM' )
+                continue
+            seenFrom = true
+            final image = expandArgs(fromImage(words), global)
+            final flag = words.drop(1).find(it -> it.toLowerCase().startsWith('--platform='))
+            // a stage name is matched without regard to case, as BuildKit does
+            if( image && image.toLowerCase() != 'scratch' && image.toLowerCase() !in stages )
+                result.add([image, flag ? expandArgs(unquote(flag.substring(flag.indexOf('=')+1)), global) : null])
+            final as = words.findIndexOf(it -> it.equalsIgnoreCase('AS'))
+            if( as > 0 && as+1 < words.size() )
+                stages.add(words[as+1].toLowerCase())
+        }
+        return result
+    }
+
+    /**
      * The logical lines of a Dockerfile: the parser directives at the top are skipped, comment and blank lines
      * are dropped, also inside a continued line, and continued lines are joined. As in BuildKit, a line continues
      * when it ends with the escape character not preceded by another one, and the next line is appended with
