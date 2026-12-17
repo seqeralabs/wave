@@ -135,12 +135,12 @@ Use the following options to configure Wave retry policy settings:
 `wave.retryPolicy.maxAttempts`
 : _Requires Nextflow version 22.06.0-edge or later._
 : Maximum retry attempts for failing HTTP requests.
-  Default: `10` (`5` in Nextflow versions earlier than 26.11.0-edge).
+  Default: `10` in Nextflow 26.10.6 and later, `5` in earlier versions.
 
 `wave.retryPolicy.maxDelay`
 : _Requires Nextflow version 22.06.0-edge or later._
 : Maximum delay when retrying failing HTTP requests.
-  Default: `15s` (`90s` in Nextflow versions earlier than 26.11.0-edge).
+  Default: `15s` in Nextflow 26.10.6 and later, `90s` in earlier versions.
 
 `wave.retryPolicy.multiplier`
 : _Requires Nextflow version 25.08.0-edge or later._

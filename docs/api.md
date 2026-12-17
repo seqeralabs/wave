@@ -31,7 +31,7 @@ Each of the following counts as one pull:
 
 Layer and blob downloads don't count. For example, pulling an image with 100 layers counts as one pull.
 
-With a Seqera Platform access token, Wave counts each container at most once per minute for each Wave token, however many tasks pull it. A different container, or the same container through a different Wave token, counts separately. When many tasks start at the same time, a few extra pulls can count before Wave records the first one.
+With a Seqera Platform access token, Wave counts each container at most once per minute for each Wave token, however many tasks pull it. A different container, or the same container through a different Wave token, counts separately. When many tasks start at the same time, every pull that reaches Wave before it records the first one also counts.
 
 Without an access token, or when a pull doesn't go through a Wave token, every pull counts.
 
@@ -40,6 +40,8 @@ For example, a pipeline run with 10,000 tasks that all use one container through
 - 1 pull for the container request
 - 1 pull for the first manifest request
 - 1 pull for each later minute in which tasks pull the container
+
+A multi-platform image can count twice on the first pull: once for the image index and once for the platform manifest.
 
 Pulls still add up when a pipeline uses many different containers, or when many pipeline runs use the same container, because each run gets its own Wave token. For example, if you launch 50 pipeline runs at the same time and each uses 50 containers, the runs make 2,500 container requests and 2,500 first manifest requests. These 5,000 pulls exceed the limit of 2,000 pulls per minute if they arrive within the same minute. To avoid this, use [Wave freeze](./guides/reduce-api-calls.md).
 
