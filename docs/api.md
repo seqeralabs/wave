@@ -10,13 +10,13 @@ The Wave service implements API rate limits for API calls. Authenticated users h
 
 If you provide a Seqera Platform access token, the following rate limits apply:
 
-- 250 container builds per hour
+- 100 container builds per hour
 - 2,000 container pulls per minute
 
 If you don't provide a Seqera Platform access token, the following rate limits apply:
 
 - 25 container builds per day
-- 100 container pulls per hour
+- 250 container pulls per hour
 
 When you exceed a build or pull rate limit, Wave returns HTTP `429 Too Many Requests` with a `Retry-After` header. The header gives the number of seconds until the current rate limit window ends. Wave includes it in both API responses and registry responses.
 

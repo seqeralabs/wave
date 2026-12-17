@@ -87,13 +87,13 @@ Wave applies rate limits to every API request. Nextflow and the Wave CLI both ca
 
 With a Seqera Platform access token, the following rate limits apply:
 
-- 250 container builds per hour
+- 100 container builds per hour
 - 2,000 container pulls per minute
 
 Without a token, requests fall back to the anonymous limits:
 
 - 25 container builds per day
-- 100 container pulls per hour
+- 250 container pulls per hour
 
 These limits apply to the hosted `https://wave.seqera.io` service. Self-hosted Wave deployments configure their own limits and can disable anonymous access entirely.
 
