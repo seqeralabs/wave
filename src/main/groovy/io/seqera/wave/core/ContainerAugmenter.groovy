@@ -90,6 +90,7 @@ class ContainerAugmenter {
     private SociIndexService sociService
     private SociConfig sociConfig
     private PlatformId identity
+    private boolean tokenless
     private Set<String> injectedLayers = Set.<String>of()
 
     ContainerConfig getContainerConfig() {
@@ -138,6 +139,7 @@ class ContainerAugmenter {
         assert route, "Missing route"
         this.platform = route.request?.platform ?: ContainerPlatform.DEFAULT
         this.identity = route.identity
+        this.tokenless = route.tokenless
         // the layers added by wave, they are not in the upstream repository
         this.injectedLayers = (route.request?.containerConfig?.layers ?: List.<ContainerLayer>of())
                 .collect((ContainerLayer it) -> it.gzipDigest)
@@ -295,6 +297,10 @@ class ContainerAugmenter {
      * Best effort - when it fails the manifest is served by the registry as before.
      */
     protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers, boolean fetchMissing) {
+        // a tokenless pull resolves its own by-digest request through resolve0, which stores it, and the
+        // platform of this request is the default one, not the one it pulls
+        if( tokenless )
+            return
         // checked before the body is inflated and parsed: most manifests reaching this point are not an index
         if( !index || (index.mediaType && index.mediaType in IMAGE_MANIFEST_TYPES) )
             return
