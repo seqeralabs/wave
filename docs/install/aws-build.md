@@ -483,6 +483,10 @@ spec:
             - name: MICRONAUT_ENVIRONMENTS
               # lite is dropped from the Lite set; k8s enables the in-cluster build client.
               value: "postgres,redis,k8s,rate-limit"
+            # IRSA and EKS Pod Identity set AWS_REGION in the pod. With an EC2 instance
+            # profile, set it to the region of the S3 bucket, otherwise Wave uses eu-west-1.
+            # - name: AWS_REGION
+            #   value: "<aws-region>"
             # The image defaults to an 850 MB heap regardless of the container limit.
             # Setting this variable replaces the whole default option set, so keep the
             # flags below alongside your own.
