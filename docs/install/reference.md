@@ -98,7 +98,7 @@ The `wave.capabilities.*` flags are installation-level toggles for optional Wave
 
 `wave.capabilities.anonymous-container-file` *(optional)*
 : When `true`, anonymous users can submit a custom container file, a Dockerfile or Singularity file, to be built (default: `false`).
-  A container file runs arbitrary code during the build, so by default only authenticated users can submit one. The same applies to the `commands` of a packages build, which are added to the generated container file as they are. Anonymous users can still request existing images and builds from packages without `commands`.
+  A container file runs arbitrary code during the build, so by default only authenticated users can submit one. The same applies to the `commands` of a packages build, which are added to the generated container file as they are, and to pip packages, which can run code when they are installed: a `pip:` section in a conda environment or `pip:` entries, a pixi lock file with PyPI packages, and a conda or pixi lock file given by URL, which can't be read before the build. Anonymous users also can't choose the images the packages are installed in: `condaOpts.mambaImage`, `pixiOpts.pixiImage` and `cranOpts.rImage` may only name an image of the same repository as their default, at any tag. Anonymous users can still request existing images and builds from conda and CRAN packages without `commands`.
 
 `wave.capabilities.ephemeral-token` *(optional)*
 : When `true`, Wave can provision a container by pulling an existing image directly, applying any container configuration on the fly (the augmentation path) (default: `true`).
@@ -170,7 +170,7 @@ Wave pushes with BuildKit for builds and Skopeo for mirrors. The registry, not W
 | Google Artifact Registry | Partial | Create the repository with `gcloud artifacts repositories create`; image paths inside it auto-create. |
 | Google Container Registry | Not required | Auto-creates on push. Being phased out. Target Artifact Registry for new deployments. |
 | Azure Container Registry | Partial | The ACR instance must exist; image paths inside it auto-create. Wave needs the `AcrPush` role. |
-| Harbor | Partial | Create the project through the UI or API; images inside it auto-create if project policy permits. |
+| Harbor | Partial | Create the project through the UI or API; images inside it auto-create if project policy permits. A push to a project that doesn't exist fails with `authentication required`. |
 
 ## AWS cross-account role chaining
 
@@ -355,8 +355,8 @@ Configure how Wave builds container images and manages build logs.
   Keep `micronaut.server.idle-timeout` (default: `910s`) equal to or longer than this value.
 
 `wave.build.trusted-timeout` *(optional)*
-: Maximum duration for the build process when you are authenticated and freeze mode is enabled (default: `10m`).
-  If set to less than `wave.build.timeout`, the longer `wave.build.timeout` value is used.
+: Maximum duration for the build process when you are authenticated and freeze mode is enabled (default: `900s`).
+  If set to less than `wave.build.timeout`, Wave uses `wave.build.timeout` instead and logs a warning at startup.
 
 `wave.build.workspace` *(required when builds are enabled)*
 : Path to the directory used by Wave to store artifacts such as Containerfiles, Trivy cache for scan, Buildkit context, and authentication configuration files.
@@ -654,6 +654,8 @@ Configure PostgreSQL with the following options.
 
 Configure how Wave caches container blobs to improve client performance. Wave can also delegate transfer tasks to Kubernetes pods for scalability.
 
+Wave caches blobs only from registries that serve them directly, and only blobs larger than `wave.httpclient.stream-threshold` (default 64 KiB). Docker Hub, Quay.io, and Amazon ECR answer blob downloads with a redirect to a CDN or object storage. Wave passes these redirects to the client and doesn't cache the blobs.
+
 `wave.blob-cache.base-url` *(optional)*
 : URL that overrides the base URL (the part before the blob path) of blobs sent to the client.
 
@@ -685,9 +687,8 @@ Configure how Wave caches container blobs to improve client performance. Wave ca
 : Container image that supplies the [s5cmd tool](https://github.com/peak/s5cmd) for uploading blob binaries to the S3 bucket (default: `public.cr.seqera.io/wave/s5cmd:v2.3.0`).
 
 `wave.blob-cache.signing-strategy` *(optional)*
-: URL signing strategy for different services.
-  Currently supports AWS S3 and Cloudflare service.
-  Options include: `aws-presigned-url` and `cloudflare-waf-token`.
+: URL signing strategy for cached blobs. Options: `aws-presigned-url` (AWS S3) or `cloudflare-waf-token` (Cloudflare).
+  Without a strategy and without `wave.blob-cache.base-url`, Wave redirects clients to the cached blob's `s3://` URI, which clients can't download. For a private S3 bucket, use `aws-presigned-url`.
 
 `wave.blob-cache.status.delay` *(optional)*
 : Delay between status checks for blob binary transfers from the repository to the cache (default: `2s`).
