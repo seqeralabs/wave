@@ -1395,6 +1395,7 @@ class ContainerControllerTest extends Specification {
         false   | ['RUN curl x | sh']   | new PlatformId(new User(id: 100)) | 'Attribute `buildRepository` must be specified when using freeze mode [3]'
     }
 
+    @Unroll
     def 'should reject custom tool images from anonymous users unless enabled' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))

@@ -512,10 +512,6 @@ class ContainerController {
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")
-        // the package install runs inside the tool image, so a custom one is code chosen by the caller
-        final toolImage = findCustomToolImage(req.packages)
-        if( !identity && toolImage && !anonymousContainerFile )
-            throw new BadRequestException("Missing user access token - a custom `$toolImage` requires an authenticated user")
         // in freeze mode the container config is written into the container file: a line break would add an instruction
         if( req.freeze && hasLineBreak(req.containerConfig) )
             throw new BadRequestException("Attribute `containerConfig` must not contain line breaks")
@@ -526,6 +522,10 @@ class ContainerController {
         final invalidField = findInvalidPackageValue(req.packages)
         if( invalidField )
             throw new BadRequestException("Attribute `$invalidField` has a value that is not allowed - use only package names, versions, channels, URLs or image names, not shell syntax or options")
+        // the package install runs inside the tool image, so a custom one is code chosen by the caller
+        final toolImage = !identity && !anonymousContainerFile ? findCustomToolImage(req.packages) : null
+        if( toolImage )
+            throw new BadRequestException("Missing user access token - a custom `$toolImage` requires an authenticated user")
         if( v2 && req.containerFile && req.packages )
             throw new BadRequestException("Attribute `containerFile` and `packages` conflicts each other")
         if( v2 && req.condaFile )
