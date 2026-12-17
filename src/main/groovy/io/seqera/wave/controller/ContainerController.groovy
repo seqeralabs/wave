@@ -95,6 +95,7 @@ import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.auth.JwtAuthStore
+import io.seqera.wave.util.CondaHelper
 import io.seqera.wave.util.DataTimeUtils
 import jakarta.inject.Inject
 import org.yaml.snakeyaml.LoaderOptions
@@ -293,16 +294,20 @@ class ContainerController {
 
     /**
      * Whether a request installs pip or PyPI packages, which can run code at install: a pip section in the conda
-     * file, or a pixi lock file, whose PyPI entries are not read here. A lock file given by URL can't be read, and
-     * neither can a conda file that doesn't parse, so they count as having them.
+     * file, or PyPI entries in a pixi lock file. A lock file given by URL can't be read, and the build uses it in
+     * place of any inline file, nor can a file that doesn't parse, so they count as having them.
      *
      * @param req The container request
      * @return {@code true} when the request may install pip or PyPI packages
      */
     static protected boolean hasPipPackages(SubmitContainerTokenRequest req) {
+        // micromamba installs the pip section of an environment file given by URL too
+        if( req.packages?.type == PackagesSpec.Type.CONDA && CondaHelper.tryGetLockFile(req.packages.entries) )
+            return true
         if( req.packages?.type == PackagesSpec.Type.CONDA && req.buildTemplate == BuildTemplate.CONDA_PIXI_V1_LOCK ) {
+            // without a lock file the build fails with its own error
             final lock = condaFileFromRequest(req)
-            return lock==null || hasPypiEntry(lock)
+            return lock!=null && hasPypiEntry(lock)
         }
         final conda = condaFileFromRequest(req)
         return conda ? hasPipSection(conda) : false
@@ -342,8 +347,8 @@ class ContainerController {
     }
 
     /**
-     * Parse a YAML file refusing duplicate keys: parsers differ on which one they keep, so the file could be read
-     * differently by the build
+     * Parse a YAML file refusing duplicate keys: parsers differ on which one they keep, so a file the build uses
+     * verbatim, i.e. an inline pixi lock file or the legacy {@code condaFile}, could be read differently by the build
      */
     static private Object loadYaml(String content) {
         final opts = new LoaderOptions()
@@ -354,7 +359,8 @@ class ContainerController {
     /**
      * @param condaFile A conda environment file
      * @return Whether its dependencies hold a map, i.e. a {@code pip:} section, the only map conda accepts there.
-     *      A file that can't be read as a conda environment counts as having one
+     *      A file that can't be read as a conda environment counts as having one: only a file used verbatim gets
+     *      here unparsed, since {@code packages.environment} is parsed when it's turned into the conda file
      */
     static protected boolean hasPipSection(String condaFile) {
         final Object yaml

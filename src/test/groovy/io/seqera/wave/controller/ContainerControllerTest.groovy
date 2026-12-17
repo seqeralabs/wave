@@ -1419,7 +1419,7 @@ class ContainerControllerTest extends Specification {
         DESC                    | ENTRIES                           | ENV                                                       | TEMPLATE                              | EXPECTED
         'conda packages'        | ['samtools', 'bwa']               | null                                                      | null                                  | false
         'pip entry'             | ['samtools', 'pip:numpy']         | null                                                      | null                                  | true
-        'conda lock url'        | ['https://foo.com/lock.txt']      | null                                                      | null                                  | false
+        'conda lock url'        | ['https://foo.com/lock.txt']      | null                                                      | null                                  | true
         'environment'           | null                              | 'dependencies:\n  - samtools\n'                           | null                                  | false
         'environment with pip'  | null                              | 'dependencies:\n  - pip\n  - pip:\n    - numpy\n'         | null                                  | true
         'flow style pip'        | null                              | '{dependencies: [pip, {pip: [numpy]}]}'                   | null                                  | true
@@ -1430,6 +1430,14 @@ class ContainerControllerTest extends Specification {
         'pixi lock escaped key' | null                              | 'version: 6\npackages:\n- "p\\x79pi": https://x/a.tar.gz\n' | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
         'pixi lock pypi kind'   | null                              | 'version: 4\npackages:\n- kind: pypi\n  url: https://x\n' | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
         'pixi lock unreadable'  | null                              | 'packages: [\n'                                           | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi lock url and env' | ['https://foo.com/pixi.lock']     | 'version: 6\npackages:\n- conda: https://x/a.conda\n'     | BuildTemplate.CONDA_PIXI_V1_LOCK      | true
+        'pixi no lock file'     | null                              | null                                                      | BuildTemplate.CONDA_PIXI_V1_LOCK      | false
+    }
+
+    def 'should find pip packages in a legacy conda file' () {
+        expect:
+        ContainerController.hasPipPackages(new SubmitContainerTokenRequest(condaFile: encode('dependencies:\n  - pip:\n    - numpy\n')))
+        !ContainerController.hasPipPackages(new SubmitContainerTokenRequest(condaFile: encode('dependencies:\n  - samtools\n')))
     }
 
     def 'should find a pip section in a conda file' () {
