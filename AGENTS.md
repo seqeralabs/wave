@@ -85,7 +85,8 @@ the two, otherwise both releases are triggered.
 ### Wave
 
 1. Update the root `VERSION` file with a semantic version
-2. Update the root `changelog.txt` file with changes against previous release (tag `v<VERSION>`)
+2. Update the root `changelog.txt` file with changes against previous release (tag `v<VERSION>`). This entry is used as
+   GitHub release notes: the release fails before publishing anything when it is missing.
 3. Commit `VERSION` and `changelog.txt` adding the tag `[release]` in the commit comment first line.
    The commit must not touch any file in `wave-cli/`.
 4. Git push to upstream master branch. The `build.yml` workflow publishes the condasplit image (when its tag is
