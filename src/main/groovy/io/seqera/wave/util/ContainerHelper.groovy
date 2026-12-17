@@ -358,11 +358,11 @@ class ContainerHelper {
             throw new BadRequestException("Provided container file is not allowed (error code: 100)")
         if( file.contains('/kaniko') )
             throw new BadRequestException("Provided container file is not allowed (error code: 101)")
-        // join continued lines, so a command split with a trailing backslash is checked as one
-        final logical = file.replaceAll(/\\\r?\n/, ' ')
-        if( ENCODED_PAYLOAD.matcher(logical).find() )
+        // the raw file as well: logicalLines drops the comment lines a heredoc body can hold
+        final lines = logicalLines(file, containerFileDirectives(file).get('escape') == '`' ? '`' : '\\')
+        if( ENCODED_PAYLOAD.matcher(file).find() || ENCODED_PAYLOAD.matcher(lines.join('\n')).find() )
             throw new BadRequestException("Provided container file is not allowed - it contains a long encoded (e.g. base64) payload; add such content to the build context instead (error code: 102)")
-        for( String line : logical.readLines() ) {
+        for( String line : lines ) {
             if( DECODER.matcher(line).find() && EXECUTE.matcher(line).find() )
                 throw new BadRequestException("Provided container file is not allowed - it decodes encoded content and runs it in the same command (error code: 103)")
         }
@@ -472,6 +472,44 @@ class ContainerHelper {
                 scopes.add(new HashMap<String,String>())
             }
             result.addAll(flagImages(words).collect(it -> expandArgs(it, scopes.last())))
+        }
+        return result
+    }
+
+    /**
+     * Find the base images of a Dockerfile: the image of each FROM instruction that is not {@code scratch} nor the
+     * name of an earlier stage, with the platform BuildKit pulls it for. The file is read as in
+     * {@link #containerFileImages(java.lang.String, boolean, java.lang.String)}.
+     *
+     * @param file The Dockerfile content
+     * @param platform The target platform e.g. {@code linux/amd64}, setting the automatic platform arguments
+     * @return One {@code [image, platform]} pair per base image; the platform is the value of the {@code --platform}
+     *      flag, or {@code null} when the instruction has none and the image is pulled for the target platform
+     */
+    static List<List<String>> containerFileBaseImages(String file, String platform=null) {
+        if( !file )
+            return []
+        final escape = containerFileDirectives(file).get('escape') == '`' ? '`' : '\\'
+        final global = platformArgs(platform)
+        final stages = new HashSet<String>()
+        final result = new ArrayList<List<String>>()
+        boolean seenFrom = false
+        for( List<String> words : logicalLines(file, escape).collect(it -> it.trim().tokenize()) ) {
+            final instruction = words[0].toUpperCase()
+            // only the global arguments, declared before the first FROM, apply to a FROM instruction
+            if( instruction == 'ARG' && !seenFrom )
+                global.putAll(argValues(words, global, global))
+            if( instruction != 'FROM' )
+                continue
+            seenFrom = true
+            final image = expandArgs(fromImage(words), global)
+            final flag = words.drop(1).find(it -> it.toLowerCase().startsWith('--platform='))
+            // a stage name is matched without regard to case, as BuildKit does
+            if( image && image.toLowerCase() != 'scratch' && image.toLowerCase() !in stages )
+                result.add([image, flag ? expandArgs(unquote(flag.substring(flag.indexOf('=')+1)), global) : null])
+            final as = words.findIndexOf(it -> it.equalsIgnoreCase('AS'))
+            if( as > 0 && as+1 < words.size() )
+                stages.add(words[as+1].toLowerCase())
         }
         return result
     }

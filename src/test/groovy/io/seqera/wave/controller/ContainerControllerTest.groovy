@@ -24,6 +24,7 @@ import spock.lang.Unroll
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
+import groovy.json.JsonOutput
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Property
 import io.micronaut.http.HttpRequest
@@ -55,6 +56,8 @@ import io.seqera.wave.service.soci.SociPushService
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.core.RegistryProxyService
 import io.seqera.wave.exception.BadRequestException
+import io.seqera.wave.core.spec.ContainerSpec
+import io.seqera.wave.core.spec.ConfigSpec
 import io.seqera.wave.exchange.DescribeWaveContainerResponse
 import io.seqera.wave.service.builder.BuildFormat
 import io.seqera.wave.service.builder.BuildRequest
@@ -286,6 +289,75 @@ class ContainerControllerTest extends Specification {
 
     String decode(String str) {
         new String(str.decodeBase64())
+    }
+
+    def 'should reject a base image with onbuild triggers' () {
+        given:
+        def inspect = Mock(ContainerInspectServiceImpl)
+        def controller = new ContainerController(inspectService: inspect)
+        def identity = new PlatformId(new User(id: 100))
+        def spec = { List<String> triggers -> new ContainerSpec(null, null, null, null, null, ConfigSpec.parse(JsonOutput.toJson([config: [OnBuild: triggers]])), null) }
+        def build = { String file, String platform, BuildFormat format=BuildFormat.DOCKER ->
+            BuildRequest.of(containerFile: file, platform: ContainerPlatform.of(platform), format: format, identity: identity) }
+
+        when: 'no trigger'
+        controller.checkBaseImageTriggers(build('FROM alpine\nRUN ls\n', 'linux/amd64'))
+        then:
+        1 * inspect.containerSpec('alpine', 'linux/amd64', identity) >> spec(null)
+        noExceptionThrown()
+
+        when: 'a trigger in the base image'
+        controller.checkBaseImageTriggers(build('FROM ubuntu AS b\nFROM acme/base\n', 'linux/amd64'))
+        then:
+        1 * inspect.containerSpec('ubuntu', 'linux/amd64', identity) >> spec([])
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> spec(['COPY --from=private.cr.seqera.io/wave/build:x / /'])
+        def e = thrown(BadRequestException)
+        e.message.contains('acme/base')
+
+        when: 'every platform of a multi-platform build is checked'
+        controller.checkBaseImageTriggers(build('FROM acme/base\n', 'linux/amd64,linux/arm64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> spec([])
+        1 * inspect.containerSpec('acme/base', 'linux/arm64', identity) >> spec(['RUN ls'])
+        thrown(BadRequestException)
+
+        when: 'the platform of the --platform flag'
+        controller.checkBaseImageTriggers(build('FROM --platform=linux/arm64 acme/base\n', 'linux/amd64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/arm64', identity) >> spec(['RUN ls'])
+        0 * inspect.containerSpec('acme/base', 'linux/amd64', _)
+        thrown(BadRequestException)
+
+        when: 'a --platform flag set from the target platform, in a multi-platform build'
+        controller.checkBaseImageTriggers(build('FROM --platform=$TARGETPLATFORM acme/base\n', 'linux/amd64,linux/arm64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> spec([])
+        1 * inspect.containerSpec('acme/base', 'linux/arm64', identity) >> spec(['RUN ls'])
+        thrown(BadRequestException)
+
+        when: 'a fixed --platform flag is checked once in a multi-platform build'
+        controller.checkBaseImageTriggers(build('FROM --platform=linux/amd64 acme/base\n', 'linux/amd64,linux/arm64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> spec([])
+        noExceptionThrown()
+
+        when: 'a --platform flag that cannot be read'
+        controller.checkBaseImageTriggers(build('FROM --platform=${FOO%x} acme/base\n', 'linux/amd64'))
+        then:
+        0 * inspect.containerSpec(*_)
+        thrown(BadRequestException)
+
+        when: 'a config that cannot be read'
+        controller.checkBaseImageTriggers(build('FROM acme/base\n', 'linux/amd64'))
+        then:
+        1 * inspect.containerSpec('acme/base', 'linux/amd64', identity) >> { throw new IllegalStateException('boom') }
+        thrown(BadRequestException)
+
+        when: 'a singularity build'
+        controller.checkBaseImageTriggers(build('Bootstrap: docker\nFrom: acme/base\n', 'linux/amd64', BuildFormat.SINGULARITY))
+        then:
+        0 * inspect.containerSpec(*_)
+        noExceptionThrown()
     }
 
     def 'should make a build request' () {
