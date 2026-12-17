@@ -170,7 +170,7 @@ Wave pushes with BuildKit for builds and Skopeo for mirrors. The registry, not W
 | Google Artifact Registry | Partial | Create the repository with `gcloud artifacts repositories create`; image paths inside it auto-create. |
 | Google Container Registry | Not required | Auto-creates on push. Being phased out. Target Artifact Registry for new deployments. |
 | Azure Container Registry | Partial | The ACR instance must exist; image paths inside it auto-create. Wave needs the `AcrPush` role. |
-| Harbor | Partial | Create the project through the UI or API; images inside it auto-create if project policy permits. |
+| Harbor | Partial | Create the project through the UI or API; images inside it auto-create if project policy permits. A push to a project that doesn't exist fails with `authentication required`. |
 
 ## AWS cross-account role chaining
 
