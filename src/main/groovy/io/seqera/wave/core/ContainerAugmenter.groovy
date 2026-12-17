@@ -37,9 +37,11 @@ import io.seqera.wave.exception.BadRequestException
 import io.seqera.wave.exception.DockerRegistryException
 import io.seqera.wave.model.ContainerOrIndexSpec
 import io.seqera.wave.proxy.ProxyClient
+import io.seqera.wave.storage.DigestStore
 import io.seqera.wave.storage.Storage
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.service.soci.SociIndexService
+import io.seqera.wave.service.soci.SociPlatforms
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.util.JacksonHelper
 import io.seqera.wave.service.builder.MultiPlatformBuildService
@@ -88,6 +90,7 @@ class ContainerAugmenter {
     private SociIndexService sociService
     private SociConfig sociConfig
     private PlatformId identity
+    private boolean tokenless
     private Set<String> injectedLayers = Set.<String>of()
 
     ContainerConfig getContainerConfig() {
@@ -136,6 +139,7 @@ class ContainerAugmenter {
         assert route, "Missing route"
         this.platform = route.request?.platform ?: ContainerPlatform.DEFAULT
         this.identity = route.identity
+        this.tokenless = route.tokenless
         // the layers added by wave, they are not in the upstream repository
         this.injectedLayers = (route.request?.containerConfig?.layers ?: List.<ContainerLayer>of())
                 .collect((ContainerLayer it) -> it.gzipDigest)
@@ -202,6 +206,7 @@ class ContainerAugmenter {
         // with credentials, e.g. for a private image: it's safe because the HEAD above was made with this client's
         // own credentials, none for an anonymous request, so the registry has already checked this client can read
         // the image. Unlike a GET, the HEAD does not count against the Docker Hub pull rate limit
+        // a platform manifest missing from the storage is still fetched with a GET, see cachePlatformManifests
         if( !containerConfig && digest ) {
             final target = "$client.registry.name/v2/$imageName/manifests/$digest"
             final stored = storage.getManifest(target)
@@ -209,7 +214,9 @@ class ContainerAugmenter {
                 log.trace "Resolve (1): image $imageName:$tag => digest=$digest; manifest found in the storage"
                 // store it again to renew its expiration: reading does not, and the registry proxy reads it
                 // back to serve this request
-                storage.saveManifest(target, stored.get())
+                final entry = stored.get()
+                storage.saveManifest(target, entry)
+                cachePlatformManifests(imageName, entry, headers)
                 return new ContainerDigestPair(digest,digest)
             }
         }
@@ -228,7 +235,8 @@ class ContainerAugmenter {
             if( log.isTraceEnabled() )
                 log.trace "Resolve (3): container config provided for image=$imageName:$tag"
             final target = "$client.registry.name/v2/$imageName/manifests/$digest"
-            storage.saveManifest(target, manifestsList, type, digest)
+            final entry = storage.saveManifest(target, manifestsList, type, digest)
+            cachePlatformManifests(imageName, entry, headers)
             return new ContainerDigestPair(digest,digest)
         }
 
@@ -275,6 +283,37 @@ class ContainerAugmenter {
         }
 
         throw new IllegalArgumentException("Unexpected media type for request '$imageName:$tag' - offending value: $media")
+    }
+
+    /**
+     * Store the manifests of the platforms matching this request listed in an image index: the client fetches them
+     * by digest right after the index, and that request is otherwise served by the registry on every pull.
+     *
+     * Best effort - when it fails the manifest is served by the registry as before.
+     */
+    protected void cachePlatformManifests(String imageName, DigestStore index, Map<String,List<String>> headers) {
+        // a tokenless pull resolves its own by-digest request through resolve0, which stores it, and the
+        // platform of this request is the default one, not the one it pulls
+        if( tokenless )
+            return
+        // the media type is the content-type sent by the registry, which may carry parameters e.g. charset
+        final media = index?.mediaType?.split(';')?.first()?.trim()
+        if( media != DOCKER_IMAGE_INDEX_V2 && media != OCI_IMAGE_INDEX_V1 )
+            return
+        try {
+            final json = new JsonSlurper().parse(index.bytes) as Map
+            for( Map item : SociPlatforms.targetEntries(json, platform) ) {
+                final target = "$client.registry.name/v2/$imageName/manifests/${item.digest}"
+                if( storage.getManifest(target).present )
+                    continue
+                final resp = client.getString("/v2/$imageName/manifests/${item.digest}", headers)
+                checkResponseCode(resp, client.route, false)
+                storage.saveManifest(target, resp.body(), item.mediaType as String, item.digest as String)
+            }
+        }
+        catch (Exception e) {
+            log.warn "Unable to cache the platform manifests of image '$imageName' - cause: ${e.message}"
+        }
     }
 
     /**
