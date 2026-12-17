@@ -233,6 +233,24 @@ class ValidationServiceTest extends Specification {
         REPO << ['foo.com/ubuntu', 'docker.io/user/repo', 'quay.io/user/repo', 'localhost:5000/user/repo']
     }
 
+    @Unroll
+    def 'should accept a default repository as build or cache target but not as mirror target: #REPO' () {
+        given:
+        def service = new ValidationServiceImpl()
+        service.@buildConfig = new BuildConfig(
+                defaultBuildRepository: 'private.cr.seqera.io/wave/build',
+                defaultCacheRepository: 'private.cr.seqera.io/wave/cache',
+                defaultPublicRepository: 'community.wave.seqera.io/library')
+
+        expect:
+        service.checkBuildRepository(REPO, ValidationServiceImpl.RepoType.Build) == null
+        service.checkBuildRepository(REPO, ValidationServiceImpl.RepoType.Cache) == null
+        service.checkBuildRepository(REPO, ValidationServiceImpl.RepoType.Mirror) == "Mirror registry not allowed - offending value '$REPO'"
+
+        where:
+        REPO << ['private.cr.seqera.io/wave/build', 'private.cr.seqera.io/wave/cache', 'community.wave.seqera.io/library']
+    }
+
     def 'should accept a bare other registry as mirror target' () {
         given:
         def service = new ValidationServiceImpl()

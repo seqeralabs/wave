@@ -106,6 +106,9 @@ class ValidationServiceImpl implements ValidationService {
             return "Container ${typeStr} repository is invalid or incomplete - offending value: '$repo'"
         if( coords.reference && repo.endsWith(":${coords.reference}") )
             return "Container ${typeStr} repository should not include any tag suffix - offending value: '$repo'"
+        // naming one of Wave's default repositories pushes where Wave pushes anyway, under the name Wave picks
+        if( type!=RepoType.Mirror && repo in [buildConfig?.defaultBuildRepository, buildConfig?.defaultCacheRepository, buildConfig?.defaultPublicRepository] )
+            return null
         // Wave lends its own credentials for its own registries and for denied ones, so a
         // caller-chosen push or cache target cannot be on them
         if( ContainerCoordinates.isDeniedHost(coords.registry, denyRegistries) || isOwnRegistry(coords.registry, buildConfig) )
