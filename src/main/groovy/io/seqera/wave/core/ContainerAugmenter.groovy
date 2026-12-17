@@ -284,7 +284,6 @@ class ContainerAugmenter {
         throw new IllegalArgumentException("Unexpected media type for request '$imageName:$tag' - offending value: $media")
     }
 
-    // the media types of a single image manifest: it lists no platform, so it is never an index
     /**
      * Store the manifests of the platforms matching this request listed in an image index: the client fetches them
      * by digest right after the index, and that request is otherwise served by the registry on every pull.
