@@ -230,11 +230,11 @@ class ValidationServiceTest extends Specification {
         }
 
         where:
-        REPO << ['foo.com/ubuntu', 'docker.io/user/repo', 'quay.io/user/repo', 'localhost:5000/user/repo']
+        REPO << ['foo.com/ubuntu', 'docker.io/user/repo', 'quay.io/user/repo', 'localhost:5000/user/repo', 'private.cr.seqera.io:5000/user/repo']
     }
 
     @Unroll
-    def 'should accept a default repository as build or cache target but not as mirror target: #REPO' () {
+    def 'should accept a default repository only as a target of the same type: #REPO #TYPE' () {
         given:
         def service = new ValidationServiceImpl()
         service.@buildConfig = new BuildConfig(
@@ -243,12 +243,21 @@ class ValidationServiceTest extends Specification {
                 defaultPublicRepository: 'community.wave.seqera.io/library')
 
         expect:
-        service.checkBuildRepository(REPO, ValidationServiceImpl.RepoType.Build) == null
-        service.checkBuildRepository(REPO, ValidationServiceImpl.RepoType.Cache) == null
-        service.checkBuildRepository(REPO, ValidationServiceImpl.RepoType.Mirror) == "Mirror registry not allowed - offending value '$REPO'"
+        service.checkBuildRepository(REPO, TYPE) == EXPECTED
 
         where:
-        REPO << ['private.cr.seqera.io/wave/build', 'private.cr.seqera.io/wave/cache', 'community.wave.seqera.io/library']
+        REPO                                | TYPE                                  | EXPECTED
+        'private.cr.seqera.io/wave/build'   | ValidationServiceImpl.RepoType.Build  | null
+        'community.wave.seqera.io/library'  | ValidationServiceImpl.RepoType.Build  | null
+        'private.cr.seqera.io/wave/cache'   | ValidationServiceImpl.RepoType.Cache  | null
+        and:
+        'private.cr.seqera.io/wave/cache'   | ValidationServiceImpl.RepoType.Build  | "Container build repository not allowed - offending value: 'private.cr.seqera.io/wave/cache'"
+        'private.cr.seqera.io/wave/build'   | ValidationServiceImpl.RepoType.Cache  | "Container build cache repository not allowed - offending value: 'private.cr.seqera.io/wave/build'"
+        'community.wave.seqera.io/library'  | ValidationServiceImpl.RepoType.Cache  | "Container build cache repository not allowed - offending value: 'community.wave.seqera.io/library'"
+        and:
+        'private.cr.seqera.io/wave/build'   | ValidationServiceImpl.RepoType.Mirror | "Mirror registry not allowed - offending value 'private.cr.seqera.io/wave/build'"
+        'private.cr.seqera.io/wave/cache'   | ValidationServiceImpl.RepoType.Mirror | "Mirror registry not allowed - offending value 'private.cr.seqera.io/wave/cache'"
+        'community.wave.seqera.io/library'  | ValidationServiceImpl.RepoType.Mirror | "Mirror registry not allowed - offending value 'community.wave.seqera.io/library'"
     }
 
     def 'should accept a bare other registry as mirror target' () {
