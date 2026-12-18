@@ -625,6 +625,10 @@ class K8sServiceImplTest extends Specification {
         job.spec.template.spec.containers[0].securityContext.appArmorProfile.type == 'Unconfined'
 
         and:
+        job.spec.activeDeadlineSeconds == 1200
+        job.spec.template.spec.activeDeadlineSeconds == 600
+
+        and:
         job.spec.template.spec.containers.get(0).getWorkingDir() == '/tmp'
         and:
         job.spec.template.spec.containers.get(0).volumeMounts.size() == 2
