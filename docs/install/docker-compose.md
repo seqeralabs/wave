@@ -107,10 +107,10 @@ The `lite` entry in `MICRONAUT_ENVIRONMENTS`, set in the Compose file in a later
 
 ## Authenticate to private registries
 
-Wave Lite pulls images during augmentation. To augment images from a private registry, give Wave credentials for that registry. Wave uses one of two credential sources per request:
+Wave Lite pulls images during augmentation. To augment images from a private registry, the request must carry a Platform identity whose workspace has credentials for that registry. Wave uses one of two credential sources per request:
 
 - **Platform workspace credentials**: credentials a user adds to their Seqera Platform workspace. Wave uses these for requests that carry a Platform identity.
-- **Server-side static credentials**: credentials the operator sets under `wave.registries.<host>`. Wave uses these for anonymous requests and for registries the operator owns.
+- **Server-side static credentials**: credentials the operator sets under `wave.registries.<host>`. Wave uses these only for the registries of its build, cache and public repositories, whether or not the request carries a Platform identity. It never lends them for another registry, so anonymous requests pull images of other registries without credentials.
 
 Add an entry per registry to `config.yml`. Wave reads static credentials only from `wave.registries`. Keep the values out of `wave.env` unless you interpolate them here:
 
@@ -123,15 +123,12 @@ wave:
     quay.io:
       username: "${QUAY_USER:}"
       password: "${QUAY_PAT:}"
-    myregistry.example.com:
-      username: "<username>"
-      password: "<password>"
 ```
 
-The `${VAR:}` form reads the value from the environment. With this block, you can put `DOCKER_USER` and `DOCKER_PAT` in `wave.env` and keep the secrets out of `config.yml`. Configure credentials for every private registry Wave pulls from. Public images need none. For all registry options, see [Container registry](reference.md#container-registry).
+The `${VAR:}` form reads the value from the environment. With this block, you can put `DOCKER_USER` and `DOCKER_PAT` in `wave.env` and keep the secrets out of `config.yml`. Static credentials only apply to the registries of the build, cache and public repositories. Images of any other private registry are pulled with the Platform workspace credentials of the request, and public images need none. For all registry options, see [Container registry](reference.md#container-registry).
 
 :::warning
-Anonymous access is enabled by default. Any client that can reach Wave can use these operator credentials to pull through it. Disable it with `wave.capabilities.anonymous-access: false` before you expose the service. See [Require authentication](configure-wave.md#require-authentication).
+Anonymous access is enabled by default. Any client that can reach Wave can request containers and builds, and Wave pushes and pulls those builds with the operator credentials of its own repositories. Disable it with `wave.capabilities.anonymous-access: false` before you expose the service. See [Require authentication](configure-wave.md#require-authentication).
 :::
 
 ## Log in to the Seqera container registry
