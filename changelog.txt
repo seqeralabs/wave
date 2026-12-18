@@ -1,4 +1,11 @@
 # Wave changelog
+1.49.0 - 17 Dec 2026
+- Cache the platform manifests listed in an image index (#1403) [3a74ccac0]
+- Require an authenticated user for pip packages (#1400) [a20caad61]
+- Refuse a base image with ONBUILD instructions (#1399) [629512e4d]
+- Join continued lines like Docker does, so a split payload is still checked (#1402) [2f9bdc12c]
+- Default the trusted build timeout to the build timeout, stopping the startup warning (#1349) [86e29a086]
+
 1.48.1 - 16 Dec 2026
 - Keep the registry credentials out of the mirror request string (#1392) [ff146fe82]
 - Refuse images of Wave's registries and denied registries as containerImage (#1393) [4a601ad61]
