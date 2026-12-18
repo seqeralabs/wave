@@ -8,38 +8,44 @@ This page summarizes the API provided by the Wave container service.
 
 The Wave service implements API rate limits for API calls. Authenticated users have higher rate limits than anonymous users.
 
-If an access token is provided, the following rate limits apply:
+If you provide a Seqera Platform access token, the following rate limits apply:
 
-- 250 container builds per hour
+- 100 container builds per hour
 - 2,000 container pulls per minute
 
-If an access token isn't provided, the following rate limits apply:
+If you don't provide a Seqera Platform access token, the following rate limits apply:
 
 - 25 container builds per day
-- 100 container pulls per hour
+- 250 container pulls per hour
+
+When you exceed a build or pull rate limit, Wave returns HTTP `429 Too Many Requests` with a `Retry-After` header. The header gives the number of seconds until the current rate limit window ends. Wave includes it in both API responses and registry responses.
+
+Nextflow 26.04.3 and later wait for this period before retrying a container request, up to [`wave.retryPolicy.maxDelay`](./nextflow/configuration.mdx#retry-policy). Container runtimes such as Docker and Singularity ignore the header.
 
 ### How Wave pull rate limits work
 
-When you pull a container image:
+Each of the following counts as one pull:
 
-1. The Docker service downloads the container manifest (a JSON file detailing each layer of the final image).
-1. The Docker service downloads each layer listed in the manifest file.
+- A container request: a request to Wave for a container, such as the one Nextflow makes for each container in a pipeline. Without freeze, Wave returns an image name that includes a new Wave token, such as `wave.seqera.io/wt/<token>/library/ubuntu:latest`.
+- A manifest request by digest: a container runtime such as Docker makes one when it pulls an image. The manifest lists the layers of the image. Requests that only resolve a tag to a digest don't count.
 
-Wave defines a pull as downloading both the container manifest and all layers. Therefore:
+Layer and blob downloads don't count. For example, pulling an image with 100 layers counts as one pull.
 
-- The manifest request to Wave counts as one pull against your rate limit
-- Layer and blob requests don't count against rate limits
-- A container image with 100 layers counts as 1 pull
+With a Seqera Platform access token, Wave counts each container at most once per minute for each Wave token, however many tasks pull it. A different container, or the same container through a different Wave token, counts separately. When many tasks start at the same time, every pull that reaches Wave before it records the first one also counts.
 
-Rate limits affect pipelines with high concurrency. The following example demonstrates this issue:
+Without an access token, or when a pull doesn't go through a Wave token, every pull counts.
 
-- 50 concurrent pipeline runs
-- Each run spawns 10,000 tasks
-- Each task runs on it's own VM
-- Each task pulls a container image
-- 500,000 manifest requests are made
+For example, a pipeline run with 10,000 tasks that all use one container through one Wave token counts:
 
-This volume exceeds the 2,000 container pulls per minute limit and causes failed tasks and pipeline errors.
+- 1 pull for the container request
+- 1 pull for the first manifest request
+- 1 pull for each later minute in which tasks pull the container
+
+A multi-platform image can count twice on the first pull: once for the image index and once for the platform manifest.
+
+Pulls still add up when a pipeline uses many different containers, or when many pipeline runs use the same container, because each run gets its own Wave token. For example, if you launch 50 pipeline runs at the same time and each uses 50 containers, the runs make 2,500 container requests and 2,500 first manifest requests. These 5,000 pulls exceed the limit of 2,000 pulls per minute if they arrive within the same minute. To avoid this, use [Wave freeze](./guides/reduce-api-calls.md).
+
+On self-hosted Wave, repeat pulls count once per time window of the `rate-limit.pull.authenticated` setting, such as `1m` in `100/1m`, instead of once per minute. See [Rate limits](./install/reference.md#rate-limits) for more information.
 
 ## General API
 
