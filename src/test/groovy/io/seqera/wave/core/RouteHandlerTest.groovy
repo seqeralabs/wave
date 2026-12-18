@@ -173,6 +173,7 @@ class RouteHandlerTest extends Specification {
         REQ_IMAGE                  | REQ_PATH
         'quay.io/org/ubuntu:1.0'   | '/v2/wt/t1/org/ubuntu/manifests/1.0'
         'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/manifests/sha256:${HEX}"
+        'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/manifests/sha512:${HEX}${HEX}"
         'quay.io/org/ubuntu:1.0'   | "/v2/wt/t1/org/ubuntu/blobs/sha256:${HEX}"
         'quay.io/org/ubuntu'       | '/v2/wt/t1/org/ubuntu/manifests/latest'
         "quay.io/org/ubuntu@sha256:${HEX}" | "/v2/wt/t1/org/ubuntu/manifests/sha256:${HEX}"

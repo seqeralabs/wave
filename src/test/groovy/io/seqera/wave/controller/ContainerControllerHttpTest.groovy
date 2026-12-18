@@ -229,6 +229,22 @@ class ContainerControllerHttpTest extends Specification {
         thrown(NotFoundException)
     }
 
+    def 'should return not found for a manifest tag not matching the token request' () {
+        given:
+        def request = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', containerConfig: new ContainerConfig(workingDir: '/foo'), containerPlatform: 'arm64')
+        def token = httpClient
+                .toBlocking()
+                .exchange(HttpRequest.POST("/container-token", request), SubmitContainerTokenResponse)
+                .body()
+                .containerToken
+
+        when:
+        httpClient.toBlocking().exchange(HttpRequest.GET("/v2/wt/${token}/library/ubuntu/manifests/22.04"), String)
+        then:
+        def e = thrown(HttpClientResponseException)
+        e.status == HttpStatus.NOT_FOUND
+    }
+
     def 'should create token request for anonymous user with include' () {
         given:
         def request = new SubmitContainerTokenRequest(
