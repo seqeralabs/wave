@@ -44,6 +44,8 @@ class ListWorkspacesResponse implements MoshiSerializable {
         Long workspaceId
         String workspaceName
         Set<String> roles
+        /** How long Wave keeps this organisation's data; null means indefinitely. Platform may not send it at all */
+        Long waveRetentionSeconds
     }
 
     /**

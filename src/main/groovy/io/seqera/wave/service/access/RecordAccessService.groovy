@@ -32,11 +32,11 @@ import io.seqera.service.pairing.PairingEndpoint
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
+import io.seqera.wave.tower.client.ListWorkspacesResponse
 import io.seqera.wave.tower.client.TowerClient
 import jakarta.inject.Inject
 import jakarta.inject.Named
 import jakarta.inject.Singleton
-
 /**
  * Decides who may read a Wave record, and who may submit one into a workspace.
  * It asks Platform for the facts and leaves the deciding to {@link AccessRules}.
@@ -113,16 +113,11 @@ class RecordAccessService {
     }
 
     /**
-     * The organisation owning the workspace the request names, to be recorded on its records.
+     * The organisation owning the workspace the request names.
      *
-     * Unlike the access checks this never refuses: the organisation is stored, not gated on, so a
-     * Platform that cannot answer leaves it null rather than failing the request.
-     *
-     * It also gets its own budget. The connector retries a timeout up to
-     * {@code wave.pairing.channel.max-attempts} times with exponential backoff, which is right for
-     * a value a request depends on and wrong for a best-effort one: a submit whose user info and
-     * credentials are already cached would otherwise start stalling for minutes the moment
-     * Platform goes down. The wait is bounded here instead, so an outage costs one short wait.
+     * A workspace never moves to another organisation, so the answer is kept: the first caller to
+     * resolve one spares every later caller a Platform round trip, whatever their token, and a
+     * workspace already known still resolves while Platform is unreachable.
      *
      * @return the organisation id, or null when the request names no workspace, the listing has no
      *      row for it, or Platform could not be asked
@@ -130,29 +125,42 @@ class RecordAccessService {
     Long orgIdOf(PlatformId identity) {
         if( identity?.userId == null || identity.workspaceId == null )
             return null
-        // a workspace never moves to another organisation, so once any member has resolved it no
-        // one needs to ask Platform again - including while Platform is unreachable
         final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
         final known = orgIdStore.get(key)
         if( known != null )
             return known
-        final resolved = lookupOrgId(identity)
+        final resolved = workspacesOf(identity)?.orgIdOf(identity.workspaceId)
         if( resolved != null )
             orgIdStore.put(key, resolved)
         return resolved
     }
 
-    private Long lookupOrgId(PlatformId identity) {
+    /**
+     * The organisations and workspaces the caller belongs to, to record who owns their records.
+     *
+     * Unlike the access checks this never refuses: what it returns is stored, not gated on, so a
+     * Platform that cannot answer leaves the organisation null rather than failing the request.
+     *
+     * It also gets its own budget. The connector retries a timeout up to
+     * {@code wave.pairing.channel.max-attempts} times with exponential backoff, which is right for
+     * a value a request depends on and wrong for a best-effort one: a submit whose user info and
+     * credentials are already cached would otherwise start stalling for minutes the moment
+     * Platform goes down. The wait is bounded here instead, so an outage costs one short wait.
+     *
+     * @return the listing, or null when the request is anonymous or Platform could not be asked
+     */
+    ListWorkspacesResponse workspacesOf(PlatformId identity) {
+        if( identity?.userId == null )
+            return null
         try {
             return CompletableFuture
                     .supplyAsync(() -> towerClient.listWorkspaces(identity.towerEndpoint, JwtAuth.of(identity), identity.userId), ioExecutor)
                     .get(ORG_LOOKUP_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
-                    ?.orgIdOf(identity.workspaceId)
         }
         catch( Exception e ) {
-            // the record is stored without an organisation, permanently: retention will never
-            // select it, and nothing downstream can tell that apart from a personal workspace
-            log.warn "Org lookup failed for workspace '${identity.workspaceId}' at '${identity.towerEndpoint}', the record is stored without an organisation - cause: ${e}"
+            // the caller decides what an unanswered listing means: resolving an organisation for
+            // the first time leaves the record without one, refreshing a period leaves it stale
+            log.warn "Workspace listing failed for workspace '${identity.workspaceId}' at '${identity.towerEndpoint}' - cause: ${e}"
             return null
         }
     }

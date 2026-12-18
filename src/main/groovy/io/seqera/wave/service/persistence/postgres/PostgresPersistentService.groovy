@@ -26,6 +26,7 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.context.annotation.Primary
 import io.micronaut.context.annotation.Requires
+import io.micronaut.data.model.Pageable
 import io.micronaut.runtime.event.ApplicationStartupEvent
 import io.micronaut.runtime.event.annotation.EventListener
 import io.micronaut.scheduling.TaskExecutors
@@ -79,6 +80,9 @@ class PostgresPersistentService implements PersistenceService {
     @EventListener
     void onApplicationStartup(ApplicationStartupEvent event) {
         dbInitService.create()
+        // the listeners share one synchronous publication, so a first build on a large table would
+        // hold up every other one - and nothing serves a request off these indexes
+        ioExecutor.execute(() -> dbInitService.createRetentionIndexes())
     }
 
     // ===== --- build records ---- =====
@@ -150,7 +154,7 @@ class PostgresPersistentService implements PersistenceService {
     CompletableFuture<Void> saveContainerRequestAsync(WaveContainerRecord data) {
         log.trace "Saving container request data=${data}"
         final json = Mapper.toJson(data)
-        final entity = new RequestRow(id: data.id, data:json, createdAt: Instant.now())
+        final entity = new RequestRow(id: data.id, data:json, createdAt: Instant.now(), orgKey: data.owner?.orgKey())  // one row per token, never shared
         CompletableFuture.runAsync(safeRun(()->
                 requestRepository.save(entity),
                 "Unable to save container request data=$data"))
@@ -247,4 +251,18 @@ class PostgresPersistentService implements PersistenceService {
                 "Unable to save mirror result data=${data}"))
     }
 
+    @Override
+    List<String> findRequestIdsOlderThan(String orgKey, Instant before, int limit) {
+        requestRepository.findIdByOrgKeyAndCreatedAtLessThanOrderByCreatedAt(orgKey, before, Pageable.from(0, limit))
+    }
+
+    @Override
+    List<String> findRequestOrgKeys() {
+        requestRepository.findDistinctOrgKeyByOrgKeyIsNotNull()
+    }
+
+    @Override
+    long deleteRequestsByIds(Collection<String> ids) {
+        ids ? requestRepository.deleteByIdIn(ids) : 0
+    }
 }
