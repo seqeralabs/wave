@@ -1,4 +1,8 @@
 # Wave changelog
+1.49.1 - 18 Dec 2026
+- Match manifest tag with the container token request (#1408) [993f6b9db]
+- Refuse push and cache targets on Wave's own registries (#1407) [f13cca640]
+
 1.49.0 - 17 Dec 2026
 - Cache the platform manifests listed in an image index (#1403) [3a74ccac0]
 - Require an authenticated user for pip packages (#1400) [a20caad61]
