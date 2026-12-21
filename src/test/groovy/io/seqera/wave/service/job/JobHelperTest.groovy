@@ -20,6 +20,8 @@ package io.seqera.wave.service.job
 
 import spock.lang.Specification
 
+import java.nio.file.Files
+
 /**
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
@@ -87,5 +89,61 @@ class JobHelperTest extends Specification {
         ''                      | false
         'Unable to find image'  | false
         CONFLICT                | true
+    }
+
+    def 'should delete the credentials written for a job'() {
+        given:
+        def folder = Files.createTempDirectory('test')
+        def config = Files.createFile(folder.resolve('config.json'))
+        def remote = Files.createFile(folder.resolve('singularity-remote.yaml'))
+        and:
+        def keep = Files.createFile(folder.resolve('Containerfile'))
+
+        when:
+        JobHelper.deleteDockerAuth(folder)
+        then:
+        !Files.exists(config)
+        !Files.exists(remote)
+        and:
+        Files.exists(keep)
+
+        cleanup:
+        folder?.deleteDir()
+    }
+
+    def 'should not fail deleting the credentials of a work dir that does not exist'() {
+        given:
+        def folder = Files.createTempDirectory('test')
+
+        when:
+        JobHelper.deleteDockerAuth(folder.resolve('missing'))
+        then:
+        noExceptionThrown()
+
+        cleanup:
+        folder?.deleteDir()
+    }
+
+    def 'should ignore a null work dir'() {
+        when:
+        JobHelper.deleteDockerAuth(null)
+        then:
+        noExceptionThrown()
+    }
+
+    def 'should swallow an error deleting the credentials'() {
+        given:
+        def folder = Files.createTempDirectory('test')
+        // a directory named config.json cannot be removed by deleteIfExists once it has an entry
+        def config = Files.createDirectory(folder.resolve('config.json'))
+        Files.createFile(config.resolve('some-file'))
+
+        when:
+        JobHelper.deleteDockerAuth(folder)
+        then:
+        noExceptionThrown()
+
+        cleanup:
+        folder?.deleteDir()
     }
 }

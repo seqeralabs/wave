@@ -29,6 +29,7 @@ import io.micronaut.core.annotation.Nullable
 import io.micronaut.scheduling.TaskScheduler
 import io.seqera.wave.configuration.ScanConfig
 import io.seqera.wave.configuration.WaveLite
+import io.seqera.wave.service.job.JobHelper
 import io.seqera.wave.service.job.JobOperation
 import io.seqera.wave.service.job.JobSpec
 import io.seqera.wave.service.scan.ScanIdStore
@@ -142,6 +143,9 @@ class CleanupServiceImpl implements Runnable, CleanupService {
 
     @Override
     void cleanupJob(JobSpec job, Integer exitStatus) {
+        // ahead of the strategy check, so a retained work dir keeps the logs but never the token
+        JobHelper.deleteDockerAuth(job.workDir)
+
         if( !cleanupStrategy.shouldCleanup(exitStatus) ) {
             return
         }

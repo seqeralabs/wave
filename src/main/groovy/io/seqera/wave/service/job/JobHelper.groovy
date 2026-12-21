@@ -92,4 +92,21 @@ class JobHelper {
         }
     }
 
+    /**
+     * Delete the registry credentials written into the work dir of an ended job. Errors are
+     * swallowed, because the caller must still schedule the work dir deletion that follows.
+     */
+    static void deleteDockerAuth(Path workDir) {
+        if( !workDir )
+            return
+        try {
+            Files.deleteIfExists(workDir.resolve('config.json'))
+            // holds no credential, but it is useless once the docker config is gone
+            Files.deleteIfExists(workDir.resolve('singularity-remote.yaml'))
+        }
+        catch (Throwable t) {
+            log.error("Unable to delete registry credentials in workDir=$workDir - cause: ${t.message}", t)
+        }
+    }
+
 }

@@ -159,6 +159,48 @@ class ContainerBuildServiceTest extends Specification {
         folder?.deleteDir()
     }
 
+    def 'should delete the credentials when the build cannot be launched' () {
+        given:
+        def folder = Files.createTempDirectory('test')
+        def buildRepo = buildConfig.defaultBuildRepository
+        and:
+        def dockerFile = 'FROM busybox'
+        def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('amd64'), buildRepo, null, Mock(ContainerConfig))
+        def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
+        def req =
+                BuildRequest.of(
+                        containerId: containerId,
+                        containerFile: dockerFile,
+                        workspace: folder,
+                        targetImage: targetImage,
+                        identity: Mock(PlatformId),
+                        platform: TestHelper.containerPlatform(),
+                        format: BuildFormat.DOCKER,
+                        configJson: '{"auths":{"quay.io":{"auth":"secret"}}}',
+                        startTime: Instant.now(),
+                        maxDuration: Duration.ofMinutes(1),
+                        buildId: "${containerId}_1",
+                )
+        and:
+        def jobService = Mock(JobService)
+        def builder = new ContainerBuildServiceImpl(
+                buildStore: Mock(BuildStateStore),
+                buildConfig: buildConfig,
+                jobService: jobService,
+                persistenceService: Mock(PersistenceService),
+                eventPublisher: Mock(ApplicationEventPublisher) )
+
+        when:
+        builder.launch(req)
+        then:
+        1 * jobService.launchBuild(req) >> { throw new IllegalStateException('Cannot launch') }
+        and:
+        !Files.exists(req.workDir.resolve('config.json'))
+
+        cleanup:
+        folder?.deleteDir()
+    }
+
     def 'should resolve docker file' () {
         given:
         def folder = Files.createTempDirectory('test')
