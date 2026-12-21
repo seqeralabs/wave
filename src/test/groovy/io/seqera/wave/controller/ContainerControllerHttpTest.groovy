@@ -43,6 +43,7 @@ import io.seqera.wave.tower.User
 import io.seqera.wave.tower.auth.JwtAuth
 import io.seqera.wave.tower.client.TowerClient
 import io.seqera.wave.tower.client.GetUserInfoResponse
+import io.seqera.wave.tower.client.ListCredentialsResponse
 import jakarta.inject.Inject
 import static io.seqera.service.pairing.PairingService.TOWER_SERVICE
 /**
@@ -72,6 +73,16 @@ class ContainerControllerHttpTest extends Specification {
     @MockBean(TowerClient)
     TowerClient mockTowerClient() {
         Mock(TowerClient)
+    }
+
+    static final String ENDPOINT = 'http://tower.nf'
+    static final String TOKEN = '12345'
+    static final String REFRESH = '2'
+
+    private void stubAuthenticatedUser() {
+        pairingService.getPairingRecord(TOWER_SERVICE, ENDPOINT) >> { new PairingRecord('tower', ENDPOINT) }
+        towerClient.userInfo(ENDPOINT, JwtAuth.of(ENDPOINT, TOKEN, REFRESH)) >> new GetUserInfoResponse(user:new User(id:1))
+        towerClient.listCredentials(*_) >> new ListCredentialsResponse(credentials: [])
     }
 
     def 'should create token request for anonymous user' () {
@@ -320,6 +331,10 @@ class ContainerControllerHttpTest extends Specification {
     }
 
     def 'should get the correct image name with imageSuffix name strategy'(){
+        given:
+        // a custom build repository requires an authenticated user
+        stubAuthenticatedUser()
+
         when:
         def packages = new PackagesSpec(channels: ['conda-forge', 'bioconda'], entries: ['salmon'], type: 'CONDA')
         SubmitContainerTokenRequest request =
@@ -327,7 +342,10 @@ class ContainerControllerHttpTest extends Specification {
                         nameStrategy: "imageSuffix",
                         packages: packages,
                         freeze: true,
-                        buildRepository: "docker.io/foo/test")
+                        buildRepository: "docker.io/foo/test",
+                        towerAccessToken: TOKEN,
+                        towerRefreshToken: REFRESH,
+                        towerEndpoint: ENDPOINT)
         and:
         def response = httpClient
                 .toBlocking()
@@ -339,6 +357,10 @@ class ContainerControllerHttpTest extends Specification {
     }
 
     def 'should get the correct image name with tagPrefix name strategy'(){
+        given:
+        // a custom build repository requires an authenticated user
+        stubAuthenticatedUser()
+
         when:
         def packages = new PackagesSpec(channels: ['conda-forge', 'bioconda'], entries: ['salmon'], type: 'CONDA')
         SubmitContainerTokenRequest request =
@@ -346,7 +368,10 @@ class ContainerControllerHttpTest extends Specification {
                         nameStrategy: "tagPrefix",
                         packages: packages,
                         freeze: true,
-                        buildRepository: "docker.io/foo/test")
+                        buildRepository: "docker.io/foo/test",
+                        towerAccessToken: TOKEN,
+                        towerRefreshToken: REFRESH,
+                        towerEndpoint: ENDPOINT)
         and:
         def response = httpClient
                 .toBlocking()
@@ -358,13 +383,20 @@ class ContainerControllerHttpTest extends Specification {
     }
 
     def 'should get the correct image name with default name strategy'(){
+        given:
+        // a custom build repository requires an authenticated user
+        stubAuthenticatedUser()
+
         when:
         def packages = new PackagesSpec(channels: ['conda-forge', 'bioconda'], entries: ['salmon'], type: 'CONDA')
         SubmitContainerTokenRequest request =
                 new SubmitContainerTokenRequest(
                         packages: packages,
                         freeze: true,
-                        buildRepository: "docker.io/foo/test")
+                        buildRepository: "docker.io/foo/test",
+                        towerAccessToken: TOKEN,
+                        towerRefreshToken: REFRESH,
+                        towerEndpoint: ENDPOINT)
         and:
         def response = httpClient
                 .toBlocking()

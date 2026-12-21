@@ -78,9 +78,5 @@ interface RegistryCredentialsProvider {
      *      A {@link RegistryCredentials} object holding the credentials for the specified container or {@code null}
      *      if not credentials can be found
      */
-    default RegistryCredentials getCredentials(ContainerPath container, PlatformId identity) {
-        return !identity
-                ? getDefaultCredentials(container)
-                : getUserCredentials(container, identity)
-    }
+    RegistryCredentials getCredentials(ContainerPath container, PlatformId identity)
 }
