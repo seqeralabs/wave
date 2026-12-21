@@ -508,6 +508,14 @@ class ContainerController {
                 || (it.tarDigest!=null && !LAYER_DIGEST.matcher(it.tarDigest).matches()))
     }
 
+    /**
+     * @return Whether the request builds an image, so it uses its build and cache repositories. A plain pull
+     *      ignores them. A mirror isn't included: it already requires an authenticated request
+     */
+    static protected boolean isBuildRequest(SubmitContainerTokenRequest req) {
+        return req.containerFile || req.packages || req.freeze
+    }
+
     protected HttpResponse<SubmitContainerTokenResponse> handleRequest(HttpRequest httpRequest, SubmitContainerTokenRequest req, PlatformId identity, boolean v2) {
         if( !identity && !allowAnonymous )
             throw new BadRequestException("Missing user access token")
@@ -515,6 +523,9 @@ class ContainerController {
         // so only a container file sent by the caller is rejected
         if( !identity && req.containerFile && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
+        // an anonymous request gets no credentials for a registry other than Wave's own, so it couldn't push there
+        if( !identity && isBuildRequest(req) && (validationService.isCustomRepo(req.buildRepository) || validationService.isCustomRepo(req.cacheRepository)) )
+            throw new BadRequestException("Missing user access token - a custom build or cache repository requires an authenticated user")
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")

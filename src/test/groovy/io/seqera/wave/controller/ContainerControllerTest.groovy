@@ -1532,6 +1532,40 @@ class ContainerControllerTest extends Specification {
         false   | new PlatformId(new User(id: 100))      | false | 'Attribute `buildRepository` must be specified when using freeze mode [1]'
     }
 
+    def 'should reject a custom build or cache repository from anonymous users' () {
+        given:
+        def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, accessService: Mock(RecordAccessService))
+        // a container image with freeze and no build repository fails right after the new check,
+        // so that error shows the request got past it
+        def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu', freeze: true, buildRepository: REPO, cacheRepository: CACHE)
+
+        when:
+        controller.handleRequest(null, req, IDENTITY, true)
+        then:
+        def e = thrown(BadRequestException)
+        e.message == ERROR
+
+        where:
+        REPO                | CACHE                 | IDENTITY        | ERROR
+        'docker.io/foo/bar' | null                  | PlatformId.NULL | 'Missing user access token - a custom build or cache repository requires an authenticated user'
+        null                | 'quay.io/foo/cache'   | PlatformId.NULL | 'Missing user access token - a custom build or cache repository requires an authenticated user'
+        null                | null                  | PlatformId.NULL | 'Attribute `buildRepository` must be specified when using freeze mode [2]'
+    }
+
+    def 'should check whether a request is a build' () {
+        expect:
+        ContainerController.isBuildRequest(REQ) == EXPECTED
+
+        where:
+        REQ                                                                                                  | EXPECTED
+        new SubmitContainerTokenRequest(containerImage: 'ubuntu')                                            | false
+        new SubmitContainerTokenRequest(containerImage: 'ubuntu', buildRepository: 'docker.io/foo/bar')      | false
+        new SubmitContainerTokenRequest(containerImage: 'ubuntu', mirror: true, buildRepository: 'docker.io/foo/bar') | false
+        new SubmitContainerTokenRequest(containerImage: 'ubuntu', freeze: true)                              | true
+        new SubmitContainerTokenRequest(containerFile: 'RlJPTSB1YnVudHU=')                                   | true
+        new SubmitContainerTokenRequest(packages: new PackagesSpec(type: PackagesSpec.Type.CONDA, entries: ['salmon'])) | true
+    }
+
     def 'should reject package commands from anonymous users unless enabled' () {
         given:
         def controller = new ContainerController(validationService: validationService, inclusionService: Mock(ContainerInclusionService), buildConfig: new BuildConfig(), allowAnonymous: true, anonymousContainerFile: ENABLED, accessService: Mock(RecordAccessService))

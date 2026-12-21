@@ -29,11 +29,13 @@ import java.util.concurrent.TimeUnit
 
 import groovy.util.logging.Slf4j
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryLookupService
 import io.seqera.wave.core.ContainerPlatform
-import io.seqera.wave.service.inspect.ContainerInspectService
 import io.seqera.wave.service.job.JobSpec
 import io.seqera.wave.service.job.JobState
 import io.seqera.wave.service.persistence.PersistenceService
+import io.seqera.wave.test.TestHelper
 import io.seqera.wave.tower.PlatformId
 import jakarta.inject.Inject
 /**
@@ -54,7 +56,10 @@ class ContainerMirrorServiceTest extends Specification {
     PersistenceService persistenceService
 
     @Inject
-    ContainerInspectService dockerAuthService
+    RegistryCredentialsProvider credentialsProvider
+
+    @Inject
+    RegistryLookupService lookupService
 
     @Requires({System.getenv('DOCKER_USER') && System.getenv('DOCKER_PAT')})
     def 'should mirror a container' () {
@@ -64,7 +69,7 @@ class ContainerMirrorServiceTest extends Specification {
         def folder = Files.createTempDirectory('test')
 
         when:
-        def creds = dockerAuthService.credentialsConfigJson(null, source, target, Mock(PlatformId))
+        def creds = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, source, target)
         def request = MirrorRequest.create(
                 source,
                 target,
