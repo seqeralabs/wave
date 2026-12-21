@@ -484,8 +484,7 @@ class K8sServiceImpl implements K8sService {
         //spec section
         def spec = builder.withNewSpec()
                 .withBackoffLimit(blobConfig.retryAttempts)
-                // the job clock also covers time spent pending, and twice the timeout keeps it below JobManager's 2.10 watchdog
-                .withActiveDeadlineSeconds( blobConfig.transferTimeout.multipliedBy(2).toSeconds() )
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(blobConfig.transferTimeout) )
                 .withNewTemplate()
                     .editOrNewSpec()
                     .withServiceAccount(serviceAccount)
@@ -582,9 +581,7 @@ class K8sServiceImpl implements K8sService {
         final spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
-                // unlike the pod-level deadline, this one also counts pending time and retries after node disruptions;
-                // keep it below JobManager's 2.10 watchdog so k8s stops the job before Wave stops watching it
-                .withActiveDeadlineSeconds( timeout.multipliedBy(2).toSeconds() )
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(timeout) )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .withNewMetadata()
@@ -685,9 +682,7 @@ class K8sServiceImpl implements K8sService {
         def spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
-                // the job clock also covers pending time and the retries the failure policy ignores, and twice the
-                // timeout keeps it below JobManager's 2.10 watchdog
-                .withActiveDeadlineSeconds( scanConfig.timeout.multipliedBy(2).toSeconds() )
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(scanConfig.timeout) )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .editOrNewSpec()
@@ -795,9 +790,7 @@ class K8sServiceImpl implements K8sService {
         def spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
-                // the job clock also covers pending time and the retries the failure policy ignores, and twice the
-                // timeout keeps it below JobManager's 2.10 watchdog
-                .withActiveDeadlineSeconds( timeout.multipliedBy(2).toSeconds() )
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(timeout) )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .editOrNewSpec()
@@ -865,6 +858,16 @@ class K8sServiceImpl implements K8sService {
             }
         }
         return latest
+    }
+
+    /**
+     * Deadline of a job, unlike the pod-level one, counts the time spent pending and the retries the
+     * {@link #failurePolicy()} ignores, hence twice the timeout; it has to stay below the
+     * {@code maxDuration * 2.10} watchdog of {@code JobManager}, so that Kubernetes stops the job
+     * before Wave stops watching it.
+     */
+    protected static long jobDeadlineSeconds(Duration timeout) {
+        return timeout.multipliedBy(2).toSeconds()
     }
 
     protected V1PodFailurePolicy failurePolicy() {
