@@ -35,7 +35,7 @@ Wave runs the build or copy in the background and pushes the result to your targ
 
 ## Image URIs
 
-Wave returns one of two URI formats. Both embed a content-based build identifier, so identical inputs always resolve to the same URI and reuse the cached image.
+Wave returns one of two URI formats. Both embed a content-based build identifier, so identical inputs resolve to the same URI and reuse the cached image. A private build also hashes the tenant that owns it, so this holds within one tenant rather than across all of them.
 
 ### Ephemeral URIs
 

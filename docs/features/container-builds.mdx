@@ -27,7 +27,7 @@ The build flow runs as follows:
 3. Wave computes a content-based build ID from the inputs. If the image already exists in the target registry, Wave returns the existing image URI. Otherwise Wave starts a build in the background and returns a URI immediately.
 4. A container runtime pulls the image from the returned URI. If the build is still running, the pull waits until the build completes.
 
-The build ID is a 16-character hash derived from the container file, the Conda environment file, the target platform, the target repository, the build context, and the container config. Identical inputs always produce the same ID. Concurrent requests for the same image share a single build.
+The build ID is a 16-character hash derived from the container file, the Conda environment file, the target platform, the target repository, the build context, and the container config. A private build also hashes the tenant that owns it — the Seqera Platform endpoint together with the workspace, or with the user for a personal workspace — so identical inputs produce the same ID within one tenant, and a different one in another. Concurrent requests for the same image share a single build.
 
 ```mermaid
 sequenceDiagram
