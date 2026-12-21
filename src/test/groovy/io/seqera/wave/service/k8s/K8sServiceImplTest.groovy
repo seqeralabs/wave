@@ -455,6 +455,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -561,6 +562,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.backoffLimit == 1
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].command == args
@@ -682,6 +684,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
@@ -743,6 +746,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
@@ -853,6 +857,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.template.spec.containers[0].image == containerImage
@@ -896,6 +901,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1043,6 +1049,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1281,6 +1288,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1324,6 +1332,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -1371,6 +1380,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -1438,6 +1448,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.template.spec.containers[0].image == containerImage
@@ -1474,6 +1485,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def job = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, nodeSelector)
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.metadata.name == 'foo'
         job.metadata.namespace == 'my-ns'
         job.spec.template.spec.nodeSelector == ['service':'wave-build']
@@ -1520,6 +1532,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.mirrorJobSpec(name, containerImage, args, workDir, credsFile, mirrorConfig, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 2400
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1560,6 +1573,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
@@ -1597,6 +1611,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
