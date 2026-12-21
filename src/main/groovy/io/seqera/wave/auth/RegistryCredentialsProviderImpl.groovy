@@ -117,10 +117,40 @@ class RegistryCredentialsProviderImpl implements RegistryCredentialsProvider {
         // NOTE: this requires that 'defaultBuildRepository', 'defaultCacheRepository' and 'defaultPublicRepository' have a unique registry host name
         // that means that for example docker.io/some/repo should not be used otherwise wave credentials could be used in place of user credentials
         // for a repo having the same registry host
-        if( container.sameRegistry(buildConfig?.defaultBuildRepository) || container.sameRegistry(buildConfig?.defaultCacheRepository) || container.sameRegistry(buildConfig?.defaultPublicRepository) )
+        if( isOwnRegistry(container) )
             return getDefaultCredentials(container)
 
         return getUserCredentials0(container, identity)
+    }
+
+    /**
+     * Provides the credentials for the specified container. A caller without a Platform identity gets Wave's
+     * credentials only for Wave's build, cache and public registries, so that Wave can push and pull the images
+     * it builds. The credentials of any other host in {@code wave.registries} are never lent to it: they may read
+     * private repositories of that host, and the caller can name any image.
+     *
+     * @param container
+     *      A container name e.g. docker.io/library/ubuntu.
+     * @param identity
+     *      The platform identity of the user submitting the request
+     * @return
+     *      A {@link RegistryCredentials} object holding the credentials for the specified container or {@code null}
+     *      if not credentials can be found
+     */
+    @Override
+    RegistryCredentials getCredentials(ContainerPath container, PlatformId identity) {
+        if( identity )
+            return getUserCredentials(container, identity)
+        return isOwnRegistry(container) ? getDefaultCredentials(container) : null
+    }
+
+    /**
+     * @return Whether the container is on the registry of Wave's build, cache or public repository
+     */
+    protected boolean isOwnRegistry(ContainerPath container) {
+        return container.sameRegistry(buildConfig?.defaultBuildRepository)
+                || container.sameRegistry(buildConfig?.defaultCacheRepository)
+                || container.sameRegistry(buildConfig?.defaultPublicRepository)
     }
 
     protected RegistryCredentials getUserCredentials0(ContainerPath container, PlatformId identity) {

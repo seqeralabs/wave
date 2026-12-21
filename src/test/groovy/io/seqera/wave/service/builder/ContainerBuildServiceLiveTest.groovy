@@ -75,7 +75,7 @@ class ContainerBuildServiceLiveTest extends Specification {
         RUN echo Hello > hello.txt
         '''.stripIndent()
         and:
-        def cfg = dockerAuthService.credentialsConfigJson(dockerFile, buildRepo, cacheRepo, Mock(PlatformId))
+        def cfg = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, 'docker.io/library/busybox', buildRepo, cacheRepo)
         def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('amd64'), buildRepo, null, Mock(ContainerConfig))
         def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
         def req =
@@ -121,7 +121,7 @@ class ContainerBuildServiceLiveTest extends Specification {
         RUN echo Hello > hello.txt
         '''.stripIndent()
         and:
-        def cfg = dockerAuthService.credentialsConfigJson(dockerFile, buildRepo, null, Mock(PlatformId))
+        def cfg = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, buildRepo)
         def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('amd64'), buildRepo, null, Mock(ContainerConfig))
         def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
         def req =
@@ -167,7 +167,7 @@ class ContainerBuildServiceLiveTest extends Specification {
         '''.stripIndent()
         and:
         def buildRepo = "quay.io/pditommaso/wave-tests"
-        def cfg = dockerAuthService.credentialsConfigJson(dockerFile, buildRepo, null, Mock(PlatformId))
+        def cfg = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, buildRepo)
         def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('linux/arm64'), buildRepo, null, Mock(ContainerConfig))
         def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
         def req =
@@ -213,7 +213,7 @@ class ContainerBuildServiceLiveTest extends Specification {
         '''.stripIndent()
         and:
         def duration = Duration.ofMinutes(1)
-        def cfg = dockerAuthService.credentialsConfigJson(dockerFile, buildRepo, null, Mock(PlatformId))
+        def cfg = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, buildRepo)
         def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('amd64'), buildRepo, null, Mock(ContainerConfig))
         def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
         def req =
@@ -265,7 +265,7 @@ class ContainerBuildServiceLiveTest extends Specification {
         def containerConfig = new ContainerConfig(cmd: ['echo', 'Hola'], layers: [l1])
         and:
         def duration = Duration.ofMinutes(1)
-        def cfg = dockerAuthService.credentialsConfigJson(dockerFile, buildRepo, null, Mock(PlatformId))
+        def cfg = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, buildRepo)
         def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('amd64'), buildRepo, null, Mock(ContainerConfig))
         def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
         def req =

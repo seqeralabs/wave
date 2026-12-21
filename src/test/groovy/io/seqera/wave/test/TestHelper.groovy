@@ -19,12 +19,28 @@
 package io.seqera.wave.test
 
 
+import io.seqera.wave.auth.RegistryCredentialsProvider
+import io.seqera.wave.auth.RegistryLookupService
+import io.seqera.wave.core.ContainerPath
 import io.seqera.wave.core.ContainerPlatform
+import io.seqera.wave.service.inspect.ContainerInspectServiceImpl
+import io.seqera.wave.tower.PlatformId
 /**
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 class TestHelper {
+
+    /**
+     * The build credentials of the static {@code wave.registries} entries for the given repositories. Wave lends
+     * them to a request without identity only for its own registries, so a test pushing to another test
+     * repository builds them with this
+     */
+    static String defaultCredentialsJson(RegistryCredentialsProvider provider, RegistryLookupService lookup, String... repos) {
+        final defaults = [getCredentials: { ContainerPath path, PlatformId id -> provider.getDefaultCredentials(path) }] as RegistryCredentialsProvider
+        return new ContainerInspectServiceImpl(lookupService: lookup, credentialsProvider: defaults).credsJson(repos as Set<String>, PlatformId.NULL)
+    }
+
 
     // Define the characters allowed in the random string
     private static final String CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
