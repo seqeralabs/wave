@@ -484,6 +484,7 @@ class K8sServiceImpl implements K8sService {
         //spec section
         def spec = builder.withNewSpec()
                 .withBackoffLimit(blobConfig.retryAttempts)
+                // this job has no pod failure policy and no pod-level deadline, so the attempts share this one
                 .withActiveDeadlineSeconds( jobDeadlineSeconds(blobConfig.transferTimeout) )
                 .withNewTemplate()
                     .editOrNewSpec()
