@@ -64,7 +64,8 @@ sequenceDiagram
 Wave resolves registry credentials based on whether the request is authenticated:
 
 - **Authenticated requests** use credentials stored in your Seqera Platform workspace. Wave queries the Platform credentials service with your access token, matches credentials by registry hostname, and uses the first matching entry.
-- **Anonymous requests** and requests targeting Wave's own build, cache, or public repositories use credentials configured by the Wave operator.
+- **Requests targeting Wave's own build, cache, or public repositories** use credentials configured by the Wave operator, whether or not the request is authenticated.
+- **Anonymous requests** for any other registry use no credentials, so they can only pull public images.
 
 For AWS ECR, Wave can additionally authenticate using its own cloud identity, removing the need to store ECR credentials in your workspace.
 
