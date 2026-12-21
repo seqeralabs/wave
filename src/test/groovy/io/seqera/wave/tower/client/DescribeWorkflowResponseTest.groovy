@@ -50,4 +50,30 @@ class DescribeWorkflowResponseTest extends Specification {
         resp.workflow.workDir == '/some/work'
     }
 
+    def 'should deserialize a status this Wave does not know as UNKNOWN' () {
+        when: 'Platform reports a status added after this Wave was built'
+        def resp = JacksonHelper.fromJson('{"workflow":{"id":"wf-1","status":"SOMETHING_NEW"}}', DescribeWorkflowResponse)
+        then: 'the payload still parses and the value falls back to the enum default'
+        resp.workflow.id == 'wf-1'
+        resp.workflow.status == Workflow.WorkflowStatus.UNKNOWN
+
+        when:
+        def known = JacksonHelper.fromJson('{"workflow":{"id":"wf-2","status":"UNKNOWN"}}', DescribeWorkflowResponse)
+        then: 'a literal UNKNOWN maps to the same constant'
+        known.workflow.status == Workflow.WorkflowStatus.UNKNOWN
+
+        when: 'Platform sends no status at all'
+        def absent = JacksonHelper.fromJson('{"workflow":{"id":"wf-3"}}', DescribeWorkflowResponse)
+        then: 'the fallback does not apply - an absent field stays null'
+        absent.workflow.status == null
+    }
+
+    def 'should still map an unknown value to null for an enum without a default' () {
+        when: 'a waveBuildNotification value added on the Tower side'
+        def resp = JacksonHelper.fromJson('{"user":{"id":1,"waveBuildNotification":"SOMETHING_NEW"}}', GetUserInfoResponse)
+        then: 'the payload still parses - READ_UNKNOWN_ENUM_VALUES_AS_NULL remains the rule without a default'
+        resp.user.id == 1
+        resp.user.waveBuildNotification == null
+    }
+
 }

@@ -329,9 +329,9 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
             meterRefresh('renewed')
             return true
         }
-        // Distinguish a confirmed completion from a status we could not confirm (null/UNKNOWN):
-        // the latter is a fail-closed revocation.
-        final resolved = workflow!=null && workflow.status!=Workflow.WorkflowStatus.UNKNOWN
+        // Distinguish a confirmed completion from a status we could not confirm (UNKNOWN for a value
+        // this Wave cannot map, null when Platform sent none): the latter is a fail-closed revocation.
+        final resolved = workflow!=null && workflow.status!=null && workflow.status!=Workflow.WorkflowStatus.UNKNOWN
         meterRefresh(resolved ? 'completed' : 'unresolved')
         log.debug "Container request '${entry.requestId}' - workflow ${workflow?.id} ${resolved ? 'completed' : 'status unresolved'}; stop tracking"
         return false

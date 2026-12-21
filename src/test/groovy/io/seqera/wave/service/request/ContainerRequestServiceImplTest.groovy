@@ -224,6 +224,33 @@ class ContainerRequestServiceImplTest extends Specification {
         0 * range.add(_, _)
     }
 
+    def 'check0 should treat a status value this Wave does not know as unresolved, not completed'() {
+        given:
+        def registry = new SimpleMeterRegistry()
+        def store = Mock(ContainerRequestStore)
+        def range = Mock(ContainerRequestRange)
+        def persistence = Mock(PersistenceService)
+        def service = Spy(new ContainerRequestServiceImpl(
+                containerRequestStore: store, containerRequestRange: range,
+                persistenceService: persistence, config: watcherConfig(), meterRegistry: registry))
+        and:
+        def request = containerRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when: 'Platform sends a status this Wave cannot map, which deserializes to null'
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * store.get('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: null)
+        and: 'the token still lapses, but it is not recorded as a completion'
+        0 * store.put('req-1', _, _)
+        0 * range.add(_, _)
+        and:
+        registry.counter('wave.tokens.refresh', 'result', 'unresolved').count() == 1d
+        registry.counter('wave.tokens.refresh', 'result', 'completed').count() == 0d
+    }
+
     def 'check0 should record the refresh outcome as a prometheus counter'() {
         given:
         def registry = new SimpleMeterRegistry()
