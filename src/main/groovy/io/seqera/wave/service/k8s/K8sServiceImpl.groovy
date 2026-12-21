@@ -60,6 +60,7 @@ import io.seqera.wave.configuration.MirrorConfig
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.service.soci.strategy.SociIndexStrategy
 import io.seqera.wave.configuration.ScanConfig
+import io.seqera.wave.service.job.JobManager
 import io.seqera.wave.service.scan.Trivy
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
@@ -862,13 +863,12 @@ class K8sServiceImpl implements K8sService {
     }
 
     /**
-     * Deadline of a job, unlike the pod-level one, counts the time spent pending and the retries the
-     * {@link #failurePolicy()} ignores, hence twice the timeout; it has to stay below the
-     * {@code maxDuration * 2.10} watchdog of {@code JobManager}, so that Kubernetes stops the job
-     * before Wave stops watching it.
+     * Deadline of a job, unlike the pod-level one, counts the time spent pending and the retries
+     * the {@link #failurePolicy()} ignores, hence {@link JobManager#DEADLINE_FACTOR} times the
+     * timeout, which keeps it below {@link JobManager#WATCHDOG_FACTOR}.
      */
     protected static long jobDeadlineSeconds(Duration timeout) {
-        return timeout.multipliedBy(2).toSeconds()
+        return timeout.multipliedBy(JobManager.DEADLINE_FACTOR).toSeconds()
     }
 
     protected V1PodFailurePolicy failurePolicy() {

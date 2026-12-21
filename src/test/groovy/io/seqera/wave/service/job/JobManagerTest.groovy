@@ -222,4 +222,9 @@ class JobManagerTest extends Specification {
         1 * pendingQueue.close(Duration.ofSeconds(5))
         1 * processingQueue.close(Duration.ofSeconds(5))
     }
+
+    def 'should give the job controller a deadline before the watchdog'() {
+        expect:
+        JobManager.DEADLINE_FACTOR < JobManager.WATCHDOG_FACTOR
+    }
 }
