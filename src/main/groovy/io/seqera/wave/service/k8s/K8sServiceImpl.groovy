@@ -60,6 +60,7 @@ import io.seqera.wave.configuration.MirrorConfig
 import io.seqera.wave.configuration.SociConfig
 import io.seqera.wave.service.soci.strategy.SociIndexStrategy
 import io.seqera.wave.configuration.ScanConfig
+import io.seqera.wave.service.job.JobManager
 import io.seqera.wave.service.scan.Trivy
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
@@ -484,6 +485,8 @@ class K8sServiceImpl implements K8sService {
         //spec section
         def spec = builder.withNewSpec()
                 .withBackoffLimit(blobConfig.retryAttempts)
+                // this job has no pod failure policy and no pod-level deadline, so the attempts share this one
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(blobConfig.transferTimeout) )
                 .withNewTemplate()
                     .editOrNewSpec()
                     .withServiceAccount(serviceAccount)
@@ -580,8 +583,7 @@ class K8sServiceImpl implements K8sService {
         final spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
-                // unlike the pod-level deadline, this one also counts time spent pending, hence twice the timeout
-                .withActiveDeadlineSeconds( timeout.multipliedBy(2).toSeconds() )
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(timeout) )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .withNewMetadata()
@@ -682,6 +684,7 @@ class K8sServiceImpl implements K8sService {
         def spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(scanConfig.timeout) )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .editOrNewSpec()
@@ -732,7 +735,7 @@ class K8sServiceImpl implements K8sService {
     V1Job mirrorJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, MirrorConfig config, Map<String,String> nodeSelector) {
         final resources = resources(config.requestsCpu, config.requestsMemory, config.limitsCpu, config.limitsMemory)
         final env = new V1EnvVar().name("REGISTRY_AUTH_FILE").value("/tmp/config.json")
-        return toolJobSpec(name, containerImage, args, workDir, credsFile, '/tmp/config.json', resources, env, nodeSelector)
+        return toolJobSpec(name, containerImage, args, workDir, credsFile, '/tmp/config.json', resources, env, config.maxDuration, nodeSelector)
     }
 
     @Override
@@ -744,7 +747,7 @@ class K8sServiceImpl implements K8sService {
     V1Job sociIndexJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, SociConfig config, Map<String,String> nodeSelector) {
         final resources = resources(config.requestsCpu, config.requestsMemory, config.limitsCpu, config.limitsMemory)
         final env = new V1EnvVar().name("DOCKER_CONFIG").value(SociIndexStrategy.DOCKER_CONFIG_DIR)
-        return toolJobSpec(name, containerImage, args, workDir, credsFile, "${SociIndexStrategy.DOCKER_CONFIG_DIR}/config.json", resources, env, nodeSelector)
+        return toolJobSpec(name, containerImage, args, workDir, credsFile, "${SociIndexStrategy.DOCKER_CONFIG_DIR}/config.json", resources, env, config.jobTimeout, nodeSelector)
     }
 
     protected static V1ResourceRequirements resources(String requestsCpu, String requestsMemory, String limitsCpu, String limitsMemory) {
@@ -763,7 +766,7 @@ class K8sServiceImpl implements K8sService {
     /**
      * Spec of a job running a registry tool (skopeo, soci-indexer) with the docker auth file mounted at {@code credsPath}
      */
-    protected V1Job toolJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, String credsPath, V1ResourceRequirements requests, V1EnvVar env, Map<String,String> nodeSelector) {
+    protected V1Job toolJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, String credsPath, V1ResourceRequirements requests, V1EnvVar env, Duration timeout, Map<String,String> nodeSelector) {
 
         // required volumes
         final mounts = new ArrayList<V1VolumeMount>(5)
@@ -789,6 +792,7 @@ class K8sServiceImpl implements K8sService {
         def spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
+                .withActiveDeadlineSeconds( jobDeadlineSeconds(timeout) )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .editOrNewSpec()
@@ -856,6 +860,15 @@ class K8sServiceImpl implements K8sService {
             }
         }
         return latest
+    }
+
+    /**
+     * Deadline of a job, unlike the pod-level one, counts the time spent pending and the retries
+     * the {@link #failurePolicy()} ignores, hence {@link JobManager#DEADLINE_FACTOR} times the
+     * timeout, which keeps it below {@link JobManager#WATCHDOG_FACTOR}.
+     */
+    protected static long jobDeadlineSeconds(Duration timeout) {
+        return timeout.multipliedBy(JobManager.DEADLINE_FACTOR).toSeconds()
     }
 
     protected V1PodFailurePolicy failurePolicy() {

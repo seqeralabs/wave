@@ -407,6 +407,7 @@ class K8sServiceImplTest extends Specification {
         def ctx = ApplicationContext.run(PROPS)
         def k8sService = ctx.getBean(K8sServiceImpl)
         def config = Mock(BlobCacheConfig) {
+            getTransferTimeout() >> Duration.ofMinutes(10)
             getEnvironment() >> [:]
             getRetryAttempts() >> 5
         }
@@ -415,6 +416,7 @@ class K8sServiceImplTest extends Specification {
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         result
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -443,6 +445,7 @@ class K8sServiceImplTest extends Specification {
         def ctx = ApplicationContext.run(PROPS)
         def k8sService = ctx.getBean(K8sServiceImpl)
         def config = Mock(BlobCacheConfig) {
+            getTransferTimeout() >> Duration.ofMinutes(10)
             getEnvironment() >> ['FOO':'one', 'BAR':'two']
             getRequestsCpu() >> '2'
             getRequestsMemory() >> '8Gi'
@@ -452,6 +455,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -558,6 +562,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.backoffLimit == 1
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].command == args
@@ -679,6 +684,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
@@ -740,6 +746,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
@@ -791,6 +798,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/work/dir')
         def credsFile = Path.of('/creds/file')
         def scanConfig = Mock(ScanConfig) {
+            getTimeout() >> Duration.ofMinutes(15)
             getCacheDirectory() >> Path.of('/build/cache/dir')
             getRequestsCpu() >> '2'
             getRequestsMemory() >> '4Gi'
@@ -801,6 +809,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.template.spec.containers[0].image == containerImage
@@ -838,6 +847,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/work/dir')
         def credsFile = null
         def scanConfig = Mock(ScanConfig) {
+            getTimeout() >> Duration.ofMinutes(15)
             getCacheDirectory() >> Path.of('/build/cache/dir')
             getRequestsCpu() >> '2'
             getRequestsMemory() >> '4Gi'
@@ -847,6 +857,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.template.spec.containers[0].image == containerImage
@@ -880,6 +891,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/work/dir')
         def credsFile = Path.of('/creds/file')
         def scanConfig = Mock(ScanConfig) {
+            getTimeout() >> Duration.ofMinutes(15)
             getCacheDirectory() >> Path.of('/build/cache/dir')
             getRequestsCpu() >> '2'
             getRequestsMemory() >> '4Gi'
@@ -889,6 +901,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -920,12 +933,13 @@ class K8sServiceImplTest extends Specification {
         def args = ['soci-indexer', 'index', '-source', 'docker.io/library/ubuntu@sha256:a']
         def workDir = Path.of('/build/work/si-1')
         def credsFile = Path.of('/build/work/si-1/config.json')
-        def config = new SociConfig(limitsMemory: '1Gi')
+        def config = new SociConfig(limitsMemory: '1Gi', jobTimeout: Duration.ofMinutes(10))
 
         when:
         def job = k8sService.sociIndexJobSpec('si-1', 'soci-indexer:v1', args, workDir, credsFile, config, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.metadata.name == 'si-1'
         job.spec.template.spec.containers[0].image == 'soci-indexer:v1'
         job.spec.template.spec.containers[0].args == args
@@ -962,6 +976,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/build/work/dir')
         def credsFile = Path.of('/build/work/dir/creds/file')
         def mirrorConfig = Mock(MirrorConfig) {
+            getMaxDuration() >> Duration.ofMinutes(20)
             getRequestsCpu() >> null
             getRequestsMemory() >> null
         }
@@ -970,6 +985,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.mirrorJobSpec(name, containerImage, args, workDir, credsFile, mirrorConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 2400
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1023,6 +1039,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/work/dir')
         def credsFile = Path.of('/creds/file')
         def scanConfig = Mock(ScanConfig) {
+            getTimeout() >> Duration.ofMinutes(15)
             getCacheDirectory() >> Path.of('/build/cache/dir')
             getRequestsCpu() >> null
             getRequestsMemory() >> null
@@ -1032,6 +1049,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1260,6 +1278,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/work/dir')
         def credsFile = Path.of('/creds/file')
         def scanConfig = Mock(ScanConfig) {
+            getTimeout() >> Duration.ofMinutes(15)
             getCacheDirectory() >> Path.of('/build/cache/dir')
             getRequestsCpu() >> null
             getRequestsMemory() >> null
@@ -1269,6 +1288,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1302,6 +1322,7 @@ class K8sServiceImplTest extends Specification {
         def ctx = ApplicationContext.run(PROPS)
         def k8sService = ctx.getBean(K8sServiceImpl)
         def config = Mock(BlobCacheConfig) {
+            getTransferTimeout() >> Duration.ofMinutes(10)
             getEnvironment() >> ['FOO':'one', 'BAR':'two']
             getRequestsCpu() >> '2'
             getRequestsMemory() >> '8Gi'
@@ -1311,6 +1332,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -1348,6 +1370,7 @@ class K8sServiceImplTest extends Specification {
         def ctx = ApplicationContext.run(PROPS)
         def k8sService = ctx.getBean(K8sServiceImpl)
         def config = Mock(BlobCacheConfig) {
+            getTransferTimeout() >> Duration.ofMinutes(10)
             getEnvironment() >> ['FOO':'one', 'BAR':'two']
             getRequestsCpu() >> '2'
             getRequestsMemory() >> '8Gi'
@@ -1357,6 +1380,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def result = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, null)
         then:
+        result.spec.activeDeadlineSeconds == 1200
         result.metadata.name == 'foo'
         result.metadata.namespace == 'my-ns'
         and:
@@ -1415,6 +1439,7 @@ class K8sServiceImplTest extends Specification {
         def workDir = Path.of('/work/dir')
         def credsFile = Path.of('/creds/file')
         def scanConfig = Mock(ScanConfig) {
+            getTimeout() >> Duration.ofMinutes(15)
             getCacheDirectory() >> Path.of('/build/cache/dir')
         }
         def nodeSelector = [service: 'wave-build']
@@ -1423,6 +1448,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.scanJobSpec(name, containerImage, args, workDir, credsFile, scanConfig, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1800
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.template.spec.containers[0].image == containerImage
@@ -1451,6 +1477,7 @@ class K8sServiceImplTest extends Specification {
         def ctx = ApplicationContext.run(PROPS)
         def k8sService = ctx.getBean(K8sServiceImpl)
         def config = Mock(BlobCacheConfig) {
+            getTransferTimeout() >> Duration.ofMinutes(10)
             getEnvironment() >> ['FOO':'one', 'BAR':'two']
         }
         def nodeSelector = [service: 'wave-build']
@@ -1458,6 +1485,7 @@ class K8sServiceImplTest extends Specification {
         when:
         def job = k8sService.createTransferJobSpec('foo', 'my-image:latest', ['this','that'], config, nodeSelector)
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.metadata.name == 'foo'
         job.metadata.namespace == 'my-ns'
         job.spec.template.spec.nodeSelector == ['service':'wave-build']
@@ -1495,13 +1523,16 @@ class K8sServiceImplTest extends Specification {
         def args = ['arg1', 'arg2']
         def workDir = Path.of('/build/work/dir')
         def credsFile = Path.of('/build/work/dir/creds/file')
-        def mirrorConfig = Mock(MirrorConfig)
+        def mirrorConfig = Mock(MirrorConfig) {
+            getMaxDuration() >> Duration.ofMinutes(20)
+        }
         def nodeSelector = [service: 'wave-build']
 
         when:
         def job = k8sService.mirrorJobSpec(name, containerImage, args, workDir, credsFile, mirrorConfig, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 2400
         job.metadata.name == name
         job.metadata.namespace == 'foo'
         job.spec.backoffLimit == 1
@@ -1542,6 +1573,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, nodeSelector)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']
@@ -1579,6 +1611,7 @@ class K8sServiceImplTest extends Specification {
         def job = k8sService.buildJobSpec(name, containerImage, args, workDir, credsFile, timeout, null)
 
         then:
+        job.spec.activeDeadlineSeconds == 1200
         job.spec.template.spec.containers[0].image == containerImage
         job.spec.template.spec.containers[0].env.find { it.name == 'BUILDKITD_FLAGS' }
         job.spec.template.spec.containers[0].command == ['buildctl-daemonless.sh']

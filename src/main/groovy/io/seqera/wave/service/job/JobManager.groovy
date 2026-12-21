@@ -53,6 +53,20 @@ import jakarta.inject.Named
 @CompileStatic
 class JobManager implements GracefulShutdownCapable {
 
+    /**
+     * Factor applied to a job max duration to get how long Wave waits for it, because a job can
+     * spend its max duration pending, awaiting to be scheduled, and the same amount again
+     * carrying out its operation.
+     */
+    static final double WATCHDOG_FACTOR = 2.10
+
+    /**
+     * Factor applied to a job max duration to get the deadline enforced by the job controller.
+     * It has to stay below {@link #WATCHDOG_FACTOR}, so that the controller stops a job before
+     * Wave stops watching it.
+     */
+    static final long DEADLINE_FACTOR = 2
+
     @Inject
     private JobService jobService
 
@@ -235,10 +249,7 @@ class JobManager implements GracefulShutdownCapable {
             jobService.cleanup(jobSpec, state.exitCode)
             return true
         }
-        // set the await timeout nearly double as the job timeout, this because the
-        // job can spend `timeout` time in pending status awaiting to be scheduled
-        // and the same `timeout` time amount carrying out job operation
-        final max = (jobSpec.maxDuration.toMillis() * 2.10) as long
+        final max = (jobSpec.maxDuration.toMillis() * WATCHDOG_FACTOR) as long
         if( duration.toMillis()>max ) {
             dispatcher.notifyJobTimeout(jobSpec)
             jobService.cleanup(jobSpec, null)
