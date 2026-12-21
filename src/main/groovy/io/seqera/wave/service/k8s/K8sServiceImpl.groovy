@@ -484,6 +484,8 @@ class K8sServiceImpl implements K8sService {
         //spec section
         def spec = builder.withNewSpec()
                 .withBackoffLimit(blobConfig.retryAttempts)
+                // the job clock also covers time spent pending, and twice the timeout keeps it below JobManager's 2.10 watchdog
+                .withActiveDeadlineSeconds( blobConfig.transferTimeout.multipliedBy(2).toSeconds() )
                 .withNewTemplate()
                     .editOrNewSpec()
                     .withServiceAccount(serviceAccount)
@@ -683,6 +685,9 @@ class K8sServiceImpl implements K8sService {
         def spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
+                // the job clock also covers pending time and the retries the failure policy ignores, and twice the
+                // timeout keeps it below JobManager's 2.10 watchdog
+                .withActiveDeadlineSeconds( scanConfig.timeout.multipliedBy(2).toSeconds() )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .editOrNewSpec()
@@ -733,7 +738,7 @@ class K8sServiceImpl implements K8sService {
     V1Job mirrorJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, MirrorConfig config, Map<String,String> nodeSelector) {
         final resources = resources(config.requestsCpu, config.requestsMemory, config.limitsCpu, config.limitsMemory)
         final env = new V1EnvVar().name("REGISTRY_AUTH_FILE").value("/tmp/config.json")
-        return toolJobSpec(name, containerImage, args, workDir, credsFile, '/tmp/config.json', resources, env, nodeSelector)
+        return toolJobSpec(name, containerImage, args, workDir, credsFile, '/tmp/config.json', resources, env, config.maxDuration, nodeSelector)
     }
 
     @Override
@@ -745,7 +750,7 @@ class K8sServiceImpl implements K8sService {
     V1Job sociIndexJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, SociConfig config, Map<String,String> nodeSelector) {
         final resources = resources(config.requestsCpu, config.requestsMemory, config.limitsCpu, config.limitsMemory)
         final env = new V1EnvVar().name("DOCKER_CONFIG").value(SociIndexStrategy.DOCKER_CONFIG_DIR)
-        return toolJobSpec(name, containerImage, args, workDir, credsFile, "${SociIndexStrategy.DOCKER_CONFIG_DIR}/config.json", resources, env, nodeSelector)
+        return toolJobSpec(name, containerImage, args, workDir, credsFile, "${SociIndexStrategy.DOCKER_CONFIG_DIR}/config.json", resources, env, config.jobTimeout, nodeSelector)
     }
 
     protected static V1ResourceRequirements resources(String requestsCpu, String requestsMemory, String limitsCpu, String limitsMemory) {
@@ -764,7 +769,7 @@ class K8sServiceImpl implements K8sService {
     /**
      * Spec of a job running a registry tool (skopeo, soci-indexer) with the docker auth file mounted at {@code credsPath}
      */
-    protected V1Job toolJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, String credsPath, V1ResourceRequirements requests, V1EnvVar env, Map<String,String> nodeSelector) {
+    protected V1Job toolJobSpec(String name, String containerImage, List<String> args, Path workDir, Path credsFile, String credsPath, V1ResourceRequirements requests, V1EnvVar env, Duration timeout, Map<String,String> nodeSelector) {
 
         // required volumes
         final mounts = new ArrayList<V1VolumeMount>(5)
@@ -790,6 +795,9 @@ class K8sServiceImpl implements K8sService {
         def spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
+                // the job clock also covers pending time and the retries the failure policy ignores, and twice the
+                // timeout keeps it below JobManager's 2.10 watchdog
+                .withActiveDeadlineSeconds( timeout.multipliedBy(2).toSeconds() )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .editOrNewSpec()
