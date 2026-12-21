@@ -580,6 +580,8 @@ class K8sServiceImpl implements K8sService {
         final spec = builder
                 .withNewSpec()
                 .withBackoffLimit(buildConfig.retryAttempts)
+                // unlike the pod-level deadline, this one also counts time spent pending, hence twice the timeout
+                .withActiveDeadlineSeconds( timeout.multipliedBy(2).toSeconds() )
                 .withPodFailurePolicy(failurePolicy())
                 .withNewTemplate()
                 .withNewMetadata()
