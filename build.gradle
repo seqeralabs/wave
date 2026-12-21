@@ -4,7 +4,7 @@ import java.time.format.DateTimeFormatter
 buildscript {
     dependencies {
         // jib pulls a vulnerable jackson on the plugins classpath, see the jackson-bom of the dependencies
-        classpath platform('com.fasterxml.jackson:jackson-bom:2.23.0')
+        classpath platform('com.fasterxml.jackson:jackson-bom:2.23.1')
     }
 }
 
@@ -12,7 +12,7 @@ plugins {
     id 'io.seqera.wave.java-library-conventions'
     id 'io.seqera.wave.groovy-application-conventions'
     id "io.micronaut.minimal.application" version "5.1.0"
-    id "com.google.cloud.tools.jib" version "3.5.5"
+    id "com.google.cloud.tools.jib" version "3.5.6"
     id 'jacoco'
 }
 
@@ -67,11 +67,11 @@ dependencies {
     implementation 'io.seqera:lib-activator:1.0.0'
     implementation project(':wave-api')
     implementation project(':wave-utils')
-    implementation 'io.seqera:lib-pairing:2.0.0'
-    implementation 'io.seqera:lib-data-store-state-redis:2.0.0'
-    implementation 'io.seqera:lib-data-store-future-redis:2.0.0'
+    implementation 'io.seqera:lib-pairing:2.0.1'
+    implementation 'io.seqera:lib-data-store-state-redis:2.0.1'
+    implementation 'io.seqera:lib-data-store-future-redis:2.0.1'
     implementation 'io.seqera:lib-crypto:1.1.1'
-    implementation 'io.seqera:lib-data-queue-redis:2.0.0'
+    implementation 'io.seqera:lib-data-queue-redis:2.0.1'
     implementation 'io.seqera:lib-data-workqueue:3.0.0'
     implementation 'io.seqera:lib-data-workqueue-redis:3.0.0'
     implementation 'io.seqera:lib-data-range-redis:2.0.0'
@@ -147,12 +147,12 @@ dependencies {
     implementation 'io.micronaut.views:micronaut-views-handlebars'
     // bump version to prevent security issue
     runtimeOnly 'org.apache.commons:commons-lang3:3.22.0'
-    implementation platform('com.fasterxml.jackson:jackson-bom:2.23.0')
+    implementation platform('com.fasterxml.jackson:jackson-bom:2.23.1')
     constraints {
         implementation 'org.jsoup:jsoup:1.24.1'
         implementation 'org.apache.httpcomponents.core5:httpcore5-h2:5.5.1'
-        implementation 'org.apache.httpcomponents.client5:httpclient5:5.6.6'
-        implementation 'com.github.jknack:handlebars:4.6.0'
+        implementation 'org.apache.httpcomponents.client5:httpclient5:5.7'
+        implementation 'com.github.jknack:handlebars:4.6.1'
     }
     implementation 'org.bouncycastle:bcpkix-jdk18on:1.87'
     implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
@@ -179,7 +179,7 @@ micronaut {
 //
 jib {
     from {
-        image = 'public.cr.seqera.io/seqeralabs/nf-jdk:corretto-25.0.5-al2023-jemalloc@sha256:16e633344f7e0308bd7f9520455cc863e1a432c4bd1855a6f61f0c89ae9b9cb2'
+        image = 'public.cr.seqera.io/seqeralabs/nf-jdk:corretto-25.0.5-al2023-jemalloc@sha256:a55a0feb965556bdc20246c4a039f460d9f862c11489aa2c31914572fd579205'
         platforms {
             platform { architecture = 'amd64'; os = 'linux' }
             platform { architecture = 'arm64'; os = 'linux' }
