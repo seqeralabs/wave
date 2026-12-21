@@ -504,11 +504,11 @@ class ContainerController {
     }
 
     /**
-     * @return Whether the request builds or mirrors an image into its build repository. A plain pull ignores
-     *      the build repository
+     * @return Whether the request builds an image, so it uses its build and cache repositories. A plain pull
+     *      ignores them. A mirror isn't included: it already requires an authenticated request
      */
-    static protected boolean pushesToBuildRepository(SubmitContainerTokenRequest req) {
-        return req.buildRepository && (req.containerFile || req.packages || req.freeze || req.mirror)
+    static protected boolean isBuildRequest(SubmitContainerTokenRequest req) {
+        return req.containerFile || req.packages || req.freeze
     }
 
     protected HttpResponse<SubmitContainerTokenResponse> handleRequest(HttpRequest httpRequest, SubmitContainerTokenRequest req, PlatformId identity, boolean v2) {
@@ -519,8 +519,8 @@ class ContainerController {
         if( !identity && req.containerFile && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - a custom container file requires an authenticated user")
         // an anonymous request gets no credentials for a registry other than Wave's own, so it couldn't push there
-        if( !identity && pushesToBuildRepository(req) && validationService.isCustomRepo(req.buildRepository) )
-            throw new BadRequestException("Missing user access token - a custom build repository requires an authenticated user")
+        if( !identity && isBuildRequest(req) && (validationService.isCustomRepo(req.buildRepository) || validationService.isCustomRepo(req.cacheRepository)) )
+            throw new BadRequestException("Missing user access token - a custom build or cache repository requires an authenticated user")
         // package commands are added verbatim to the generated container file, i.e. like a custom one
         if( !identity && hasPackageCommands(req.packages) && !anonymousContainerFile )
             throw new BadRequestException("Missing user access token - custom package commands require an authenticated user")

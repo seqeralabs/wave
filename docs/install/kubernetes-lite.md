@@ -117,14 +117,6 @@ data:
         uri: "jdbc:postgresql://postgres.example.com:5432/wave"
         user: "wave_user"
         password: "<db-password>"
-      # One entry per private registry Wave pulls from. Public images need none.
-      registries:
-        docker.io:
-          username: "<docker-user>"
-          password: "<docker-pat>"
-        quay.io:
-          username: "<quay-user>"
-          password: "<quay-pat>"
     redis:
       # Use rediss:// for TLS (typical for managed Redis), or redis:// for a plain connection.
       uri: "rediss://redis.example.com:6379"
@@ -151,15 +143,14 @@ The `lite` entry in `MICRONAUT_ENVIRONMENTS`, set in the deployment in a later s
 
 ## Registry credentials
 
-Wave Lite pulls images during augmentation and uses one of two credential sources per request:
+Wave Lite pulls images during augmentation with the Platform workspace credentials of the request: credentials a user adds to their Seqera Platform workspace. Augmenting an image from a private registry requires a request with a Platform identity whose workspace has credentials for that registry. Anonymous requests pull images without credentials, so they can only augment public images.
 
-- **Platform workspace credentials**: credentials a user adds to their Seqera Platform workspace. Wave uses these for requests that carry a Platform identity.
-- **Server-side static credentials**: the `wave.registries.<host>` entries in the `wave-cfg` ConfigMap. Wave uses these only for the registries of its build, cache and public repositories, whether or not the request carries a Platform identity. It never lends them for another registry, so anonymous requests pull images of other registries without credentials.
+Wave Lite doesn't use server-side static credentials (`wave.registries.<host>`). Wave lends them only for the registries of its build, cache, and public repositories, which Wave Lite doesn't have since builds are disabled.
 
 For all registry options, see [Container registry](reference.md#container-registry).
 
 :::warning
-Anonymous access is enabled by default. Any client that can reach Wave can request containers and builds, and Wave pushes and pulls those builds with the operator credentials of its own repositories. Disable it with `wave.capabilities.anonymous-access: false` before you expose the service. See [Require authentication](configure-wave.md#require-authentication).
+Anonymous access is enabled by default. Any client that can reach Wave can request containers through it. Disable it with `wave.capabilities.anonymous-access: false` before you expose the service. See [Require authentication](configure-wave.md#require-authentication).
 :::
 
 ## Create the deployment

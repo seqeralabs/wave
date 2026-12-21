@@ -75,7 +75,7 @@ class ContainerBuildServiceLiveTest extends Specification {
         RUN echo Hello > hello.txt
         '''.stripIndent()
         and:
-        def cfg = dockerAuthService.credentialsConfigJson(dockerFile, buildRepo, cacheRepo, Mock(PlatformId))
+        def cfg = TestHelper.defaultCredentialsJson(credentialsProvider, lookupService, 'docker.io/library/busybox', buildRepo, cacheRepo)
         def containerId = ContainerHelper.makeContainerId(dockerFile, null, ContainerPlatform.of('amd64'), buildRepo, null, Mock(ContainerConfig))
         def targetImage = ContainerHelper.makeTargetImage(BuildFormat.DOCKER, buildRepo, containerId, null, null)
         def req =
