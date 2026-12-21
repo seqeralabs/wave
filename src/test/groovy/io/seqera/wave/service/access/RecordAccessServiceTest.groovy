@@ -70,7 +70,6 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         def result = new RecordAccessService(towerClient: client)
         result.@ioExecutor = Executors.newCachedThreadPool()
-        result.@orgIdStore = Mock(OrgIdStore)
         return result
     }
 
@@ -201,42 +200,29 @@ class RecordAccessServiceTest extends Specification {
     }
 
 
-    def 'should ask Platform once per workspace, then answer from the store' () {
-        given:
-        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+    def 'should stamp no organisation on a caller who does not belong to the workspace it names' () {
+        given: 'two callers naming workspace 99, which organisation 200 owns'
+        def outsider = new PlatformId(new User(id: 7), 99L, 'tok-7', EP)
+        def member = new PlatformId(new User(id: 8), 99L, 'tok-8', EP)
         def client = Mock(TowerClient)
         def service = new RecordAccessService(towerClient: client)
         service.@ioExecutor = Executors.newCachedThreadPool()
-        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
 
-        when: 'two callers resolve the same workspace'
-        def first = service.orgIdOf(who(10L))
-        def second = service.orgIdOf(who(10L))
+        when: 'user 7, who holds a role only in workspace 10, names it'
+        def denied = service.orgListingOf(outsider)?.orgIdOf(outsider.workspaceId)
 
-        then: 'only the first asks Platform'
+        then: 'their own listing is what answers, and Platform puts no row for 99 in it'
         1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
-        and:
-        first == 100L
-        second == 100L
-    }
+        and: 'so no organisation is stamped, whatever a member of 99 resolved before them'
+        denied == null
 
-    def 'should not store an organisation it could not resolve' () {
-        given:
-        def who = new PlatformId(new User(id: 7), 99L, 'tok', EP)
-        def client = Mock(TowerClient)
-        def store = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
-        def service = new RecordAccessService(towerClient: client)
-        service.@ioExecutor = Executors.newCachedThreadPool()
-        service.@orgIdStore = store
+        when: 'user 8, who does hold a role in workspace 99, names it'
+        def stamped = service.orgListingOf(member)?.orgIdOf(member.workspaceId)
 
-        when: 'the listing has no row for the workspace'
-        def result = service.orgIdOf(who)
-
-        then:
-        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
-        result == null
-        and: 'nothing is stored, so a later call can still resolve it'
-        store.get('https://platform.io/api:99') == null
+        then: 'their listing carries the row'
+        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']], [200L, 99L, ['owner']]])
+        and: 'so the organisation owning it is stamped'
+        stamped == 200L
     }
 
     def 'should give up on a listing that outlasts the budget' () {
@@ -246,11 +232,10 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { sleep(RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 3); return listing([[100L, 10L, ['maintain']]]) }
         def service = new RecordAccessService(towerClient: client)
         service.@ioExecutor = Executors.newCachedThreadPool()
-        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
 
         when: 'Platform answers later than the submit is willing to wait'
         def started = System.currentTimeMillis()
-        def result = service.orgIdOf(who)
+        def result = service.orgListingOf(who)?.orgIdOf(who.workspaceId)
         def waited = System.currentTimeMillis() - started
 
         then: 'the record is written without an organisation rather than the submit hanging'
@@ -277,21 +262,23 @@ class RecordAccessServiceTest extends Specification {
     def 'should resolve the organisation of the workspace a request names' () {
         given:
         def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
+        def orgOf = { RecordAccessService it, PlatformId id -> it.orgListingOf(id)?.orgIdOf(id?.workspaceId) }
+        def rows = listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])
 
         expect: 'the organisation owning that workspace'
-        svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(10L)) == 100L
-        svc(null, listing([[100L, 10L, ['maintain']], [200L, 20L, ['owner']]])).orgIdOf(who(20L)) == 200L
+        orgOf(svc(null, rows), who(10L)) == 100L
+        orgOf(svc(null, rows), who(20L)) == 200L
 
         and: 'a personal workspace belongs to no organisation, and Platform is never asked'
-        svc(null).orgIdOf(who(null)) == null
+        svc(null).orgListingOf(who(null)) == null
         and: 'nor is an anonymous identity'
-        svc(null).orgIdOf(null) == null
+        svc(null).orgListingOf(null) == null
 
         and: 'a workspace the listing does not mention'
-        svc(null, listing([[100L, 10L, ['maintain']]])).orgIdOf(who(99L)) == null
+        orgOf(svc(null, listing([[100L, 10L, ['maintain']]])), who(99L)) == null
 
         and: 'unlike the access checks, an unreachable Platform is not a refusal - the id is simply unknown'
-        svc(null).orgIdOf(who(10L)) == null
+        orgOf(svc(null), who(10L)) == null
     }
 
 }

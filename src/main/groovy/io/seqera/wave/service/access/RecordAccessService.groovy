@@ -28,7 +28,6 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.micronaut.http.HttpStatus
 import io.micronaut.scheduling.TaskExecutors
-import io.seqera.service.pairing.PairingEndpoint
 import io.seqera.wave.tower.PlatformId
 import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.auth.JwtAuth
@@ -67,9 +66,6 @@ class RecordAccessService {
 
     @Inject
     private TowerClient towerClient
-
-    @Inject
-    private OrgIdStore orgIdStore
 
     @Named(TaskExecutors.BLOCKING)
     @Inject
@@ -113,26 +109,19 @@ class RecordAccessService {
     }
 
     /**
-     * The organisation owning the workspace the request names.
+     * The caller's own listing, from which the organisation owning the workspace they name is read.
      *
-     * A workspace never moves to another organisation, so the answer is kept: the first caller to
-     * resolve one spares every later caller a Platform round trip, whatever their token, and a
-     * workspace already known still resolves while Platform is unreachable.
+     * Platform fills it with the workspaces the caller holds a role in, so a caller who does not
+     * belong to the one they name gets no row for it and stamps no organisation. The whole listing
+     * is handed back, not the id alone, so the retention refresh reads the same response.
      *
-     * @return the organisation id, or null when the request names no workspace, the listing has no
-     *      row for it, or Platform could not be asked
+     * @return the listing, or null when the request names no workspace - never asked about - or
+     *      Platform could not be asked
      */
-    Long orgIdOf(PlatformId identity) {
+    ListWorkspacesResponse orgListingOf(PlatformId identity) {
         if( identity?.userId == null || identity.workspaceId == null )
             return null
-        final key = "${PairingEndpoint.normalise(identity.towerEndpoint)}:${identity.workspaceId}".toString()
-        final known = orgIdStore.get(key)
-        if( known != null )
-            return known
-        final resolved = workspacesOf(identity)?.orgIdOf(identity.workspaceId)
-        if( resolved != null )
-            orgIdStore.put(key, resolved)
-        return resolved
+        return workspacesOf(identity)
     }
 
     /**
