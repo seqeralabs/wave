@@ -23,6 +23,7 @@ import spock.lang.Unroll
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.function.Supplier
 
 import groovy.json.JsonOutput
 import io.micronaut.context.ApplicationContext
@@ -1308,7 +1309,7 @@ class ContainerControllerTest extends Specification {
         controller.handleRequest(null, req, identity, false)
 
         then: 'the organisation is resolved once, on the way through'
-        1 * access.orgIdOf(_) >> 300L
+        1 * access.orgListingOf(_) >> listingFor(10L, 300L)
         and:
         1 * tokenService.computeToken(_) >> new TokenData('token-123', Instant.now().plusSeconds(100))
         1 * persistence.saveContainerRequestAsync(_) >> { WaveContainerRecord it -> stored = it; null }
@@ -1325,21 +1326,21 @@ class ContainerControllerTest extends Specification {
 
         when: 'an authenticated request'
         def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
-        then: 'the organisation comes from the lookup, and with retention off nothing else is fetched'
-        1 * access.orgIdOf(_) >> 300L
+        then: 'the organisation comes from the caller own listing, fetched once'
+        1 * access.orgListingOf(_) >> listingFor(10L, 300L)
         0 * access.workspacesOf(_)
         result.orgId == 300L
 
         when: 'Platform does not say'
         def unknown = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
         then: 'the request still proceeds, with no organisation on the record'
-        1 * access.orgIdOf(_) >> null
+        1 * access.orgListingOf(_) >> null
         unknown.orgId == null
 
         when: 'a request naming no workspace'
         def anon = controller.resolveOrg(PlatformId.NULL)
         then: 'the lookup declines it and nothing reaches the record'
-        1 * access.orgIdOf(_) >> null
+        1 * access.orgListingOf(_) >> null
         anon.orgId == null
     }
 
@@ -1353,7 +1354,7 @@ class ContainerControllerTest extends Specification {
         when: 'this replica has not asked about the organisation within the window'
         def result = controller.resolveOrg(identity)
         then: 'the refresh is handed off, and the submit does not wait for it'
-        1 * access.orgIdOf(_) >> 300L
+        1 * access.orgListingOf(_) >> listingFor(10L, 300L)
         1 * policy.isFresh('https://foo.com', 300L) >> false
         1 * policy.refreshAsync('https://foo.com', 300L, _)
         and: 'the organisation still reaches the record'
@@ -1362,7 +1363,7 @@ class ContainerControllerTest extends Specification {
         when: 'it asked within the window'
         def fresh = controller.resolveOrg(identity)
         then: 'Platform is not asked again'
-        1 * access.orgIdOf(_) >> 300L
+        1 * access.orgListingOf(_) >> listingFor(10L, 300L)
         1 * policy.isFresh('https://foo.com', 300L) >> true
         0 * policy.refreshAsync(_, _, _)
         fresh.orgId == 300L
@@ -1370,13 +1371,13 @@ class ContainerControllerTest extends Specification {
         when: 'the request names no organisation'
         def none = controller.resolveOrg(identity)
         then: 'there is no period to refresh'
-        1 * access.orgIdOf(_) >> null
+        1 * access.orgListingOf(_) >> null
         0 * policy.isFresh(_, _)
         0 * policy.refreshAsync(_, _, _)
         none.orgId == null
     }
 
-    def 'should not fail a submit when the listing behind the refresh cannot be fetched' () {
+    def 'should not fail a submit when the listing cannot be fetched' () {
         given: 'a real store, so the refresh runs the supplier for real'
         def access = Mock(RecordAccessService)
         def store = new RetentionPolicyStore(new io.seqera.data.store.state.impl.LocalStateProvider())
@@ -1388,12 +1389,33 @@ class ContainerControllerTest extends Specification {
         when: 'Platform cannot answer the listing'
         def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
 
-        then: 'the submit carries the organisation anyway'
-        1 * access.orgIdOf(_) >> 300L
-        _ * access.workspacesOf(_) >> null
-        result.orgId == 300L
-        and: 'and the failed attempt still closes the window, so the next submit does not wait again'
-        store.isFresh('https://foo.com', 300L)
+        then: 'the submit proceeds, with no organisation on the record'
+        1 * access.orgListingOf(_) >> null
+        0 * access.workspacesOf(_)
+        result.orgId == null
+        and: 'there is no organisation to mark refreshed, so the next submit tries again'
+        !store.isFresh('https://foo.com', 300L)
+    }
+
+    def 'should refresh the period from the listing the submit already fetched' () {
+        given:
+        def access = Mock(RecordAccessService)
+        def policy = Mock(RetentionPolicyStore)
+        def controller = new ContainerController(accessService: access, retentionPolicyStore: policy)
+        def rows = listingFor(10L, 300L)
+        Supplier<ListWorkspacesResponse> handed = null
+
+        when:
+        controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
+
+        then: 'the listing is fetched once and Platform is not asked a second time for it'
+        1 * access.orgListingOf(_) >> rows
+        0 * access.workspacesOf(_)
+        1 * policy.isFresh('https://foo.com', 300L) >> false
+        1 * policy.refreshAsync('https://foo.com', 300L, _) >> { a, b, Supplier it -> handed = it }
+
+        and: 'the refresh reads that same response'
+        handed.get().is(rows)
     }
 
     def 'should reject multi-platform singularity request when freeze is not enabled' () {

@@ -109,19 +109,19 @@ class RecordAccessService {
     }
 
     /**
-     * The organisation owning the workspace the request names.
+     * The caller's own listing, from which the organisation owning the workspace they name is read.
      *
-     * It is read from the caller's own listing, which Platform fills with the workspaces they hold
-     * a role in: a caller who does not belong to the workspace they name gets no row for it, and so
-     * stamps no organisation on their record. A shared answer would be cheaper but would stamp one.
+     * Platform fills it with the workspaces the caller holds a role in, so a caller who does not
+     * belong to the one they name gets no row for it and stamps no organisation. The whole listing
+     * is handed back, not the id alone, so the retention refresh reads the same response.
      *
-     * @return the organisation id, or null when the request names no workspace, the caller does not
-     *      belong to it, or Platform could not be asked
+     * @return the listing, or null when the request names no workspace - never asked about - or
+     *      Platform could not be asked
      */
-    Long orgIdOf(PlatformId identity) {
+    ListWorkspacesResponse orgListingOf(PlatformId identity) {
         if( identity?.userId == null || identity.workspaceId == null )
             return null
-        return workspacesOf(identity)?.orgIdOf(identity.workspaceId)
+        return workspacesOf(identity)
     }
 
     /**
