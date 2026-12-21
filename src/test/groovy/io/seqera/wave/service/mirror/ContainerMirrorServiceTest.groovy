@@ -85,7 +85,7 @@ class ContainerMirrorServiceTest extends Specification {
         and:
         mirrorService.mirrorImage(request)
         then:
-        mirrorService.awaitCompletion(target)
+        mirrorService.awaitCompletion(request.stateKey())
                 .get(90, TimeUnit.SECONDS)
                 .done()
 

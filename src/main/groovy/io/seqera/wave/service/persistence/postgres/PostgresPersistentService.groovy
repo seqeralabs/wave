@@ -36,6 +36,7 @@ import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.WaveBuildRecord
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.persistence.WaveScanRecord
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.service.persistence.postgres.data.BuildRepository
 import io.seqera.wave.service.persistence.postgres.data.BuildRow
 import io.seqera.wave.service.persistence.postgres.data.MirrorRepository
@@ -233,12 +234,15 @@ class PostgresPersistentService implements PersistenceService {
     }
 
     @Override
-    MirrorResult loadMirrorSucceed(String targetImage, String digest) {
-        log.trace "Loading mirror succeed with image=${targetImage}; digest=${digest}"
-        final row = mirrorRepository.findByTargetAndDigest(targetImage, digest, MirrorResult.Status.COMPLETED)
-        if( !row )
-            return null
-        return Mapper.fromJson(MirrorResult, row.data, [mirrorId: row.id])
+    MirrorResult loadMirrorSucceed(String targetImage, String digest, String tenant) {
+        log.trace "Loading mirror succeed with image=${targetImage}; digest=${digest}; tenant=${tenant}"
+        final rows = mirrorRepository.findByTargetAndDigest(targetImage, digest, MirrorResult.Status.COMPLETED)
+        for( MirrorRow row : rows ) {
+            final result = Mapper.fromJson(MirrorResult, row.data, [mirrorId: row.id])
+            if( RecordOwner.tenantOf(result.owner, result.visibility)==tenant )
+                return result
+        }
+        return null
     }
 
     @Override

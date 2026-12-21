@@ -1093,7 +1093,7 @@ class ContainerController {
         // check for existing image
         if( request.digest==targetDigest ) {
             log.debug "== Found cached request for request: $request"
-            final cache = persistenceService.loadMirrorSucceed(request.targetImage, targetDigest)
+            final cache = persistenceService.loadMirrorSucceed(request.targetImage, targetDigest, RecordOwner.tenantOf(request.identity, request.visibility))
             return new BuildTrack(cache?.mirrorId, request.targetImage, true, true)
         }
         else {

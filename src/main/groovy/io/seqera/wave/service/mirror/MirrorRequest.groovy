@@ -26,6 +26,7 @@ import groovy.transform.CompileStatic
 import groovy.transform.ToString
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.random.LongRndKey
 /**
  * Model a container mirror request
@@ -118,6 +119,15 @@ class MirrorRequest {
                 identity,
                 visibility
         )
+    }
+
+    /**
+     * The key this request is deduplicated under. A private mirror carries its tenant, so one
+     * tenant's record is never handed to another; a public one keeps the key it always had.
+     */
+    String stateKey() {
+        final tenant = RecordOwner.tenantOf(identity, visibility)
+        return tenant ? "$tenant/$targetImage".toString() : targetImage
     }
 
     String getMirrorId() {

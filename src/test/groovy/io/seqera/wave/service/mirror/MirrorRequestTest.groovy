@@ -23,8 +23,11 @@ import spock.lang.Specification
 import java.nio.file.Path
 import java.time.Instant
 
+import io.seqera.wave.api.Visibility
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.RecordOwner
+import io.seqera.wave.tower.User
 
 /**
  *
@@ -80,6 +83,38 @@ class MirrorRequestTest extends Specification {
         expect:
         !req.toString().contains('c2VjcmV0')
         req.toString().contains('quay.io/foo:latest')
+    }
+
+    def 'should key a mirror by its tenant' () {
+        given:
+        def target = 'quay.io/foo:latest'
+        def alice = new PlatformId(new User(id: 1), 100, null, 'http://foo.com')
+        def bob = new PlatformId(new User(id: 2), 200, null, 'http://foo.com')
+
+        expect: 'a public mirror keeps the bare target image'
+        request(target, alice, null).stateKey() == target
+        request(target, alice, Visibility.PUBLIC).stateKey() == target
+        request(target, null, null).stateKey() == target
+
+        and: 'a private one is keyed by its tenant, so two workspaces never share a record'
+        request(target, alice, Visibility.PRIVATE).stateKey() == "${RecordOwner.of(alice).tenant()}/$target"
+        request(target, bob, Visibility.PRIVATE).stateKey() != request(target, alice, Visibility.PRIVATE).stateKey()
+        request(target, alice, Visibility.PRIVATE).stateKey() != request(target, alice, null).stateKey()
+    }
+
+    private static MirrorRequest request(String target, PlatformId identity, String visibility) {
+        MirrorRequest.create(
+                'docker.io/foo:latest',
+                target,
+                'sha256:12345',
+                ContainerPlatform.DEFAULT,
+                Path.of('/workspace'),
+                '{json config}',
+                'sc-123',
+                Instant.now(),
+                'utc',
+                identity,
+                visibility )
     }
 
 }

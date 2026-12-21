@@ -31,6 +31,7 @@ import io.seqera.wave.api.BuildCompression
 import io.seqera.wave.api.ContainerConfig
 import io.seqera.wave.api.ContainerLayer
 import io.seqera.wave.api.SubmitContainerTokenRequest
+import io.seqera.wave.api.Visibility
 import io.seqera.wave.core.ContainerDigestPair
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.service.builder.BuildEvent
@@ -46,6 +47,7 @@ import io.seqera.wave.service.persistence.WaveScanRecord
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.service.scan.ScanVulnerability
 import io.seqera.wave.tower.PlatformId
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.wave.tower.User
 import jakarta.inject.Inject
 import org.apache.commons.lang3.RandomStringUtils
@@ -339,9 +341,28 @@ class PostgresPersistentServiceTest extends Specification {
         persistentService.saveMirrorResultAsync(result3) .join()
 
         when:
-        def stored = persistentService.loadMirrorSucceed(target, digest)
+        def stored = persistentService.loadMirrorSucceed(target, digest, null)
         then:
         stored == result3
+    }
+
+    def 'should not load a mirror of another tenant' () {
+        given:
+        def source = 'docker.io/source:latest'
+        def target = 'docker.io/target:latest'
+        def digest = 'sha256:12345'
+        def timestamp = Instant.parse('2024-08-18T19:23:33.650722Z')
+        and:
+        def owner = new RecordOwner(towerEndpoint: 'http://foo.com', userId: 1, workspaceId: 100)
+        def result = new MirrorResult('mr-1234567890', digest, source, target, ContainerPlatform.DEFAULT, timestamp, 'GMT', null, null, 1L, 'scan-1', MirrorResult.Status.COMPLETED, Duration.ofSeconds(1), 0, 'ok', owner, Visibility.PRIVATE)
+        persistentService.saveMirrorResultAsync(result).join()
+
+        expect: 'its own tenant finds it'
+        persistentService.loadMirrorSucceed(target, digest, owner.tenant()) == result
+        and: 'another tenant does not'
+        persistentService.loadMirrorSucceed(target, digest, 'http://foo.com:999') == null
+        and: 'nor does a public request'
+        persistentService.loadMirrorSucceed(target, digest, null) == null
     }
 
     // ======== ----- scan records ----- =====

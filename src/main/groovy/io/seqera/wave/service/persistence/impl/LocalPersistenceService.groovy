@@ -30,6 +30,7 @@ import io.seqera.wave.service.persistence.PersistenceService
 import io.seqera.wave.service.persistence.WaveBuildRecord
 import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.persistence.WaveScanRecord
+import io.seqera.wave.tower.RecordOwner
 import io.seqera.util.trace.TraceElapsedTime
 import jakarta.inject.Singleton
 /**
@@ -146,8 +147,8 @@ class LocalPersistenceService implements PersistenceService {
     }
 
     @Override
-    MirrorResult loadMirrorSucceed(String targetImage, String digest) {
-        mirrorStore.values().find( (MirrorResult mirror) ->  mirror.targetImage==targetImage && mirror.digest==digest && mirror.succeeded() )
+    MirrorResult loadMirrorSucceed(String targetImage, String digest, String tenant) {
+        mirrorStore.values().find( (MirrorResult mirror) ->  mirror.targetImage==targetImage && mirror.digest==digest && mirror.succeeded() && RecordOwner.tenantOf(mirror.owner, mirror.visibility)==tenant )
     }
 
     @Override

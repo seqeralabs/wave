@@ -68,20 +68,20 @@ class MirrorStateStore extends AbstractStateStore<MirrorEntry> {
         put(entry.key, entry, ttl)
     }
 
-    MirrorEntry awaitCompletion(String targetImage) {
+    MirrorEntry awaitCompletion(String key) {
         final beg = System.currentTimeMillis()
         while( true ) {
-            final result = get(targetImage)
+            final result = get(key)
             // missing record
             if( !result )
-                throw new IllegalStateException("Unknown mirror container $targetImage")
+                throw new IllegalStateException("Unknown mirror container $key")
             // ok done
             if( result.done() )
                 return result
             Thread.sleep(config.statusDelay)
             // timeout the request
             if( System.currentTimeMillis()-beg > config.statusDuration.toMillis() )
-                throw new IllegalStateException("Timeout mirror container $targetImage")
+                throw new IllegalStateException("Timeout mirror container $key")
         }
     }
 }

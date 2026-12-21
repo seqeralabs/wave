@@ -86,14 +86,15 @@ class ContainerMirrorServiceImpl implements ContainerMirrorService, JobHandler<M
      */
     @Override
     BuildTrack mirrorImage(MirrorRequest request) {
-        if( store.putIfAbsent(request.targetImage, MirrorEntry.of(request))) {
+        final key = request.stateKey()
+        if( store.putIfAbsent(key, MirrorEntry.of(request))) {
             log.info "== Container mirror submitted - request=$request"
             //increment mirror counter
             CompletableFuture.runAsync(() -> metricsService.incrementMirrorsCounter(request.identity, request.platform.arch), ioExecutor)
             jobService.launchMirror(request)
             return new BuildTrack(request.mirrorId, request.targetImage, false, null)
         }
-        final ret = store.get(request.targetImage)
+        final ret = store.get(key)
         if( ret ) {
             log.info "== Container mirror hit cache - request=$request"
             // note: mark as cached only if the build result is 'done'
@@ -109,8 +110,8 @@ class ContainerMirrorServiceImpl implements ContainerMirrorService, JobHandler<M
      * {@inheritDoc}
      */
     @Override
-    CompletableFuture<MirrorEntry> awaitCompletion(String targetImage) {
-        return CompletableFuture.supplyAsync(()-> store.awaitCompletion(targetImage), ioExecutor)
+    CompletableFuture<MirrorEntry> awaitCompletion(String key) {
+        return CompletableFuture.supplyAsync(()-> store.awaitCompletion(key), ioExecutor)
     }
 
     /**

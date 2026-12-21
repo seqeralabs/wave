@@ -39,14 +39,15 @@ interface ContainerMirrorService {
     BuildTrack mirrorImage(MirrorRequest request)
 
     /**
-     * Await the completion for the specified target container image
+     * Await the completion for the specified mirror operation
      *
-     * @param targetImage
-     *      The container image of the mirror operation to be awaited
+     * @param key
+     *      The dedup key of the mirror operation to be awaited, as given by
+     *      {@link MirrorRequest#stateKey()}
      * @return
      *      A future holding the {@link MirrorEntry} when the mirror operation complete
      */
-    CompletableFuture<MirrorEntry> awaitCompletion(String targetImage)
+    CompletableFuture<MirrorEntry> awaitCompletion(String key)
 
     /**
      * Retrieve the current state of the mirror operation

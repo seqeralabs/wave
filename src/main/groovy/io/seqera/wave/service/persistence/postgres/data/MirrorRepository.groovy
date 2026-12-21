@@ -18,7 +18,6 @@
 
 package io.seqera.wave.service.persistence.postgres.data
 
-import io.micronaut.core.annotation.Nullable
 import io.micronaut.data.annotation.Query
 import io.micronaut.data.jdbc.annotation.JdbcRepository
 import io.micronaut.data.model.query.builder.sql.Dialect
@@ -33,7 +32,12 @@ import io.seqera.wave.service.mirror.MirrorResult
 @JdbcRepository(dialect = Dialect.POSTGRES)
 interface MirrorRepository extends CrudRepository<MirrorRow, String> {
 
-    @Nullable
+    /**
+     * The tenant is matched by the caller rather than here, because it folds two spellings of one
+     * Platform endpoint into one value and SQL cannot. The limit bounds that scan: more distinct
+     * tenants than this mirroring one image at one digest leave the oldest of them with no record
+     * to return, never another tenant's.
+     */
     @Query('''
         SELECT * 
         FROM wave_mirror
@@ -44,7 +48,7 @@ interface MirrorRepository extends CrudRepository<MirrorRow, String> {
             AND data->>'status' = :status
         ORDER BY 
             (data->>'creationTime')::timestamp DESC
-        LIMIT 1
+        LIMIT 50
         ''')
-    MirrorRow findByTargetAndDigest(String targetImage, String digest, MirrorResult.Status status)
+    List<MirrorRow> findByTargetAndDigest(String targetImage, String digest, MirrorResult.Status status)
 }

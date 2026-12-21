@@ -147,9 +147,11 @@ interface PersistenceService {
      *
      * @param targetImage The target mirrored image name
      * @param digest The image content SHA256 digest
+     * @param tenant The tenant of the requesting record, or null when it is public; a private
+     *      record is only ever matched against its own tenant
      * @return The corresponding {@link MirrorEntry} object or null if it cannot be found
      */
-    MirrorResult loadMirrorSucceed(String targetImage, String digest)
+    MirrorResult loadMirrorSucceed(String targetImage, String digest, String tenant)
 
     /**
      * Persists a {@link MirrorEntry} state record

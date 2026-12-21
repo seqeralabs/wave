@@ -24,6 +24,7 @@ import java.time.Instant
 
 import io.seqera.serde.moshi.MoshiEncodeStrategy
 import io.seqera.wave.core.ContainerPlatform
+import io.seqera.wave.api.Visibility
 import io.seqera.wave.service.mirror.MirrorEntry
 import io.seqera.wave.service.mirror.MirrorRequest
 import io.seqera.wave.service.mirror.MirrorResult
@@ -152,6 +153,32 @@ class RecordOwnerSerdeTest extends Specification {
         restored.result.owner.userId == 100L
         restored.result.owner.workspaceId == 200L
         restored.result.owner.towerEndpoint == 'https://api.cloud.seqera.io'
+    }
+
+    def 'should round-trip the mirror dedup key through the Redis state store' () {
+        given:
+        def encoder = new MoshiEncodeStrategy<MirrorEntry>() {}
+        def request = MirrorRequest.create(
+                'docker.io/foo',
+                'quay.io/foo',
+                'sha256:abc',
+                ContainerPlatform.DEFAULT,
+                java.nio.file.Path.of('/some/path'),
+                '{"config":"json"}',
+                'sc-1234',
+                Instant.now(),
+                'GMT',
+                new PlatformId(new User(id: 100), 200L, 'tok', 'https://api.cloud.seqera.io'),
+                Visibility.PRIVATE )
+        def entry = MirrorEntry.of(request)
+
+        when:
+        def restored = encoder.decode(encoder.encode(entry))
+
+        then: 'the completion handler writes the entry back under the key it was stored with'
+        restored.key == entry.key
+        and:
+        entry.key == "${RecordOwner.of(request.identity).tenant()}/quay.io/foo"
     }
 
     def 'should decode a state-store entry written before the owner existed' () {
