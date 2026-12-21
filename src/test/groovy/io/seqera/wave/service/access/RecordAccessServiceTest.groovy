@@ -70,7 +70,6 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { if( wsp==null ) throw new RuntimeException('unreachable'); return wsp }
         def result = new RecordAccessService(towerClient: client)
         result.@ioExecutor = Executors.newCachedThreadPool()
-        result.@orgIdStore = Mock(OrgIdStore)
         return result
     }
 
@@ -201,42 +200,27 @@ class RecordAccessServiceTest extends Specification {
     }
 
 
-    def 'should ask Platform once per workspace, then answer from the store' () {
-        given:
-        def who = { Long wsp -> new PlatformId(new User(id: 7), wsp, 'tok', EP) }
-        def client = Mock(TowerClient)
-        def service = new RecordAccessService(towerClient: client)
-        service.@ioExecutor = Executors.newCachedThreadPool()
-        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
-
-        when: 'two callers resolve the same workspace'
-        def first = service.orgIdOf(who(10L))
-        def second = service.orgIdOf(who(10L))
-
-        then: 'only the first asks Platform'
-        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
-        and:
-        first == 100L
-        second == 100L
-    }
-
-    def 'should not store an organisation it could not resolve' () {
-        given:
+    def 'should stamp no organisation on a caller who does not belong to the workspace it names' () {
+        given: 'a caller holding a role in workspace 10, submitting against workspace 99'
         def who = new PlatformId(new User(id: 7), 99L, 'tok', EP)
         def client = Mock(TowerClient)
-        def store = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
         def service = new RecordAccessService(towerClient: client)
         service.@ioExecutor = Executors.newCachedThreadPool()
-        service.@orgIdStore = store
 
-        when: 'the listing has no row for the workspace'
+        when: 'they name a workspace another organisation owns'
         def result = service.orgIdOf(who)
 
-        then:
+        then: 'their own listing is what answers, and Platform puts no row for 99 in it'
         1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']]])
+        and: 'so no organisation is stamped, whatever a member of 99 resolved before them'
         result == null
-        and: 'nothing is stored, so a later call can still resolve it'
-        store.get('https://platform.io/api:99') == null
+
+        when: 'a member of that workspace submits'
+        def member = service.orgIdOf(who)
+
+        then: 'the organisation is read from their listing, which does carry the row'
+        1 * client.listWorkspaces(_, _, _) >> listing([[100L, 10L, ['maintain']], [200L, 99L, ['owner']]])
+        member == 200L
     }
 
     def 'should give up on a listing that outlasts the budget' () {
@@ -246,7 +230,6 @@ class RecordAccessServiceTest extends Specification {
         client.listWorkspaces(_, _, _) >> { sleep(RecordAccessService.ORG_LOOKUP_TIMEOUT.toMillis() * 3); return listing([[100L, 10L, ['maintain']]]) }
         def service = new RecordAccessService(towerClient: client)
         service.@ioExecutor = Executors.newCachedThreadPool()
-        service.@orgIdStore = new OrgIdStore(new io.seqera.data.store.state.impl.LocalStateProvider())
 
         when: 'Platform answers later than the submit is willing to wait'
         def started = System.currentTimeMillis()

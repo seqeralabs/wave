@@ -1325,7 +1325,7 @@ class ContainerControllerTest extends Specification {
 
         when: 'an authenticated request'
         def result = controller.resolveOrg(new PlatformId(new User(id: 100), 10L, 'tok', 'https://foo.com'))
-        then: 'the organisation comes from the store, and with retention off no listing is fetched'
+        then: 'the organisation comes from the lookup, and with retention off nothing else is fetched'
         1 * access.orgIdOf(_) >> 300L
         0 * access.workspacesOf(_)
         result.orgId == 300L

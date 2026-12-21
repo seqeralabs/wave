@@ -661,13 +661,12 @@ class ContainerController {
      * fail the request, and a record without an organisation is simply never removed.
      */
     protected PlatformId resolveOrg(PlatformId identity) {
-        // the organisation comes from the store once any member has resolved this workspace, so
-        // most submits ask Platform nothing at all
+        // read from the caller's own listing, so a caller who does not belong to the workspace
+        // they name stamps no organisation on their record
         final orgId = accessService.orgIdOf(identity)
-        // the listing is fetched to refresh retention periods only when retention is on and this
-        // replica has not asked about this organisation within the refresh window. The refresh runs
-        // off the request path, so a slow or unreachable Platform never holds up the submit. With
-        // retention off, Platform is still asked once per workspace, by orgIdOf above
+        // the listing is fetched again to refresh retention periods only when retention is on and
+        // this replica has not asked about this organisation within the refresh window. The refresh
+        // runs off the request path, so a slow or unreachable Platform never holds up the submit
         if( orgId != null && retentionPolicyStore && !retentionPolicyStore.isFresh(identity.towerEndpoint, orgId) )
             retentionPolicyStore.refreshAsync(identity.towerEndpoint, orgId, () -> accessService.workspacesOf(identity))
         return identity.withOrgId(orgId)
