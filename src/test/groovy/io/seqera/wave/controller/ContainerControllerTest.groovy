@@ -217,6 +217,40 @@ class ContainerControllerTest extends Specification {
         new SociConfig()| true  | true
     }
 
+    def 'should explain a private request that names a foreign workspace' () {
+        given: 'the registry probe fails, because Platform refused the workspace credentials'
+        def proxy = Mock(RegistryProxyService) { getImageDigestOrUnavailable(_,_,_) >> null }
+        def access = Mock(RecordAccessService)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxy, accessService: access, buildConfig: buildConfig)
+        def identity = new PlatformId(new User(id: 1), 999, 'tok', 'http://foo.com')
+
+        when:
+        def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', visibility: Visibility.PRIVATE)
+        controller.makeRequestData(req, identity, "")
+        then:
+        1 * access.memberOf(identity) >> RecordAccessService.Decision.FORBIDDEN
+        and: 'the membership refusal surfaces, not the registry error'
+        def e = thrown(HttpResponseException)
+        e.message.contains("not a member of workspace '999'")
+    }
+
+    def 'should report an unreachable image when the caller is a member' () {
+        given:
+        def proxy = Mock(RegistryProxyService) { getImageDigestOrUnavailable(_,_,_) >> null }
+        def access = Mock(RecordAccessService)
+        def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxy, accessService: access, buildConfig: buildConfig)
+        def identity = new PlatformId(new User(id: 1), 100, 'tok', 'http://foo.com')
+
+        when:
+        def req = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', visibility: Visibility.PRIVATE)
+        controller.makeRequestData(req, identity, "")
+        then:
+        1 * access.memberOf(identity) >> RecordAccessService.Decision.ALLOW
+        and:
+        def e = thrown(BadRequestException)
+        e.message == "Container image 'ubuntu:latest' does not exist or access is not authorized"
+    }
+
     def 'should reject soci when not enabled' () {
         given:
         def controller = new ContainerController(inclusionService: Mock(ContainerInclusionService), registryProxyService: proxyRegistry, accessService: Mock(RecordAccessService))
