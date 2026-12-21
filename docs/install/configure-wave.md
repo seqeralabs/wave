@@ -74,14 +74,20 @@ Build pods run user-supplied Dockerfiles. On a build-enabled deployment, apply a
 
 ### Use dedicated build registries
 
-As of version 1.48.0, the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` are required to hold only images Wave builds. Wave reads images on these hosts with its own credentials, so it limits how requests can use them:
+:::warning
+This is required when builds are enabled. Since version 1.48.0, Wave refuses any other image on the registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo`, and since 1.49.1 any push target on them that a request chooses. If other images share those hosts, move them or move Wave's repositories before you upgrade. See [Migrating to 1.48.0](../migrations/1-48-0.md) and [Migrating to 1.49.1](../migrations/1-49-1.md).
+:::
+
+The registry hosts of `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo` must hold only images Wave builds. Wave reads and writes images on these hosts with its own credentials, so it limits how requests can use them:
 
 - A container, mirror, or inspect request, and the inspect page, can name an image on these hosts only if it's in the public repository, and never an image of a registry in `wave.proxy.deny-registries`. An image of the build repository can't be named: send the request that built it instead, which returns the existing image when it's already built. Listing the tags of the build and cache registries is refused.
 - No request can build on an image of these hosts, other than an image of the public repository. This covers the base and mamba images of package builds, `containerIncludes`, `docker://` layer and build context locations, the source of a mirror, a frozen container image, and the images a container file reads (`FROM`, `COPY --from`, `RUN --mount=from=`). The `wave.build.condasplit-image` is exempt.
 - No request can use a registry in `wave.proxy.deny-registries` in any of these places.
 - A Docker build can't start from an image that has `ONBUILD` instructions, since they can read images the container file doesn't name. Wave reads the config of each `FROM` image before it launches a build, and refuses the request with a `400` error when it has `ONBUILD` instructions or can't be read.
 
-The check covers the whole registry host, not only the build and cache repositories. A request that uses another image kept on the same host, for example a base image next to the build repository on the single Amazon ECR host of an AWS account, fails with a `400` error. Give the build and cache repositories a registry host of their own, or keep other images on another registry.
+- No request can choose a build repository, cache repository, or mirror target on these hosts, other than exactly one of Wave's own repositories.
+
+The check covers the whole registry host, not only the build and cache repositories. A request that uses another image kept on the same host, for example a base image next to the build repository on the single Amazon ECR host of an AWS account and region, fails with a `400` error. Give the build and cache repositories a registry host of their own, such as the ECR of a separate AWS account, and keep other images on another registry. Registries that serve many accounts under one hostname, such as Docker Hub, Quay.io, `ghcr.io`, or an Artifact Registry location, can't hold Wave's repositories.
 
 ### Review security headers
 
