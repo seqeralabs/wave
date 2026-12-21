@@ -25,6 +25,7 @@ import spock.lang.Specification
 import io.micronaut.context.annotation.Value
 import io.micronaut.core.annotation.Nullable
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
+import io.seqera.wave.configuration.BuildConfig
 import io.seqera.wave.service.ContainerRegistryKeys
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.service.CredentialsService
@@ -98,6 +99,30 @@ class RegistryCredentialsProviderTest extends Specification {
     def 'should not find creds' () {
         expect:
         credentialsProvider.getDefaultCredentials('foo') == null
+    }
+
+    def 'should lend default credentials to an anonymous caller only for Wave own registries' () {
+        given:
+        def factory = Mock(RegistryCredentialsFactory)
+        def registryConfig = Mock(RegistryConfig) { getRegistryKeys(_) >> new RegistryConfig.RegistryKeys(username: 'usr', password: 'pwd') }
+        def buildConfig = new BuildConfig(defaultBuildRepository: 'wave.io/wave/build', defaultCacheRepository: 'cache.io/wave/cache', defaultPublicRepository: 'public.io/wave')
+        def provider = new RegistryCredentialsProviderImpl(registryConfig: registryConfig, credentialsFactory: factory, buildConfig: buildConfig)
+        def creds = Mock(RegistryCredentials)
+
+        when:
+        def result = provider.getCredentials(ContainerCoordinates.parse(IMAGE), IDENTITY)
+        then:
+        (LENT ? 1 : 0) * factory.create(_, 'usr', 'pwd') >> creds
+        result == (LENT ? creds : null)
+
+        where:
+        IMAGE                           | IDENTITY          | LENT
+        'wave.io/wave/build:abc'        | null              | true
+        'cache.io/wave/cache:abc'       | null              | true
+        'public.io/wave/foo:1.0'        | PlatformId.NULL   | true
+        'docker.io/library/ubuntu'      | null              | false
+        'quay.io/acme/private:1.0'      | PlatformId.NULL   | false
+        'ecr.io/acme/private:1.0'       | null              | false
     }
 
     def 'should get credentials from user' () {
