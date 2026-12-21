@@ -980,6 +980,227 @@ class ContainerAugmenterTest extends Specification {
         e.message == 'manifest fetched'
     }
 
+    def 'should cache the manifest of the matching platform listed in the index' () {
+        given:
+        def INDEX = '''
+            {
+               "schemaVersion":2,
+               "mediaType":"application/vnd.oci.image.index.v1+json",
+               "manifests":[
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:amd64",
+                     "size":525,
+                     "platform":{ "os":"linux", "architecture":"amd64" }
+                  },
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:arm64",
+                     "size":525,
+                     "platform":{ "os":"linux", "architecture":"arm64" }
+                  }
+               ]
+            }
+            '''
+        def MANIFEST = '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}'
+        and:
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> new RoutePath('docker', 'mockreg.io', 'repo/image')
+        }
+        def store = Mock(Storage)
+        def head = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:index')], (a, b)->true)
+        }
+        def indexResp = Mock(HttpResponse) {
+            statusCode() >> 200
+            body() >> INDEX
+            headers() >> HttpHeaders.of(['content-type': List.of('application/vnd.oci.image.index.v1+json')], (a, b)->true)
+        }
+        def index = Mock(DigestStore) {
+            getBytes() >> INDEX.bytes
+            getMediaType() >> 'application/vnd.oci.image.index.v1+json'
+        }
+        def manifestResp = Mock(HttpResponse) {
+            statusCode() >> 200
+            body() >> MANIFEST
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+                .withPlatform('amd64')
+
+        when:
+        def result = scanner.resolve0('repo/image', '1.0', [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.empty()
+        1 * client.getString('/v2/repo/image/manifests/sha256:index', _) >> indexResp
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', INDEX, 'application/vnd.oci.image.index.v1+json', 'sha256:index') >> index
+        and: 'the manifest of the matching platform is fetched and stored by digest'
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64') >> Optional.empty()
+        1 * client.getString('/v2/repo/image/manifests/sha256:amd64', _) >> manifestResp
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', MANIFEST, 'application/vnd.oci.image.manifest.v1+json', 'sha256:amd64')
+        and: 'the other platforms are left alone'
+        0 * client.getString('/v2/repo/image/manifests/sha256:arm64', _)
+        and:
+        result.source == 'sha256:index'
+        result.target == 'sha256:index'
+    }
+
+    def 'should skip a platform manifest already in the storage' () {
+        given:
+        def INDEX = '''
+            {
+               "schemaVersion":2,
+               "mediaType":"application/vnd.oci.image.index.v1+json",
+               "manifests":[
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:amd64",
+                     "size":525,
+                     "platform":{ "os":"linux", "architecture":"amd64" }
+                  }
+               ]
+            }
+            '''
+        and:
+        def index = Mock(DigestStore) {
+            getBytes() >> INDEX.bytes
+            getMediaType() >> 'application/vnd.oci.image.index.v1+json'
+        }
+        def manifest = Mock(DigestStore)
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> new RoutePath('docker', 'mockreg.io', 'repo/image')
+        }
+        def store = Mock(Storage)
+        def head = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:index')], (a, b)->true)
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+                .withPlatform('amd64')
+
+        when:
+        def result = scanner.resolve0('repo/image', '1.0', [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.of(index)
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', index)
+        and: 'the platform manifest is in the storage, it is neither fetched nor stored again'
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64') >> Optional.of(manifest)
+        0 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', _)
+        0 * client.getString(*_)
+        and:
+        result.target == 'sha256:index'
+    }
+
+    def 'should fetch a missing platform manifest when the index is served from the storage' () {
+        given:
+        def INDEX = '''
+            {
+               "schemaVersion":2,
+               "mediaType":"application/vnd.oci.image.index.v1+json",
+               "manifests":[
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:amd64",
+                     "size":525,
+                     "platform":{ "os":"linux", "architecture":"amd64" }
+                  }
+               ]
+            }
+            '''
+        and:
+        def index = Mock(DigestStore) {
+            getBytes() >> INDEX.bytes
+            getMediaType() >> 'application/vnd.oci.image.index.v1+json; charset=utf-8'
+        }
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> new RoutePath('docker', 'mockreg.io', 'repo/image')
+        }
+        def store = Mock(Storage)
+        def head = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:index')], (a, b)->true)
+        }
+        def manifestResp = Mock(HttpResponse) {
+            statusCode() >> 200
+            body() >> '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}'
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+                .withPlatform('amd64')
+
+        when:
+        def result = scanner.resolve0('repo/image', '1.0', [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.of(index)
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', index)
+        and: 'the platform manifest is missing, so it is fetched even though the index was served from the storage'
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64') >> Optional.empty()
+        1 * client.getString('/v2/repo/image/manifests/sha256:amd64', _) >> manifestResp
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:amd64', '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json"}', 'application/vnd.oci.image.manifest.v1+json', 'sha256:amd64')
+        and:
+        result.target == 'sha256:index'
+    }
+
+    def 'should not prefetch a platform manifest for a tokenless request' () {
+        given:
+        def INDEX = '''
+            {
+               "schemaVersion":2,
+               "mediaType":"application/vnd.oci.image.index.v1+json",
+               "manifests":[
+                  {
+                     "mediaType":"application/vnd.oci.image.manifest.v1+json",
+                     "digest":"sha256:amd64",
+                     "size":525,
+                     "platform":{ "os":"linux", "architecture":"amd64" }
+                  }
+               ]
+            }
+            '''
+        and:
+        def route = RoutePath.v2tokenlessPath('manifests', 'mockreg.io', 'repo/image', '1.0')
+        def client = Mock(ProxyClient) {
+            getRegistry() >> new RegistryInfo('mockreg.io', new URI('https://mockreg.io/v2/'), Mock(RegistryAuth))
+            getRoute() >> route
+        }
+        def store = Mock(Storage)
+        def head = Mock(HttpResponse) {
+            statusCode() >> 200
+            headers() >> HttpHeaders.of(['docker-content-digest': List.of('sha256:index')], (a, b)->true)
+        }
+        def indexResp = Mock(HttpResponse) {
+            statusCode() >> 200
+            body() >> INDEX
+            headers() >> HttpHeaders.of(['content-type': List.of('application/vnd.oci.image.index.v1+json')], (a, b)->true)
+        }
+        def scanner = new ContainerAugmenter()
+                .withClient(client)
+                .withStorage(store)
+
+        when:
+        def result = scanner.resolve(route, [:])
+        then:
+        1 * client.head('/v2/repo/image/manifests/1.0', _) >> head
+        1 * store.getManifest('mockreg.io/v2/repo/image/manifests/sha256:index') >> Optional.empty()
+        1 * client.getString('/v2/repo/image/manifests/sha256:index', _) >> indexResp
+        1 * store.saveManifest('mockreg.io/v2/repo/image/manifests/sha256:index', INDEX, 'application/vnd.oci.image.index.v1+json', 'sha256:index')
+        and: 'the platform of an anonymous request is the default one, it is not the one it pulls'
+        0 * client.getString('/v2/repo/image/manifests/sha256:amd64', _)
+        and:
+        result.target == 'sha256:index'
+    }
+
     def 'should fetch container manifest for legacy image' () {
         given:
         def REGISTRY = 'mockreg.io'

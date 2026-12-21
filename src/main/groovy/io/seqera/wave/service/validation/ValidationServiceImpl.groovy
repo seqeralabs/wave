@@ -106,10 +106,20 @@ class ValidationServiceImpl implements ValidationService {
             return "Container ${typeStr} repository is invalid or incomplete - offending value: '$repo'"
         if( coords.reference && repo.endsWith(":${coords.reference}") )
             return "Container ${typeStr} repository should not include any tag suffix - offending value: '$repo'"
-        if( type==RepoType.Mirror && !isCustomRepo(coords.registry) )
-            return "Mirror registry not allowed - offending value '${repo}'"
-        else
+        // naming the default repository Wave uses for the same purpose pushes where Wave pushes anyway, under the
+        // name Wave picks: images go to the build or, when frozen, the public repository, the cache only to the cache one
+        final defaults = type==RepoType.Build
+                ? [buildConfig?.defaultBuildRepository, buildConfig?.defaultPublicRepository]
+                : type==RepoType.Cache ? [buildConfig?.defaultCacheRepository] : []
+        if( repo in defaults.findAll() )
             return null
+        // Wave lends its own credentials for its own registries and for denied ones, so a
+        // caller-chosen push or cache target cannot be on them
+        if( ContainerCoordinates.isDeniedHost(coords.registry, denyRegistries) || isOwnRegistry(coords.registry, buildConfig) )
+            return type==RepoType.Mirror
+                    ? "Mirror registry not allowed - offending value '${repo}'"
+                    : "Container ${typeStr} repository not allowed - offending value: '$repo'"
+        return null
     }
 
     /**
@@ -197,7 +207,9 @@ class ValidationServiceImpl implements ValidationService {
     /**
      * @param registry A registry host, compared in its canonical form, see {@link ContainerCoordinates#normalizeHost}
      * @param config The build config, {@code null} when builds are disabled
-     * @return Whether the registry is the one of Wave's build, cache or public repository
+     * @return Whether the registry is the one of Wave's build, cache or public repository. A host on another port is
+     *      another registry, as for the credentials Wave lends (see {@link io.seqera.wave.core.ContainerPath#sameRegistry}),
+     *      while a denied host is denied on any port
      */
     static private boolean isOwnRegistry(String registry, BuildConfig config) {
         final host = ContainerCoordinates.normalizeHost(registry)
@@ -261,6 +273,10 @@ class ValidationServiceImpl implements ValidationService {
         }
     }
 
+    /**
+     * Only picks where a build is pushed and which cache it uses: it is not a security check, it runs after
+     * {@link #checkBuildRepository} refused any target on Wave's own registries other than its default repositories
+     */
     boolean isCustomRepo(String repo) {
         if( !repo )
             return false

@@ -53,7 +53,7 @@ class BuildConfig {
      * The image providing the {@code condasplit} tool used by the {@code conda/micromamba:v2-fast}
      * and {@code conda/pixi:v1-fast} build templates to split the Conda environment into multiple image layers
      */
-    @Value('${wave.build.condasplit-image:`public.cr.seqera.io/wave/condasplit:v5`}')
+    @Value('${wave.build.condasplit-image:`public.cr.seqera.io/wave/condasplit:v6`}')
     String condasplitImage
 
     @Value('${wave.build.repo}')
@@ -104,7 +104,7 @@ class BuildConfig {
     @Value('${wave.build.timeout:5m}')
     Duration defaultTimeout
 
-    @Value('${wave.build.trusted-timeout:10m}')
+    @Value('${wave.build.trusted-timeout:900s}')
     Duration trustedTimeout
 
     @Value('${wave.build.status.duration}')

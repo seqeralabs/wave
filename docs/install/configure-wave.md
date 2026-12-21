@@ -77,6 +77,7 @@ As of version 1.48.0, the registry hosts of `wave.build.repo`, `wave.build.cache
 - A container, mirror, or inspect request, and the inspect page, can name an image on these hosts only if it's in the public repository, and never an image of a registry in `wave.proxy.deny-registries`. An image of the build repository can't be named: send the request that built it instead, which returns the existing image when it's already built. Listing the tags of the build and cache registries is refused.
 - No request can build on an image of these hosts, other than an image of the public repository. This covers the base and mamba images of package builds, `containerIncludes`, `docker://` layer and build context locations, the source of a mirror, a frozen container image, and the images a container file reads (`FROM`, `COPY --from`, `RUN --mount=from=`). The `wave.build.condasplit-image` is exempt.
 - No request can use a registry in `wave.proxy.deny-registries` in any of these places.
+- A Docker build can't start from an image that has `ONBUILD` instructions, since they can read images the container file doesn't name. Wave reads the config of each `FROM` image before it launches a build, and refuses the request with a `400` error when it has `ONBUILD` instructions or can't be read.
 
 The check covers the whole registry host, not only the build and cache repositories. A request that uses another image kept on the same host, for example a base image next to the build repository on the single Amazon ECR host of an AWS account, fails with a `400` error. Give the build and cache repositories a registry host of their own, or keep other images on another registry.
 
@@ -191,7 +192,7 @@ wave:
     cache-bucket-upload-parallelism: 8   # Optional, controls parallel S3 uploads
 ```
 
-S3 cache needs no static credentials. Build pods pick up the AWS identity of their node or service account. Extend the IRSA policy from [Enable Wave builds](aws-build.md#grant-wave-access-to-aws-apis-with-irsa) with `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts`, and `s3:ListBucketMultipartUploads` on the cache path. For the full set of build cache settings, see [Container build process](reference.md#container-build-process).
+S3 cache needs no static credentials. BuildKit reads and writes the cache from the build pods, with the AWS identity of their node or of the `wave-build-sa` service account, not the Wave pod's role. Give that identity `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts`, and `s3:ListBucketMultipartUploads` on the cache path, through the node role or through an EKS Pod Identity association or IRSA role for `wave-build-sa`. For the full set of build cache settings, see [Container build process](reference.md#container-build-process).
 
 ## Client IP address resolution
 

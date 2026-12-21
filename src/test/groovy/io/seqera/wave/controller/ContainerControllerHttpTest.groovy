@@ -33,6 +33,7 @@ import io.seqera.wave.api.SubmitContainerTokenRequest
 import io.seqera.wave.api.SubmitContainerTokenResponse
 import io.seqera.wave.core.RouteHandler
 import io.seqera.wave.exception.HttpResponseException
+import io.seqera.wave.exception.NotFoundException
 import io.seqera.wave.exchange.DescribeWaveContainerResponse
 import io.seqera.service.pairing.PairingRecord
 import io.seqera.service.pairing.PairingService
@@ -225,7 +226,23 @@ class ContainerControllerHttpTest extends Specification {
         when:
         routeHandler.parse("/v2/wt/${resp.body().containerToken}/library/hello/blobs/latest")
         then:
-        thrown(IllegalArgumentException)
+        thrown(NotFoundException)
+    }
+
+    def 'should return not found for a manifest tag not matching the token request' () {
+        given:
+        def request = new SubmitContainerTokenRequest(containerImage: 'ubuntu:latest', containerConfig: new ContainerConfig(workingDir: '/foo'), containerPlatform: 'arm64')
+        def token = httpClient
+                .toBlocking()
+                .exchange(HttpRequest.POST("/container-token", request), SubmitContainerTokenResponse)
+                .body()
+                .containerToken
+
+        when:
+        httpClient.toBlocking().exchange(HttpRequest.GET("/v2/wt/${token}/library/ubuntu/manifests/22.04"), String)
+        then:
+        def e = thrown(HttpClientResponseException)
+        e.status == HttpStatus.NOT_FOUND
     }
 
     def 'should create token request for anonymous user with include' () {

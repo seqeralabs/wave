@@ -48,12 +48,26 @@ class BuildConfigTest extends Specification {
         config.singularityImage == 'foo'
     }
 
+    def 'should not default the trusted timeout to less than the build timeout' () {
+        given:
+        def ctx = ApplicationContext.run()
+
+        when:
+        def config = ctx.getBean(BuildConfig)
+        then:
+        config.trustedTimeout == Duration.ofSeconds(900)
+        config.trustedTimeout >= config.defaultTimeout
+
+        cleanup:
+        ctx.close()
+    }
+
     def 'should return default conda layers image' () {
         given:
         def ctx = ApplicationContext.run()
 
         expect:
-        ctx.getBean(BuildConfig).condasplitImage == 'public.cr.seqera.io/wave/condasplit:v5'
+        ctx.getBean(BuildConfig).condasplitImage == 'public.cr.seqera.io/wave/condasplit:v6'
 
         cleanup:
         ctx.close()

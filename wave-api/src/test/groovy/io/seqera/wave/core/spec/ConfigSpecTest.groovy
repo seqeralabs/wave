@@ -93,6 +93,14 @@ class ConfigSpecTest extends Specification {
                                    "org.opencontainers.image.version": "24.04"]
     }
 
+    def 'should parse the onbuild triggers' () {
+        expect:
+        ConfigSpec.parse('{"config":{"OnBuild":["COPY --from=foo /a /b","RUN ls"]}}').config.onBuild == ['COPY --from=foo /a /b','RUN ls']
+        ConfigSpec.parse('{"config":{"OnBuild":null}}').config.onBuild == []
+        ConfigSpec.parse('{"config":{}}').config.onBuild == []
+        ConfigSpec.parse('{}').config.onBuild == []
+    }
+
     def 'should parse spec v1' () {
         given:
         def SPEC = '''
