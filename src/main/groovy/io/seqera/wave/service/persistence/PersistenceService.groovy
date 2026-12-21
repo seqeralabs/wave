@@ -166,4 +166,31 @@ interface PersistenceService {
      */
     List<WaveScanRecord> allScans(String scanId)
 
+    /**
+     * Find the ids of the oldest container requests of the given organisation created before the
+     * given instant.
+     *
+     * @param orgKey The organisation whose requests to select
+     * @param before Requests created strictly before this instant are selected
+     * @param limit Max number of ids to return, to bound a single retention pass
+     * @return The matching request ids, oldest first, or an empty list
+     */
+    List<String> findRequestIdsOlderThan(String orgKey, Instant before, int limit)
+
+    /**
+     * The organisations holding container requests, so a pass only looks up periods for
+     * organisations it actually has data for.
+     *
+     * @return The organisation keys, or an empty list
+     */
+    List<String> findRequestOrgKeys()
+
+    /**
+     * Delete the container requests matching the given ids.
+     *
+     * @param ids The ids of the requests to be removed
+     * @return The number of requests removed
+     */
+    long deleteRequestsByIds(Collection<String> ids)
+
 }
