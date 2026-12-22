@@ -67,6 +67,9 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     @Inject
     private PersistenceService persistenceService
 
+    @Inject
+    private ContainerRequestExpiryStore expiryStore
+
     @Override
     TokenData computeToken(ContainerRequest request) {
         // Only plain container requests bound to a Platform workflow are lifecycle-tracked: builds/
@@ -79,6 +82,7 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
             // surface as a tiny, ever-changing expiration.
             containerRequestStore.put(request.requestId, request, config.accessTtl)
             final ttlExpiration = Instant.now().plus(config.accessTtl)
+            recordExpiry(request.requestId, ttlExpiration)
             scheduleRefresh(new ContainerRequestRange.Entry(request.requestId, request.identity.workflowId, ttlExpiration))
             final maxExpiration = request.creationTime.plus(config.cacheMaxDuration)
             return new TokenData(request.requestId, maxExpiration)
@@ -86,7 +90,18 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
         // Everything else keeps the fixed default cache duration
         final expiration = Instant.now().plus(config.cacheDuration)
         containerRequestStore.put(request.requestId, request)
+        recordExpiry(request.requestId, expiration)
         return new TokenData(request.requestId, expiration)
+    }
+
+    /**
+     * Record when the grant currently held in the request store lapses, so that a later pull can be
+     * told apart from one carrying a token that was never issued. The entry must outlive the grant it
+     * describes, hence a ttl of {@link ContainerRequestConfig#cacheMaxDuration} measured from each
+     * write - the hard ceiling on a grant, so it always outlasts the one in force.
+     */
+    protected void recordExpiry(String requestId, Instant expiration) {
+        expiryStore.put(requestId, new TokenData(requestId, expiration), config.cacheMaxDuration)
     }
 
     @Override
@@ -109,6 +124,11 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     @Override
     WaveContainerRecord loadContainerRecord(String requestId) {
         persistenceService.loadContainerRequest(requestId)
+    }
+
+    @Override
+    TokenData loadExpiry(String requestId) {
+        return expiryStore.get(requestId)
     }
 
     // =============== watcher implementation ===============
@@ -369,6 +389,7 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
         }
         log.debug "Container request '${entry.requestId}' renewed for ${newTtl}; expires at ${newExpire}; workflow=${entry.workflowId}"
         containerRequestStore.put(entry.requestId, request, newTtl)
+        recordExpiry(entry.requestId, newExpire)
         // mirror the new expiration onto the persisted record for display (in-place JSON update, not
         // a re-insert — the record already exists from request creation)
         persistenceService.updateContainerExpirationAsync(entry.requestId, newExpire)

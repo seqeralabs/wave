@@ -24,9 +24,9 @@ import spock.lang.Unroll
 import java.time.Instant
 
 import io.seqera.wave.exception.NotFoundException
-import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.service.request.ContainerRequestService
+import io.seqera.wave.service.request.TokenData
 /**
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
@@ -121,8 +121,8 @@ class RouteHandlerTest extends Specification {
         def route = new RouteHandler(tokenService).parse(REQ_PATH)
         then:
         1 * tokenService.getRequest(ROUTE_TKN) >> ContainerRequest.of(containerImage: REQ_IMAGE)
-        and: 'a served pull must not pay for the persisted-record lookup'
-        0 * tokenService.loadContainerRecord(_)
+        and: 'a served pull must not pay for the expiry lookup'
+        0 * tokenService.loadExpiry(_)
         and:
         route.image == ROUTE_IMAGE
         route.type == ROUTE_TYPE
@@ -148,13 +148,13 @@ class RouteHandlerTest extends Specification {
         new RouteHandler(tokenService).parse('/v2/wt/a1/library/ubuntu/manifests/latest')
         then:
         1 * tokenService.getRequest('a1') >> null
-        1 * tokenService.loadContainerRecord('a1') >> null
+        1 * tokenService.loadExpiry('a1') >> null
         and:
         def e = thrown(NotFoundException)
         e.message == "Unknown Wave container for token 'a1'"
     }
 
-    def 'should still report a 404 when the record lookup fails' () {
+    def 'should still report a 404 when the expiry lookup fails' () {
         given:
         def tokenService = Mock(ContainerRequestService)
 
@@ -162,8 +162,8 @@ class RouteHandlerTest extends Specification {
         new RouteHandler(tokenService).parse('/v2/wt/a1/library/ubuntu/manifests/latest')
         then:
         1 * tokenService.getRequest('a1') >> null
-        1 * tokenService.loadContainerRecord('a1') >> { throw new RuntimeException('Connection pool exhausted') }
-        and: 'a database outage must not turn the 404 into a 500'
+        1 * tokenService.loadExpiry('a1') >> { throw new RuntimeException('Broken pipe') }
+        and: 'a store error must not turn the 404 into a 500'
         def e = thrown(NotFoundException)
         e.message == "Unknown Wave container for token 'a1'"
     }
@@ -172,13 +172,12 @@ class RouteHandlerTest extends Specification {
     def 'should report a lapsed token, quoting the expiry only once it has passed' () {
         given:
         def tokenService = Mock(ContainerRequestService)
-        def record = Mock(WaveContainerRecord) { getExpiration() >> EXPIRATION }
 
         when:
         new RouteHandler(tokenService).parse('/v2/wt/a1/library/ubuntu/manifests/latest')
         then:
         1 * tokenService.getRequest('a1') >> null
-        1 * tokenService.loadContainerRecord('a1') >> record
+        1 * tokenService.loadExpiry('a1') >> new TokenData('a1', EXPIRATION)
         and:
         def e = thrown(NotFoundException)
         e.message == MESSAGE

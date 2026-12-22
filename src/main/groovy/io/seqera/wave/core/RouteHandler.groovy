@@ -25,8 +25,8 @@ import java.util.regex.Pattern
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.seqera.wave.exception.NotFoundException
-import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.request.ContainerRequestService
+import io.seqera.wave.service.request.TokenData
 import jakarta.inject.Singleton
 /**
  * Helper service to decode container request paths
@@ -49,25 +49,25 @@ class RouteHandler {
         this.tokenService = tokenService
     }
 
-    // the persisted record outlives the store entry, so its presence tells an expired token from one never issued
+    // the recorded expiry outlives the grant, so its presence tells a lapsed token from one never issued
     private NotFoundException unknownTokenError(String token) {
-        final record = loadRecordOrNull(token)
-        if( !record )
+        final expiry = loadExpiryOrNull(token)
+        if( !expiry )
             return new NotFoundException("Unknown Wave container for token '$token'")
-        // a request can also leave the store early - deleted, or lost to a restart - with a future expiration on record.
-        // the expiry is mirrored onto the record asynchronously, so it can lag the grant that actually lapsed
-        return record.expiration?.isBefore(Instant.now())
-                ? new NotFoundException("Wave container token '$token' is no longer valid - expired at ${record.expiration}")
+        // a request can also leave the store early - deleted, or lost to a restart - with a future expiry on
+        // record, and a renewal records the new expiry only as it rolls forward, so it can lag the real grant
+        return expiry.expiration?.isBefore(Instant.now())
+                ? new NotFoundException("Wave container token '$token' is no longer valid - expired at ${expiry.expiration}")
                 : new NotFoundException("Wave container token '$token' is no longer valid")
     }
 
-    // the pull path does not otherwise need the database - a lookup failure must not turn this 404 into a 500
-    private WaveContainerRecord loadRecordOrNull(String token) {
+    // a store error or an entry this Wave cannot decode must not turn this 404 into a 500
+    private TokenData loadExpiryOrNull(String token) {
         try {
-            return tokenService.loadContainerRecord(token)
+            return tokenService.loadExpiry(token)
         }
         catch (Exception e) {
-            log.warn "Unable to load the container record of token '$token' - cause: ${e.message ?: e}"
+            log.warn "Unable to load the expiry of token '$token' - cause: ${e.message ?: e}"
             return null
         }
     }
