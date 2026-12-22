@@ -659,7 +659,7 @@ class ContainerController {
     protected String resolveVisibility(SubmitContainerTokenRequest req, PlatformId identity, String buildRepository) {
         final honoured = Visibility.isPrivate(req.visibility)
                 && RecordOwner.of(identity) != null
-                && !buildConfig.isCommunityRepo(buildRepository)
+                && !buildConfig?.isCommunityRepo(buildRepository)
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
     }
 

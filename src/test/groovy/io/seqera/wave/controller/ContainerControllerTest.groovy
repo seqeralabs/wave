@@ -632,6 +632,15 @@ class ContainerControllerTest extends Specification {
         'private + endpoint, no user'    | 'private'          | new PlatformId(null, null, null, 'https://api.cloud.seqera.io') | 'docker.io/foo' | Visibility.PUBLIC
     }
 
+    def 'should resolve visibility when the build service is disabled' () {
+        given: 'a controller with no build config, as when wave.build.enabled is false'
+        def controller = new ContainerController(accessService: Mock(RecordAccessService))
+        def req = new SubmitContainerTokenRequest(visibility: 'private')
+
+        expect:
+        controller.resolveVisibility(req, VISIBILITY_AUTH, null) == Visibility.PRIVATE
+    }
+
     def 'should refuse a private request naming a workspace the caller is not in' () {
         given:
         def access = Mock(RecordAccessService) {
