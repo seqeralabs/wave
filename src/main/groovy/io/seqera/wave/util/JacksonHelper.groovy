@@ -59,6 +59,9 @@ class JacksonHelper {
                 // failing the whole payload — e.g. a `waveBuildNotification` value added on the
                 // Tower side would otherwise break user-info deserialization for all builds
                 .configure(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL, true)
+                // an enum declaring a @JsonEnumDefaultValue gets that constant instead of `null`; the
+                // rule above still covers every enum without one
+                .configure(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE, true)
                 .setSerializationInclusion(JsonInclude.Include.NON_ABSENT)
                 .registerModule(new JavaTimeModule())
                 .registerModule(module)

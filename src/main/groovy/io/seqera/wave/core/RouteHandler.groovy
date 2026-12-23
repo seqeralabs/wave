@@ -18,6 +18,7 @@
 
 package io.seqera.wave.core
 
+import java.time.Instant
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
@@ -25,6 +26,7 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.seqera.wave.exception.NotFoundException
 import io.seqera.wave.service.request.ContainerRequestService
+import io.seqera.wave.service.request.TokenData
 import jakarta.inject.Singleton
 /**
  * Helper service to decode container request paths
@@ -47,6 +49,29 @@ class RouteHandler {
         this.tokenService = tokenService
     }
 
+    // the recorded expiry outlives the grant, so its presence tells a lapsed token from one never issued
+    private NotFoundException unknownTokenError(String token) {
+        final expiry = loadExpiryOrNull(token)
+        if( !expiry )
+            return new NotFoundException("Unknown Wave container for token '$token'")
+        // a request can also leave the store early - deleted, or lost to a restart - with a future expiry on
+        // record, and a renewal records the new expiry only as it rolls forward, so it can lag the real grant
+        return expiry.expiration?.isBefore(Instant.now())
+                ? new NotFoundException("Wave container token '$token' is no longer valid - expired at ${expiry.expiration}")
+                : new NotFoundException("Wave container token '$token' is no longer valid")
+    }
+
+    // a store error or an entry this Wave cannot decode must not turn this 404 into a 500
+    private TokenData loadExpiryOrNull(String token) {
+        try {
+            return tokenService.loadExpiry(token)
+        }
+        catch (Exception e) {
+            log.warn "Unable to load the expiry of token '$token' - cause: ${e.message ?: e}"
+            return null
+        }
+    }
+
     RoutePath parse(String path) {
         Matcher matcher = ROUTE_PATHS.matcher(path)
         if( !matcher.matches() )
@@ -63,7 +88,7 @@ class RouteHandler {
             // find out the container request that must have been submitted for the token
             final request = tokenService.getRequest(token)
             if( !request ) {
-                throw new NotFoundException("Unknown Wave container for token '$token'")
+                throw unknownTokenError(token)
             }
             // freeze and mirror requests publish the image to the target registry and are
             // meant to be pulled directly from there - they must not be served via the Wave

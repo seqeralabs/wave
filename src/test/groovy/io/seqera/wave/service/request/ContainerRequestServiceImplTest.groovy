@@ -57,7 +57,7 @@ class ContainerRequestServiceImplTest extends Specification {
 
     def 'should evict container request from cache'(){
         given:
-        def containerTokenService = new ContainerRequestServiceImpl( containerRequestStore: requestStore, config: config )
+        def containerTokenService = new ContainerRequestServiceImpl( containerRequestStore: requestStore, expiryStore: Stub(ContainerRequestExpiryStore), config: config )
         def TOKEN = '123abc'
         def user = new User(id: 1, userName: 'foo', email: 'foo@gmail.com')
         def data = ContainerRequest.of(identity: new PlatformId(user,100), containerImage: 'hello-world')
@@ -76,7 +76,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def store = Mock(ContainerRequestStore)
         def range = Mock(ContainerRequestRange)
         def service = new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 config: new ContainerRequestConfig(watcherEnabled: false, cacheDuration: Duration.ofHours(36)))
         and:
         def user = new User(id: 1, userName: 'foo', email: 'foo@gmail.com')
@@ -95,12 +95,101 @@ class ContainerRequestServiceImplTest extends Specification {
         token.expiration
     }
 
+    def 'computeToken should record the expiry so a lapsed token can be told from an unknown one'() {
+        given:
+        def store = Mock(ContainerRequestStore)
+        def range = Mock(ContainerRequestRange)
+        def expiry = Mock(ContainerRequestExpiryStore)
+        def service = new ContainerRequestServiceImpl(
+                containerRequestStore: store, containerRequestRange: range,
+                expiryStore: expiry, config: watcherConfig())
+        and: 'a workflow-bound request, granted only the short access ttl'
+        def request = containerRequest('req-1', Instant.now(), 'https://tower.io', 'wf-1')
+
+        when:
+        service.computeToken(request)
+
+        then:
+        1 * store.put('req-1', request, Duration.ofMinutes(15))
+        and: 'the recorded expiry is the grant that actually lapses, not the advertised ceiling'
+        1 * expiry.put('req-1', { TokenData it ->
+            it.value == 'req-1' \
+                    && it.expiration.isAfter(Instant.now().plus(Duration.ofMinutes(14))) \
+                    && it.expiration.isBefore(Instant.now().plus(Duration.ofMinutes(16)))
+        }, Duration.ofDays(2))
+    }
+
+    def 'computeToken should record the expiry when the watcher is disabled'() {
+        given:
+        def store = Mock(ContainerRequestStore)
+        def expiry = Mock(ContainerRequestExpiryStore)
+        def service = new ContainerRequestServiceImpl(
+                containerRequestStore: store, expiryStore: expiry,
+                config: new ContainerRequestConfig(watcherEnabled: false,
+                        cacheDuration: Duration.ofHours(36), cacheMaxDuration: Duration.ofDays(2)))
+        and:
+        def request = containerRequest('req-1', Instant.now())
+
+        when:
+        def token = service.computeToken(request)
+
+        then: 'the recorded expiry matches the fixed cache duration handed to the client'
+        1 * expiry.put('req-1', { TokenData it ->
+            it.expiration.isAfter(Instant.now().plus(Duration.ofHours(35))) \
+                    && it.expiration.isBefore(Instant.now().plus(Duration.ofHours(37)))
+        }, Duration.ofDays(2))
+        and:
+        token.expiration
+    }
+
+    def 'computeToken should still issue a token when the expiry cannot be recorded'() {
+        given:
+        def store = Mock(ContainerRequestStore)
+        def range = Mock(ContainerRequestRange)
+        def expiry = Mock(ContainerRequestExpiryStore)
+        def service = new ContainerRequestServiceImpl(
+                containerRequestStore: store, containerRequestRange: range,
+                expiryStore: expiry, config: watcherConfig())
+        and:
+        def request = containerRequest('req-1', Instant.now(), 'https://tower.io', 'wf-1')
+
+        when:
+        def token = service.computeToken(request)
+
+        then: 'the entry only improves an error message, it must never fail the request'
+        1 * expiry.put('req-1', _, _) >> { throw new RuntimeException('Broken pipe') }
+        and: 'the grant and its refresh are untouched'
+        1 * store.put('req-1', request, Duration.ofMinutes(15))
+        1 * range.add(_ as ContainerRequestRange.Entry, _ as Instant)
+        and:
+        token.value == 'req-1'
+        token.expiration
+    }
+
+    def 'recordExpiry should outlast the longest grant the deployment can hand out'() {
+        given:
+        def expiry = Mock(ContainerRequestExpiryStore)
+        def service = new ContainerRequestServiceImpl(expiryStore: expiry,
+                config: new ContainerRequestConfig(cacheDuration: DURATION, cacheMaxDuration: MAX))
+
+        when:
+        service.recordExpiry('req-1', Instant.now())
+        then:
+        1 * expiry.put('req-1', _, EXPECTED)
+
+        where: 'a deployment may raise the plain duration above the ceiling'
+        DURATION              | MAX                 | EXPECTED
+        Duration.ofHours(36)  | Duration.ofDays(2)  | Duration.ofDays(2)
+        Duration.ofDays(5)    | Duration.ofDays(2)  | Duration.ofDays(5)
+    }
+
     // ---- check0 (watcher renewal) ----
 
     private static ContainerRequestConfig watcherConfig() {
         new ContainerRequestConfig(
                 watcherEnabled: true,
                 accessTtl: Duration.ofMinutes(15),
+                cacheDuration: Duration.ofHours(36),
                 cacheMaxDuration: Duration.ofDays(2),
                 refreshInterval: Duration.ofSeconds(270),
                 watcherConcurrency: 8,
@@ -122,8 +211,9 @@ class ContainerRequestServiceImplTest extends Specification {
         def store = Mock(ContainerRequestStore)
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
+        def expiry = Mock(ContainerRequestExpiryStore)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: expiry, containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig()))
         and:
         def request = containerRequest('req-1', Instant.now())
@@ -139,6 +229,8 @@ class ContainerRequestServiceImplTest extends Specification {
         1 * store.put('req-1', request, _ as Duration)
         1 * persistence.updateContainerExpirationAsync('req-1', _ as Instant)
         1 * range.add(_ as ContainerRequestRange.Entry, _ as Instant)
+        and: 'the recorded expiry rolls forward with the grant, so a later 404 cannot quote a stale one'
+        1 * expiry.put('req-1', { TokenData it -> it.expiration.isAfter(Instant.now()) }, Duration.ofDays(2))
     }
 
     def 'check0 should stop tracking when the workflow is no longer active'() {
@@ -147,7 +239,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig()))
         and:
         def request = containerRequest('req-1', Instant.now())
@@ -174,7 +266,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def persistence = Mock(PersistenceService)
         def stopStore = Mock(JwtStopStore)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig(), jwtStopStore: stopStore))
         and:
         def user = new User(id: 1, userName: 'foo', email: 'foo@gmail.com')
@@ -208,7 +300,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig()))
         and:
         def request = containerRequest('req-1', Instant.now())
@@ -224,6 +316,33 @@ class ContainerRequestServiceImplTest extends Specification {
         0 * range.add(_, _)
     }
 
+    def 'check0 should treat a status value this Wave does not know as unresolved, not completed'() {
+        given:
+        def registry = new SimpleMeterRegistry()
+        def store = Mock(ContainerRequestStore)
+        def range = Mock(ContainerRequestRange)
+        def persistence = Mock(PersistenceService)
+        def service = Spy(new ContainerRequestServiceImpl(
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
+                persistenceService: persistence, config: watcherConfig(), meterRegistry: registry))
+        and:
+        def request = containerRequest('req-1', Instant.now())
+        def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
+
+        when: 'Platform sends a status this Wave cannot map, which deserializes to null'
+        service.check0(entry, Instant.now())
+
+        then:
+        1 * store.get('req-1') >> request
+        1 * service.lookupWorkflow(request) >> new Workflow(id: 'wf-1', status: null)
+        and: 'the token still lapses, but it is not recorded as a completion'
+        0 * store.put('req-1', _, _)
+        0 * range.add(_, _)
+        and:
+        registry.counter('wave.tokens.refresh', 'result', 'unresolved').count() == 1d
+        registry.counter('wave.tokens.refresh', 'result', 'completed').count() == 0d
+    }
+
     def 'check0 should record the refresh outcome as a prometheus counter'() {
         given:
         def registry = new SimpleMeterRegistry()
@@ -231,7 +350,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig(), meterRegistry: registry))
         and:
         def request = containerRequest('req-1', Instant.now())
@@ -261,7 +380,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig()))
         and:
         def entry = new ContainerRequestRange.Entry('req-1', 'wf-1', Instant.now().plus(Duration.ofMinutes(15)))
@@ -283,7 +402,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig()))
         and: 'a request created longer ago than the 2d max lifetime'
         def request = containerRequest('req-1', Instant.now().minus(Duration.ofDays(3)))
@@ -307,7 +426,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig(), meterRegistry: registry))
         and:
         def request = containerRequest('req-1', Instant.now(), 'https://tower.io')
@@ -342,7 +461,7 @@ class ContainerRequestServiceImplTest extends Specification {
         def range = Mock(ContainerRequestRange)
         def persistence = Mock(PersistenceService)
         def service = Spy(new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: watcherConfig(), meterRegistry: registry))
         and:
         def request = containerRequest('req-1', Instant.now(), 'https://tower.io')
@@ -381,7 +500,7 @@ class ContainerRequestServiceImplTest extends Specification {
         and: 'a hand-written client rather than a Spock mock, since Spock serialises mock calls across threads'
         def client = new HangingTowerClient()
         def service = new ContainerRequestServiceImpl(
-                containerRequestStore: store, containerRequestRange: range,
+                containerRequestStore: store, expiryStore: Stub(ContainerRequestExpiryStore), containerRequestRange: range,
                 persistenceService: persistence, config: config, towerClient: client,
                 ioExecutor: Executors.newVirtualThreadPerTaskExecutor())
 

@@ -21,9 +21,12 @@ package io.seqera.wave.core
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.time.Instant
+
 import io.seqera.wave.exception.NotFoundException
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.service.request.ContainerRequestService
+import io.seqera.wave.service.request.TokenData
 /**
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
@@ -118,6 +121,8 @@ class RouteHandlerTest extends Specification {
         def route = new RouteHandler(tokenService).parse(REQ_PATH)
         then:
         1 * tokenService.getRequest(ROUTE_TKN) >> ContainerRequest.of(containerImage: REQ_IMAGE)
+        and: 'a served pull must not pay for the expiry lookup'
+        0 * tokenService.loadExpiry(_)
         and:
         route.image == ROUTE_IMAGE
         route.type == ROUTE_TYPE
@@ -133,6 +138,57 @@ class RouteHandlerTest extends Specification {
         'biocontainers/biocontainers:v1.2.0_cv1'    | '/v2/wt/d4/biocontainers/biocontainers/blobs/v1.2.0_cv1'      | 'docker.io'   | 'd4'          | 'blobs'       | 'biocontainers/biocontainers'     | 'v1.2.0_cv1'      | '/v2/biocontainers/biocontainers/blobs/v1.2.0_cv1'
         'my_host:2000/canonical/ubuntu:latest'      | '/v2/wt/e5/canonical/ubuntu/blobs/latest'                     | 'my_host:2000'| 'e5'          | 'blobs'       | 'canonical/ubuntu'                | 'latest'          | '/v2/canonical/ubuntu/blobs/latest'
 
+    }
+
+    def 'should report an unknown token when no record exists' () {
+        given:
+        def tokenService = Mock(ContainerRequestService)
+
+        when:
+        new RouteHandler(tokenService).parse('/v2/wt/a1/library/ubuntu/manifests/latest')
+        then:
+        1 * tokenService.getRequest('a1') >> null
+        1 * tokenService.loadExpiry('a1') >> null
+        and:
+        def e = thrown(NotFoundException)
+        e.message == "Unknown Wave container for token 'a1'"
+    }
+
+    def 'should still report a 404 when the expiry lookup fails' () {
+        given:
+        def tokenService = Mock(ContainerRequestService)
+
+        when:
+        new RouteHandler(tokenService).parse('/v2/wt/a1/library/ubuntu/manifests/latest')
+        then:
+        1 * tokenService.getRequest('a1') >> null
+        1 * tokenService.loadExpiry('a1') >> { throw new RuntimeException('Broken pipe') }
+        and: 'a store error must not turn the 404 into a 500'
+        def e = thrown(NotFoundException)
+        e.message == "Unknown Wave container for token 'a1'"
+    }
+
+    @Unroll
+    def 'should report a lapsed token, quoting the expiry only once it has passed' () {
+        given:
+        def tokenService = Mock(ContainerRequestService)
+
+        when:
+        new RouteHandler(tokenService).parse('/v2/wt/a1/library/ubuntu/manifests/latest')
+        then:
+        1 * tokenService.getRequest('a1') >> null
+        1 * tokenService.loadExpiry('a1') >> new TokenData('a1', EXPIRATION)
+        and:
+        def e = thrown(NotFoundException)
+        e.message == MESSAGE
+
+        where:
+        EXPIRATION                                  | MESSAGE
+        Instant.parse('2026-09-01T13:42:05.831Z')   | "Wave container token 'a1' is no longer valid - expired at 2026-09-01T13:42:05.831Z"
+        and: 'an absent expiry must not print a null timestamp'
+        null                                        | "Wave container token 'a1' is no longer valid"
+        and: 'a request that left the store early must not be given an expiry that has not arrived'
+        Instant.now().plusSeconds(3600)             | "Wave container token 'a1' is no longer valid"
     }
 
     @Unroll

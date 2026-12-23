@@ -20,6 +20,7 @@ package io.seqera.wave.tower.client
 
 import java.time.OffsetDateTime
 
+import com.fasterxml.jackson.annotation.JsonEnumDefaultValue
 import groovy.transform.CompileStatic
 import groovy.transform.EqualsAndHashCode
 import groovy.transform.ToString
@@ -43,6 +44,7 @@ class Workflow implements MoshiSerializable {
         SUCCEEDED,
         FAILED,
         CANCELLED,
+        @JsonEnumDefaultValue
         UNKNOWN
     }
 

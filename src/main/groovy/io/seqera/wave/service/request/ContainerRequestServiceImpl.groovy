@@ -67,6 +67,9 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     @Inject
     private PersistenceService persistenceService
 
+    @Inject
+    private ContainerRequestExpiryStore expiryStore
+
     @Override
     TokenData computeToken(ContainerRequest request) {
         // Only plain container requests bound to a Platform workflow are lifecycle-tracked: builds/
@@ -80,13 +83,31 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
             containerRequestStore.put(request.requestId, request, config.accessTtl)
             final ttlExpiration = Instant.now().plus(config.accessTtl)
             scheduleRefresh(new ContainerRequestRange.Entry(request.requestId, request.identity.workflowId, ttlExpiration))
+            recordExpiry(request.requestId, ttlExpiration)
             final maxExpiration = request.creationTime.plus(config.cacheMaxDuration)
             return new TokenData(request.requestId, maxExpiration)
         }
         // Everything else keeps the fixed default cache duration
         final expiration = Instant.now().plus(config.cacheDuration)
         containerRequestStore.put(request.requestId, request)
+        recordExpiry(request.requestId, expiration)
         return new TokenData(request.requestId, expiration)
+    }
+
+    /**
+     * Record when the grant currently held in the request store lapses, so a later pull can be told
+     * apart from one carrying a token that was never issued. The entry must outlive the grant, hence
+     * the longest duration this deployment can grant; it only improves an error message, so a failed
+     * write is logged and swallowed.
+     */
+    protected void recordExpiry(String requestId, Instant expiration) {
+        try {
+            final ttl = [config.cacheDuration, config.cacheMaxDuration].max()
+            expiryStore.put(requestId, new TokenData(requestId, expiration), ttl)
+        }
+        catch (Exception e) {
+            log.warn "Unable to record the expiry of container request '${requestId}' - cause: ${e.message ?: e}"
+        }
     }
 
     @Override
@@ -109,6 +130,11 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     @Override
     WaveContainerRecord loadContainerRecord(String requestId) {
         persistenceService.loadContainerRequest(requestId)
+    }
+
+    @Override
+    TokenData loadExpiry(String requestId) {
+        return expiryStore.get(requestId)
     }
 
     // =============== watcher implementation ===============
@@ -329,9 +355,9 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
             meterRefresh('renewed')
             return true
         }
-        // Distinguish a confirmed completion from a status we could not confirm (null/UNKNOWN):
-        // the latter is a fail-closed revocation.
-        final resolved = workflow!=null && workflow.status!=Workflow.WorkflowStatus.UNKNOWN
+        // Distinguish a confirmed completion from a status we could not confirm (UNKNOWN for a value
+        // this Wave cannot map, null when Platform sent none): the latter is a fail-closed revocation.
+        final resolved = workflow!=null && workflow.status!=null && workflow.status!=Workflow.WorkflowStatus.UNKNOWN
         meterRefresh(resolved ? 'completed' : 'unresolved')
         log.debug "Container request '${entry.requestId}' - workflow ${workflow?.id} ${resolved ? 'completed' : 'status unresolved'}; stop tracking"
         return false
@@ -374,6 +400,7 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
         persistenceService.updateContainerExpirationAsync(entry.requestId, newExpire)
         // re-arm the next check
         scheduleRefresh(entry.withExpiration(newExpire))
+        recordExpiry(entry.requestId, newExpire)
     }
 
     protected Workflow lookupWorkflow(ContainerRequest request) {
