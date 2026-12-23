@@ -906,7 +906,7 @@ Private records are readable only by members of the Seqera Platform workspace th
 `wave.view.auth.session-duration` *(optional)*
 : Lifetime of the Wave view session created by a successful sign-in (default: `12h`).
 
-Each client has to be registered on the Platform it belongs to as well, with Wave's callback URL for that deployment, `<wave.server.url>/view/auth/callback`. Platform matches the redirect URI exactly, so the two spellings have to agree. A self-hosted Platform registers it in its own OpenID Connect provider settings; Seqera-hosted Platform deployments are registered by Seqera.
+Each client has to be registered on the Platform it belongs to as well, with Wave's callback URL for that deployment, `<wave.server.url>/view/auth/callback`. The callback URL must use `https`: Platform rejects an `http` redirect URI for a non-native client, and matches the rest exactly, so the two spellings have to agree. A self-hosted Platform registers the client under `oauth-client.additional-static-clients`; Seqera-hosted Platform deployments are registered by Seqera.
 
 A Platform with no client listed here cannot sign viewers in: its private records show a 401 page, and remain readable through the API with a Platform token.
 
