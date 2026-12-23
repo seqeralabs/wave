@@ -89,6 +89,7 @@ import io.seqera.wave.service.persistence.WaveContainerRecord
 import io.seqera.wave.service.retention.RetentionPolicyStore
 import io.seqera.wave.service.request.ContainerRequest
 import io.seqera.wave.service.request.ContainerRequestService
+import io.seqera.wave.service.request.ContainerTokenSigner
 import io.seqera.wave.service.request.ContainerStatusService
 import io.seqera.wave.service.request.TokenData
 import io.seqera.wave.service.scan.ContainerScanService
@@ -137,6 +138,9 @@ class ContainerController {
 
     @Inject
     private ContainerRequestService containerService
+
+    @Inject
+    private ContainerTokenSigner tokenSigner = new ContainerTokenSigner((String)null)
 
     @Inject
     private UserService userService
@@ -1017,6 +1021,7 @@ class ContainerController {
 
         ContainerRequest.create(
                 type,
+                tokenSigner.newRequestId(),
                 identity,
                 targetImage,
                 targetContent,

@@ -50,6 +50,9 @@ Configure general Wave application settings.
 `wave.tokens.cache.refresh-interval` *(optional)*
 : How often a workflow-bound token is re-checked and renewed while its workflow is active. Must be shorter than `access-ttl` so several renewals fit within a token's lifetime (default: `180s`).
 
+`wave.tokens.signing-key` *(optional)*
+: Secret used to sign container tokens, so that a pull with a token no longer valid is reported as such rather than as unknown. Use a random value of at least 32 characters, shared by all Wave instances of the deployment. Changing it only affects that error message for tokens issued before the change. When not set, tokens are not signed and such a pull is reported as unknown.
+
 `wave.tokens.watcher.enabled` *(optional)*
 : Whether ephemeral container tokens are bound to the Platform workflow lifecycle. When `false`, all requests keep the fixed `cache.duration` and no workflow-status watcher runs — useful for high-traffic or self-hosted deployments that want to avoid the extra Platform load (default: `true`).
 
