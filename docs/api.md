@@ -43,6 +43,10 @@ This volume exceeds the 2,000 container pulls per minute limit and causes failed
 
 ## General API
 
+### Visibility rejections
+
+Both `POST /container-token` and `POST /v1alpha2/container` accept the same `visibility` attribute, and reject a request the same way. A value other than `public` or `private` is rejected with 400. A `private` request naming a workspace the token cannot access is rejected with 403, with 401 if Platform rejects the token as expired or revoked, and with 503 if Platform cannot be reached for the check.
+
 ### POST `/container-token`
 
 :::warning
@@ -113,7 +117,7 @@ The endpoint returns the name of the container request made available by Wave.
 | `towerEndpoint`                     | Seqera Platform service endpoint from where container registry credentials are retrieved (optional). Default `https://api.cloud.seqera.io`.                       |
 | `towerAccessToken`                  | Access token of the user account granting access to the Seqera Platform service specified via `towerEndpoint` (optional).                      |
 | `towerWorkspaceId`                  | ID of the Seqera Platform workspace from where the container registry credentials are retrieved (optional). When omitted the personal workspace is used. |
-| `visibility`                        | `public` or `private` (optional, default `public`). A `private` record is readable only with a Seqera Platform token for the workspace that owns it, and its build and scan ids are scoped to that workspace. `private` is honoured for any authenticated request whose build does not target the community repository, the personal workspace included. An anonymous request, or one building to the community repository, stays public. |
+| `visibility`                        | `public` or `private` (optional, default `public`). A `private` record is readable only with a Seqera Platform token for the workspace that owns it, and its build and scan ids are scoped to that workspace. `private` is honoured for any authenticated request whose build does not target the community repository, the personal workspace included. An anonymous request, or one building to the community repository, stays public. Visibility cannot be changed once the record exists. See [Visibility rejections](#visibility-rejections). |
 
 #### Response
 
@@ -183,6 +187,7 @@ Returns the name of the container request made available by Wave.
     towerRefreshToken: string,
     towerEndpoint: string,
     towerWorkspaceId: number,
+    visibility: string,
     packages: {
         type: string,
         environment: string,
@@ -251,6 +256,7 @@ To check that an option is applied, send the request with `dryRun: true` and com
 | `towerAccessToken`                  | Access token of the user account granting access to the Seqera Platform service specified via `towerEndpoint` (optional).                      |
 | `towerRefreshToken`                 | Refresh token used to renew `towerAccessToken` when it expires (optional).                                                                       |
 | `towerWorkspaceId`                  | ID of the Seqera Platform workspace from where the container registry credentials are retrieved (optional). When omitted the personal workspace is used. |
+| `visibility`                        | `public` or `private` (optional, default `public`). A `private` record is readable only with a Seqera Platform token for the workspace that owns it, and its build and scan ids are scoped to that workspace. `private` is honoured for any authenticated request whose build does not target the community repository, the personal workspace included. An anonymous request, or one building to the community repository, stays public. Visibility cannot be changed once the record exists. See [Visibility rejections](#visibility-rejections). |
 | `packages`                          | Conda or CRAN packages to include in the container. See [Packages attributes](#packages-attributes).                                             |
 | `nameStrategy`                      | The name strategy to be used to create the name of the container built by Wave. Options: `none`, `tagPrefix`, `imageSuffix`.                       |
 

@@ -897,14 +897,16 @@ Private records are readable only by members of the Seqera Platform workspace th
 `wave.view.auth.clients.<name>.client-id` *(required to sign viewers in)*
 : Client id registered with that Platform for Wave's callback URL, `<wave.server.url>/view/auth/callback`.
 
-`wave.view.auth.clients.<name>.client-secret` *(required to sign viewers in)*
-: Client secret issued with that client id.
+`wave.view.auth.clients.<name>.client-secret` *(optional)*
+: Client secret issued with that client id. Wave always signs viewers in with authorization code and PKCE, and sends a secret only when one is set here, so a public client needs none.
 
 `wave.view.auth.pending-duration` *(optional)*
 : How long a started sign-in may wait at Platform before its state expires (default: `5m`).
 
 `wave.view.auth.session-duration` *(optional)*
 : Lifetime of the Wave view session created by a successful sign-in (default: `12h`).
+
+Each client has to be registered on the Platform it belongs to as well, with Wave's callback URL for that deployment, `<wave.server.url>/view/auth/callback`. The callback URL must use `https`: Platform rejects an `http` redirect URI for a non-native client, and matches the rest exactly, so the two spellings have to agree. A self-hosted Platform registers the client under `oauth-client.additional-static-clients`; Seqera-hosted Platform deployments are registered by Seqera.
 
 A Platform with no client listed here cannot sign viewers in: its private records show a 401 page, and remain readable through the API with a Platform token.
 
