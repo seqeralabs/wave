@@ -68,7 +68,8 @@ Notable parts of this workflow include:
   - The target platform, which is either AMD64 or ARM64
   - The target repository name
   - Any container layers included in the request
-- When a request for the same container is made, the same ID is assigned to it and therefore, the build is skipped.
+  - For a private build, the tenant that owns it
+- When a request for the same container is made, the same ID is assigned to it and therefore, the build is skipped. For a private build, this holds only within the tenant that owns it.
 - The resulting images are hosted in your selected repository and not cached locally, unless a cache repository is specified.
 - The container images are stored permanently unless the repository owner deletes them.
 
