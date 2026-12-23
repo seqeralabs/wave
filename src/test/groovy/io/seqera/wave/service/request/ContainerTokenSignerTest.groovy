@@ -20,6 +20,8 @@ package io.seqera.wave.service.request
 
 import spock.lang.Specification
 
+import java.time.Duration
+
 import io.seqera.wave.configuration.ContainerRequestConfig
 /**
  *
@@ -77,18 +79,15 @@ class ContainerTokenSignerTest extends Specification {
 
     def 'should issue plain hex ids and recognise none when no key is set' () {
         given:
-        def signer = new ContainerTokenSigner(KEY_VALUE)
+        def signed = new ContainerTokenSigner(KEY).newRequestId()
 
-        when:
-        def id = signer.newRequestId()
-
-        then:
-        id ==~ /[0-9a-f]{12}/
-        !signer.isIssued(id)
-        !signer.isIssued(new ContainerTokenSigner(KEY).newRequestId())
-
-        where:
-        KEY_VALUE << [null, '']
+        expect:
+        for( def signer : [new ContainerTokenSigner((String) null), new ContainerTokenSigner('')] ) {
+            def id = signer.newRequestId()
+            assert id ==~ /[0-9a-f]{12}/
+            assert !signer.isIssued(id)
+            assert !signer.isIssued(signed)
+        }
     }
 
     def 'should read the key from the config' () {
@@ -101,6 +100,6 @@ class ContainerTokenSignerTest extends Specification {
 
     def 'should not print the signing key' () {
         expect:
-        !new ContainerRequestConfig(signingKey: KEY).toString().contains(KEY)
+        !new ContainerRequestConfig(signingKey: KEY, watcherDelay: Duration.ofSeconds(5)).toString().contains(KEY)
     }
 }
