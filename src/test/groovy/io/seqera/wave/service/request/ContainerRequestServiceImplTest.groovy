@@ -142,12 +142,54 @@ class ContainerRequestServiceImplTest extends Specification {
         token.expiration
     }
 
+    def 'computeToken should still issue a token when the expiry cannot be recorded'() {
+        given:
+        def store = Mock(ContainerRequestStore)
+        def range = Mock(ContainerRequestRange)
+        def expiry = Mock(ContainerRequestExpiryStore)
+        def service = new ContainerRequestServiceImpl(
+                containerRequestStore: store, containerRequestRange: range,
+                expiryStore: expiry, config: watcherConfig())
+        and:
+        def request = containerRequest('req-1', Instant.now(), 'https://tower.io', 'wf-1')
+
+        when:
+        def token = service.computeToken(request)
+
+        then: 'the entry only improves an error message, it must never fail the request'
+        1 * expiry.put('req-1', _, _) >> { throw new RuntimeException('Broken pipe') }
+        and: 'the grant and its refresh are untouched'
+        1 * store.put('req-1', request, Duration.ofMinutes(15))
+        1 * range.add(_ as ContainerRequestRange.Entry, _ as Instant)
+        and:
+        token.value == 'req-1'
+        token.expiration
+    }
+
+    def 'recordExpiry should outlast the longest grant the deployment can hand out'() {
+        given:
+        def expiry = Mock(ContainerRequestExpiryStore)
+        def service = new ContainerRequestServiceImpl(expiryStore: expiry,
+                config: new ContainerRequestConfig(cacheDuration: DURATION, cacheMaxDuration: MAX))
+
+        when:
+        service.recordExpiry('req-1', Instant.now())
+        then:
+        1 * expiry.put('req-1', _, EXPECTED)
+
+        where: 'a deployment may raise the plain duration above the ceiling'
+        DURATION              | MAX                 | EXPECTED
+        Duration.ofHours(36)  | Duration.ofDays(2)  | Duration.ofDays(2)
+        Duration.ofDays(5)    | Duration.ofDays(2)  | Duration.ofDays(5)
+    }
+
     // ---- check0 (watcher renewal) ----
 
     private static ContainerRequestConfig watcherConfig() {
         new ContainerRequestConfig(
                 watcherEnabled: true,
                 accessTtl: Duration.ofMinutes(15),
+                cacheDuration: Duration.ofHours(36),
                 cacheMaxDuration: Duration.ofDays(2),
                 refreshInterval: Duration.ofSeconds(270),
                 watcherConcurrency: 8,
