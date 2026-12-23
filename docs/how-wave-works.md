@@ -50,7 +50,7 @@ The `<image-path>:<tag>` segment depends on the request. Builds use `wave/build:
 In this example:
 
 - `<access-token>` is a 12-character random key, valid for the request lifetime (see [Ephemeral token access](#ephemeral-token-access)). Wave uses it to authorize the pull and to look up the registry credentials stored in Seqera Platform.
-- `<checksum>` is a 16-character build identifier derived from the request inputs. Inputs include the container file, the Conda environment file, the target platform, the target repository, the build context, and the container config.
+- `<checksum>` is a 16-character build identifier derived from the request inputs. Inputs include the container file, the Conda environment file, the target platform, the target repository, the build context, and the container config, and, for a private build, the tenant that owns it.
 
 The expiry applies to the access token in the URI, not the image. On the hosted Wave service, Wave-built images stay in the private build registry for around seven days, governed by the registry's lifecycle policy. After the token expires, the image may still exist, but the ephemeral URI no longer authorizes a pull. To keep a stable, long-lived URI, use [container freeze](./features/container-freezes.mdx) and push the image to a registry you control.
 
