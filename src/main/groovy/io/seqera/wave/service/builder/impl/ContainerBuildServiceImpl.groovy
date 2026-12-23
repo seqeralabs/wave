@@ -52,6 +52,7 @@ import io.seqera.wave.service.builder.BuildStrategy
 import io.seqera.wave.service.builder.BuildTrack
 import io.seqera.wave.service.builder.ContainerBuildService
 import io.seqera.wave.service.job.JobHandler
+import io.seqera.wave.service.job.JobHelper
 import io.seqera.wave.service.job.JobService
 import io.seqera.wave.service.job.JobSpec
 import io.seqera.wave.service.job.JobState
@@ -213,6 +214,8 @@ class ContainerBuildServiceImpl implements ContainerBuildService, JobHandler<Bui
         }
         catch (Throwable e) {
             log.error "== Container build unexpected exception: ${e.message} - request=$req", e
+            // this build never reached the job system, so nothing would schedule its cleanup
+            JobHelper.deleteDockerAuth(req.workDir)
             final result = BuildResult.failed(req.buildId, e.message, req.startTime)
             handleBuildCompletion(new BuildEntry(req, result))
         }

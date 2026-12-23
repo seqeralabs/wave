@@ -20,6 +20,12 @@ package io.seqera.wave.service.cleanup
 
 import spock.lang.Specification
 
+import java.nio.file.Files
+import java.time.Duration
+import java.time.Instant
+
+import io.seqera.wave.service.job.JobSpec
+
 /**
  *
  * @author Paolo Di Tommaso <paolo.ditommaso@gmail.com>
@@ -44,5 +50,74 @@ class CleanupServiceTest extends Specification {
         service.cleanupEntry('scanid:foo:bar')
         then:
         1 * service.cleanupScanId0('foo:bar') >> {}
+    }
+
+    def 'should delete the credentials and schedule the work dir deletion' () {
+        given:
+        def folder = Files.createTempDirectory('test')
+        def config = Files.createFile(folder.resolve('config.json'))
+        and:
+        def store = Mock(CleanupStore)
+        def strategy = Mock(CleanupStrategy)
+        def service = new CleanupServiceImpl(store: store, config: new CleanupConfig(succeededDuration: Duration.ofMinutes(30)), cleanupStrategy: strategy)
+        and:
+        def job = JobSpec.build('build-1', 'op-1', Instant.now(), Duration.ofMinutes(5), folder)
+
+        when:
+        service.cleanupJob(job, 0)
+        then:
+        1 * strategy.shouldCleanup(0) >> true
+        and:
+        1 * store.add('job:op-1', _)
+        1 * store.add("dir:${folder}".toString(), _)
+        and:
+        !Files.exists(config)
+
+        cleanup:
+        folder?.deleteDir()
+    }
+
+    def 'should delete the credentials even when the cleanup strategy retains the work dir' () {
+        given:
+        def folder = Files.createTempDirectory('test')
+        def config = Files.createFile(folder.resolve('config.json'))
+        def containerFile = Files.createFile(folder.resolve('Containerfile'))
+        and:
+        def store = Mock(CleanupStore)
+        def strategy = Mock(CleanupStrategy)
+        def service = new CleanupServiceImpl(store: store, config: new CleanupConfig(), cleanupStrategy: strategy)
+        and:
+        def job = JobSpec.build('build-1', 'op-1', Instant.now(), Duration.ofMinutes(5), folder)
+
+        when:
+        service.cleanupJob(job, 1)
+        then:
+        1 * strategy.shouldCleanup(1) >> false
+        and:
+        0 * store.add(_, _)
+        and:
+        !Files.exists(config)
+        Files.exists(containerFile)
+
+        cleanup:
+        folder?.deleteDir()
+    }
+
+    def 'should not fail cleaning up a job without a work dir' () {
+        given:
+        def store = Mock(CleanupStore)
+        def strategy = Mock(CleanupStrategy)
+        def service = new CleanupServiceImpl(store: store, config: new CleanupConfig(succeededDuration: Duration.ofMinutes(30)), cleanupStrategy: strategy)
+        and:
+        def job = JobSpec.multiBuild('multi-1', 'op-1', Instant.now(), Duration.ofMinutes(5))
+
+        when:
+        service.cleanupJob(job, 0)
+        then:
+        1 * strategy.shouldCleanup(0) >> true
+        and:
+        0 * store.add(_, _)
+        and:
+        noExceptionThrown()
     }
 }
