@@ -69,15 +69,15 @@ interface ContainerRequestService {
     WaveContainerRecord loadContainerRecord(String requestId)
 
     /**
-     * Load the expiry recorded for a container request. The entry outlives the request itself, so a
-     * non-null result for an id the request store no longer holds means the grant lapsed, as opposed
-     * to a token that was never issued.
+     * Whether a container request id was issued by this deployment, so that a pull with a token the
+     * request store no longer holds can be reported as expired rather than unknown. It holds no state:
+     * the answer comes from the signature carried by the id.
      *
      * @param requestId
-     *      The unique id of the request whose expiry is to be loaded
+     *      The unique id of the request, i.e. the container token
      * @return
-     *      The {@link TokenData} holding the last recorded expiry, or {@code null} if unknown
+     *      {@code true} if the id carries a valid signature, {@code false} otherwise or when ids are not signed
      */
-    TokenData loadExpiry(String requestId)
+    boolean isIssued(String requestId)
 
 }

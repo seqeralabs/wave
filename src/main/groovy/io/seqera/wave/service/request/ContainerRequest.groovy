@@ -29,7 +29,6 @@ import io.seqera.wave.core.ChildRefs
 import io.seqera.wave.core.ContainerPlatform
 import io.seqera.wave.model.ContainerCoordinates
 import io.seqera.wave.tower.PlatformId
-import io.seqera.random.LongRndKey
 import static io.seqera.wave.util.StringUtils.trunc
 /**
  * Model a container request
@@ -180,6 +179,7 @@ class ContainerRequest {
 
     static ContainerRequest create(
             Type type,
+            String requestId,
             PlatformId identity,
             String containerImage,
             String containerFile,
@@ -202,7 +202,7 @@ class ContainerRequest {
     {
         return new ContainerRequest(
                 type,
-                LongRndKey.rndHex(),
+                requestId,
                 identity,
                 containerImage,
                 containerFile,

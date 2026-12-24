@@ -68,7 +68,7 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     private PersistenceService persistenceService
 
     @Inject
-    private ContainerRequestExpiryStore expiryStore
+    private ContainerTokenSigner tokenSigner = new ContainerTokenSigner((String)null)
 
     @Override
     TokenData computeToken(ContainerRequest request) {
@@ -83,31 +83,13 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
             containerRequestStore.put(request.requestId, request, config.accessTtl)
             final ttlExpiration = Instant.now().plus(config.accessTtl)
             scheduleRefresh(new ContainerRequestRange.Entry(request.requestId, request.identity.workflowId, ttlExpiration))
-            recordExpiry(request.requestId, ttlExpiration)
             final maxExpiration = request.creationTime.plus(config.cacheMaxDuration)
             return new TokenData(request.requestId, maxExpiration)
         }
         // Everything else keeps the fixed default cache duration
         final expiration = Instant.now().plus(config.cacheDuration)
         containerRequestStore.put(request.requestId, request)
-        recordExpiry(request.requestId, expiration)
         return new TokenData(request.requestId, expiration)
-    }
-
-    /**
-     * Record when the grant currently held in the request store lapses, so a later pull can be told
-     * apart from one carrying a token that was never issued. The entry must outlive the grant, hence
-     * the longest duration this deployment can grant; it only improves an error message, so a failed
-     * write is logged and swallowed.
-     */
-    protected void recordExpiry(String requestId, Instant expiration) {
-        try {
-            final ttl = [config.cacheDuration, config.cacheMaxDuration].max()
-            expiryStore.put(requestId, new TokenData(requestId, expiration), ttl)
-        }
-        catch (Exception e) {
-            log.warn "Unable to record the expiry of container request '${requestId}' - cause: ${e.message ?: e}"
-        }
     }
 
     @Override
@@ -133,8 +115,8 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
     }
 
     @Override
-    TokenData loadExpiry(String requestId) {
-        return expiryStore.get(requestId)
+    boolean isIssued(String requestId) {
+        return tokenSigner.isIssued(requestId)
     }
 
     // =============== watcher implementation ===============
@@ -400,7 +382,6 @@ class ContainerRequestServiceImpl implements ContainerRequestService {
         persistenceService.updateContainerExpirationAsync(entry.requestId, newExpire)
         // re-arm the next check
         scheduleRefresh(entry.withExpiration(newExpire))
-        recordExpiry(entry.requestId, newExpire)
     }
 
     protected Workflow lookupWorkflow(ContainerRequest request) {
