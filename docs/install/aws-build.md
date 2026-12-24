@@ -30,7 +30,7 @@ In addition to the EKS cluster, managed database, and Redis that your Wave Lite 
 | Component | Purpose |
 | --- | --- |
 | Amazon Elastic File System (EFS) and its CSI driver | ReadWriteMany build workspace shared across build pods. |
-| Amazon Elastic Container Registry (ECR) repositories | One for built images, one for the BuildKit layer cache. |
+| Amazon Elastic Container Registry (ECR) repositories | One for built images, one for the BuildKit layer cache. Create them in an AWS account and region that hold no other images: see [Use dedicated build registries](configure-wave.md#use-dedicated-build-registries). |
 | Amazon S3 bucket | Build logs, build lock files, and scan reports. |
 | IAM role for the Wave service, bound with EKS Pod Identity or IAM Roles for Service Accounts (IRSA) | The AWS identity for the Wave service, used for S3 access and STS role assumption from the cluster. |
 | Dedicated build node group | Isolates build workloads. Label its nodes `service=wave-build` (and `service=wave-build-arm64` for ARM) to match the node selector. |
@@ -62,7 +62,7 @@ metadata:
 
 ## Create the ECR repositories
 
-Create two repositories with a shared prefix, one for built images and one for the BuildKit layer cache:
+Create two repositories with a shared prefix, one for built images and one for the BuildKit layer cache. Create them in an AWS account and region that hold no other images, because since version 1.48.0 Wave refuses every other image on their registry host (see [Use dedicated build registries](configure-wave.md#use-dedicated-build-registries)). If that isn't the cluster's account, set the `wave.registries` credentials to a role in that account, as described in [Configure the ECR registry role](#configure-the-ecr-registry-role):
 
 ```bash
 aws --region "$AWS_REGION" ecr create-repository --repository-name wave/build
@@ -71,14 +71,14 @@ aws --region "$AWS_REGION" ecr create-repository --repository-name wave/cache
 
 ECR doesn't create a repository on push unless a repository creation template matches it. Without a template, both repositories must exist before Wave first pushes to them.
 
-Mirroring needs one more repository for each mirrored image. Wave pushes a mirrored image to the request's `buildRepository` followed by the source image path. For example, a `buildRepository` of `<aws-account-id>.dkr.ecr.<aws-region>.amazonaws.com/wave/mirror` and a source image of `library/alpine:3.20` push to the repository `wave/mirror/library/alpine`. If that repository doesn't exist, the mirror job fails with `name unknown: The repository with name '<repository-name>' does not exist in the registry with id '<aws-account-id>'`. Wave doesn't keep the log of the mirror job: to read the error, follow the mirror pod's log in the build namespace while the job runs.
+Mirroring needs one more repository for each mirrored image. Wave pushes a mirrored image to the request's `buildRepository` followed by the source image path, with the user's workspace credentials. Since version 1.49.1, that target must be on a different registry host from Wave's build and cache repositories. For example, a `buildRepository` of `<user-account-id>.dkr.ecr.<aws-region>.amazonaws.com/mirror` and a source image of `library/alpine:3.20` push to the repository `mirror/library/alpine`. If that repository doesn't exist, the mirror job fails with `name unknown: The repository with name '<repository-name>' does not exist in the registry with id '<user-account-id>'`. Wave doesn't keep the log of the mirror job: to read the error, follow the mirror pod's log in the build namespace while the job runs.
 
 Wave drops the source registry host from the target path. Images such as `docker.io/foo/x` and `quay.io/foo/x` push to the same repository and can overwrite each other's tags. Use a different `buildRepository` for each source registry.
 
 To provide these repositories, do one of the following:
 
-- Create each repository before you request the mirror. Keep them under the `repository/wave/*` resource of the policy below, or adapt the policy.
-- Configure an [ECR repository creation template](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-creation-templates.html) and grant the `ecr:CreateRepository` permission. The first push then creates the repository. The template must apply to `CREATE_ON_PUSH` and its prefix must match the repository path, for example `wave/mirror`. If the template sets resource tags or KMS encryption, it may also need a repository creation role. Without a matching template, ECR doesn't create the repository.
+- Create each repository before you request the mirror, and give the workspace credentials for that host push access to it.
+- Configure an [ECR repository creation template](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-creation-templates.html) and grant the `ecr:CreateRepository` permission to the workspace credentials. The first push then creates the repository. The template must apply to `CREATE_ON_PUSH` and its prefix must match the repository path, for example `mirror`. If the template sets resource tags or KMS encryption, it may also need a repository creation role. Without a matching template, ECR doesn't create the repository.
 
 If you point builds or mirroring at a registry other than ECR, check its rules first. See [Registry pre-creation](reference.md#registry-pre-creation) for the per-registry matrix, and [Registry push and authentication failures](../troubleshoot.md#registry-push-and-authentication-failures) when a push fails partway through.
 
@@ -675,9 +675,12 @@ kubectl logs -f deployment/wave -n wave | grep -i build
 
 ## Freeze and user-supplied build repositories
 
-In freeze mode, a pipeline sets `wave.build.repository` (the Nextflow-side setting) to choose its own push target. Wave treats the value as custom only if it sits outside the operator's `wave.build.repo`, `wave.build.public-repo`, and `wave.build.cache` prefixes. If it starts with one of those prefixes, Wave rejects the freeze with a `must be specified when using freeze mode` error (with a numbered suffix such as `[1]`), even though the pipeline did supply a value.
+In freeze mode, a pipeline sets `wave.build.repository` (the Nextflow-side setting) to choose its own push target. The target must be on a different registry host from `wave.build.repo`, `wave.build.cache`, and `wave.build.public-repo`:
 
-To let users freeze to their own repositories, reserve a registry namespace outside your operator prefixes and distribute push credentials through Platform workspaces. See [Registry pre-creation](reference.md#registry-pre-creation) for whether the target registry needs the repository to exist first.
+- If it starts with one of those repositories, Wave treats it as not set and rejects the freeze with a `must be specified when using freeze mode` error (with a numbered suffix such as `[1]`), even though the pipeline did supply a value.
+- Since version 1.49.1, any other target on one of those hosts is refused with a `Container build repository not allowed` error.
+
+To let users freeze to their own repositories, create them on another registry host, for example the ECR of the AWS account that holds your other images, and distribute push credentials through Platform workspaces. See [Registry pre-creation](reference.md#registry-pre-creation) for whether the target registry needs the repository to exist first.
 
 ## Verify your installation
 
