@@ -659,7 +659,7 @@ class ContainerController {
     protected String resolveVisibility(SubmitContainerTokenRequest req, PlatformId identity, String buildRepository) {
         final honoured = Visibility.isPrivate(req.visibility)
                 && RecordOwner.of(identity) != null
-                && !buildConfig.isCommunityRepo(buildRepository)
+                && !buildConfig?.isCommunityRepo(buildRepository)
         return honoured ? Visibility.PRIVATE : Visibility.PUBLIC
     }
 
@@ -924,8 +924,13 @@ class ContainerController {
         }
 
         final digest = getContainerDigest(req.containerImage, identity)
-        if( !digest && req.containerImage )
+        if( !digest && req.containerImage ) {
+            // the probe above asks Platform for the named workspace's registry credentials, so a
+            // caller who is not a member of it fails here rather than at the membership check in
+            // the branches below - report that refusal instead of the image being unreachable
+            checkWorkspaceAccess(identity, resolveVisibility(req, identity, null))
             throw new BadRequestException("Container image '${req.containerImage}' does not exist or access is not authorized")
+        }
 
         ContainerRequest.Type type
         String targetImage
