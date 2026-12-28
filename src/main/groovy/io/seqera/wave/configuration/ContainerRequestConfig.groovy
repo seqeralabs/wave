@@ -31,7 +31,7 @@ import jakarta.inject.Singleton
  * @author: Paolo Di Tommaso <paolo.ditommaso@gmail.com>
  */
 @CompileStatic
-@ToString(includePackage = false, includeNames = true)
+@ToString(includePackage = false, includeNames = true, excludes = 'signingKey')
 @Singleton
 class ContainerRequestConfig {
 
@@ -41,6 +41,14 @@ class ContainerRequestConfig {
      */
     @Value('${wave.tokens.cache.duration:36h}')
     Duration cacheDuration
+
+    /**
+     * The secret used to sign container request ids, so that a pull with a token no longer held can be
+     * reported as expired rather than unknown. When empty, ids are not signed and such a pull is
+     * always reported as unknown.
+     */
+    @Value('${wave.tokens.signing-key:}')
+    String signingKey
 
     /**
      * The maximum duration a container request time-to-live can be extended to, measured from the
